@@ -1,0 +1,42 @@
+# Production deployment
+
+GitHub Actions deploys to `anchor` after an image publisher on `r59q/forge-tools`
+completes successfully on `master`. The completed attempt must include the
+push confirmation from the shared Docker workflow. Manual publishers on
+`master` can qualify. The deploy job serializes rollouts, and a lock on
+`anchor` also protects the rollout if the runner loses its SSH connection.
+
+The workflow logs in to Vault with the repository secrets `VAULT_ADDR`,
+`VAULT_USERNAME`, and `VAULT_PASSWORD`. Vault must be reachable before the
+tunnel starts. The workflow reads these fields from `kv/data/forge-tools`.
+
+| Vault field | Purpose |
+| --- | --- |
+| `prod.wg_config` | WireGuard configuration |
+| `prod.hostname` | SSH destination over the tunnel |
+| `prod.ssh_username` and `prod.ssh_private_key` | Deployment SSH account and key |
+| `prod.deployment_dir` | Compose directory, absolute or relative to the SSH account's home |
+| `prod.sinter_hostname_primary` | SinterGuild public DNS hostname |
+| `prod.sinter_hostname_reactor` | Reactor public DNS hostname |
+
+The SSH account needs write access to its home and the deployment directory,
+plus Docker Compose v2, Bash, `flock`, `jq`, `curl`, and OpenSSL on `anchor`.
+The deployment uses the `forge-tools-prod` Compose project and keeps
+`.env` and the named volumes on the host. Back up the broker volume and
+`FORGE_BROKER_KEY` together. Agent provider keys may be added to `.env` when needed.
+For interactive Compose commands, use `--project-name forge-tools-prod` and
+export `SINTER_HOSTNAME_PRIMARY` and `SINTER_HOSTNAME_REACTOR` from Vault.
+
+Configure the external nginx on `anchor` to terminate TLS for the two Vault
+hostnames. Forward SinterGuild to `127.0.0.1:7385` and Reactor to
+`127.0.0.1:7395` from `/`, preserving paths. Reactor advertises webhook URLs as
+`https://<reactor-hostname>/webhooks/<source-id>`. The rollout checks the home
+page, the two authenticated SinterGuild gateway routes, and Reactor's
+unauthenticated subscriptions response directly on `anchor`.
+
+Run the local tests from the repository root with Docker Compose v2 and the
+same command-line tools installed.
+
+```sh
+node --test deploy/prod/*.test.mjs deploy/vault/*.test.mjs
+```

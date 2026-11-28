@@ -1,0 +1,80 @@
+name: deploy-prod
+
+on:
+  workflow_run:
+    workflows:
+      - forge-actions-service
+      - forge-agents-service
+      - forge-changes-service
+      - forge-chat-service
+      - forge-checkouts-service
+      - forge-code-service
+      - forge-connector-broker
+      - forge-connector-proxy
+      - forge-explorer-service
+      - forge-issues-service
+      - forge-pipeprint-service
+      - forge-reactor-service
+      - forge-repositories-service
+      - forge-review-service
+      - forge-search-service
+      - forge-symbols-service
+      - forge-tools-management-service
+      - sinterguild-app
+    types: [completed]
+    branches: [master]
+
+permissions: {}
+
+jobs:
+  publication:
+    if: >-
+      github.repository == 'r59q/forge-tools' && github.ref == 'refs/heads/master' &&
+      github.event.workflow_run.head_repository.full_name == github.repository &&
+      github.event.workflow_run.head_branch == 'master' &&
+      github.event.workflow_run.conclusion == 'success' &&
+      (github.event.workflow_run.event == 'push' || github.event.workflow_run.event == 'workflow_dispatch')
+    permissions:
+      actions: read
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    outputs:
+      published: ${{ steps.check.outputs.published }}
+    steps:
+      - id: check
+        name: Verify image publication
+        env:
+          GH_TOKEN: ${{ github.token }}
+          RUN_ID: ${{ github.event.workflow_run.id }}
+          ATTEMPT: ${{ github.event.workflow_run.run_attempt }}
+        run: |
+          set -o pipefail
+          published=$(gh api --paginate "repos/$GITHUB_REPOSITORY/actions/runs/$RUN_ID/attempts/$ATTEMPT/jobs" |
+            jq -s 'any(.[].jobs[]; .conclusion == "success" and
+              any(.steps[]?; .name == "Confirm production image push" and .conclusion == "success"))')
+          echo "published=$published" >> "$GITHUB_OUTPUT"
+
+  deploy:
+    needs: publication
+    if: needs.publication.outputs.published == 'true'
+    concurrency:
+      group: deploy-prod
+      cancel-in-progress: false
+    permissions:
+      contents: read
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Install WireGuard
+        run: |
+          sudo apt-get update -q
+          sudo apt-get install -y -q wireguard-tools resolvconf
+      - name: Deploy to anchor
+        env:
+          VAULT_ADDR: ${{ secrets.VAULT_ADDR }}
+          VAULT_USERNAME: ${{ secrets.VAULT_USERNAME }}
+          VAULT_PASSWORD: ${{ secrets.VAULT_PASSWORD }}
+        run: node deploy/prod/deploy.mjs

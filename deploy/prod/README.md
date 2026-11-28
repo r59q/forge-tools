@@ -34,6 +34,11 @@ hostnames. Forward SinterGuild to `127.0.0.1:7385` and Reactor to
 page, the two authenticated SinterGuild gateway routes, and Reactor's
 unauthenticated subscriptions response directly on `anchor`.
 
+If WireGuard startup fails, the workflow reports the last recognized setup
+stage. Use that stage to check the runner or the corresponding part of
+`prod.wg_config`. The workflow suppresses raw command output because it can
+contain Vault values.
+
 Run the local tests from the repository root with Docker Compose v2 and the
 same command-line tools installed.
 

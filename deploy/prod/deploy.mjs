@@ -55,11 +55,44 @@ const remoteFailures = {
 }
 
 function run(command, args, input) {
-  // SSH and WireGuard diagnostics can contain values read from Vault.
+  // Command output can contain values read from Vault.
   return spawnSync(command, args, {
     input,
     stdio: [input === undefined ? "ignore" : "pipe", "ignore", "ignore"],
   }).status
+}
+
+const wireGuardStages = [
+  [/^ip link add /, "interface creation"],
+  [/^wg (?:addconf|setconf) /, "WireGuard configuration"],
+  [/^ip -[46] address add /, "interface address setup"],
+  [/^ip link set /, "interface activation"],
+  [/^resolvconf -a /, "DNS setup"],
+  [/^(?:ip -[46] (?:route|rule) add |wg set |sysctl |nft |ip6?tables-restore)/, "routing or firewall setup"],
+]
+
+function wireGuardFailure(stderr) {
+  // wg-quick traces each command, including automatic rollback after a failure.
+  // Report only a fixed stage name because traces and errors can contain secrets.
+  let stage = "startup before interface setup"
+  for (const line of stderr.split("\n")) {
+    if (!line.startsWith("[#] ")) continue
+    const command = line.slice(4)
+    if (/^(?:resolvconf -d |ip (?:-[46] rule|link) delete )/.test(command)) break
+    stage = wireGuardStages.find(([pattern]) => pattern.test(command))?.[1] ?? "an unrecognized setup command"
+  }
+  return new VerificationError(`WireGuard startup failed. Last setup stage: ${stage}.`)
+}
+
+function startWireGuard(tunnel) {
+  const result = spawnSync("sudo", ["-n", "wg-quick", "up", tunnel], {
+    encoding: "utf8",
+    stdio: ["ignore", "ignore", "pipe"],
+  })
+  if (result.error || result.signal) {
+    throw new VerificationError("Could not run WireGuard setup to completion.")
+  }
+  if (result.status !== 0) throw wireGuardFailure(result.stderr)
 }
 
 function deployOverSSH(config, key, knownHosts) {
@@ -80,13 +113,11 @@ function deploy(config, directory) {
   const key = join(directory, "ssh_key")
   writeFileSync(tunnel, config.wg_config + "\n", { mode: 0o600 })
   writeFileSync(key, config.ssh_private_key + "\n", { mode: 0o600 })
+  startWireGuard(tunnel)
   try {
-    if (run("sudo", ["wg-quick", "up", tunnel]) !== 0) {
-      throw new VerificationError("WireGuard connection failed.")
-    }
     deployOverSSH(config, key, join(directory, "known_hosts"))
   } finally {
-    run("sudo", ["wg-quick", "down", tunnel])
+    run("sudo", ["-n", "wg-quick", "down", tunnel])
   }
 }
 

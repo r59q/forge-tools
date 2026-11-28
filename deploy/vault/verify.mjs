@@ -1,6 +1,7 @@
 import { pathToFileURL } from "node:url"
 
-class VerificationError extends Error {}
+/** VerificationError reports a Vault failure without including secret values. */
+export class VerificationError extends Error {}
 
 async function requestJSON(request, url, phase, options) {
   let response
@@ -41,8 +42,8 @@ function vaultOrigin(address) {
   throw new VerificationError("Vault address must be an HTTPS origin.")
 }
 
-/** Authenticate with userpass and read the single KV v2 configuration path. */
-export async function verifyVault({ address, username, password }, request = fetch) {
+/** Read the requested production fields from the single KV v2 configuration path. */
+export async function readProductionFields({ address, username, password }, fields, request = fetch) {
   if (!address || !username || !password) {
     throw new VerificationError("Vault address or login configuration is missing.")
   }
@@ -67,13 +68,19 @@ export async function verifyVault({ address, username, password }, request = fet
     headers: { "X-Vault-Token": token },
   })
   const data = result?.data?.data
-  for (const field of ["ssh_username", "ssh_private_key", "hostname"]) {
+  return Object.fromEntries(fields.map(field => {
     const key = `prod.${field}`
     const value = data && Object.hasOwn(data, key) ? data[key] : data?.prod?.[field]
     if (typeof value !== "string" || !value.trim()) {
       throw new VerificationError(`Vault field ${key} is missing or empty.`)
     }
-  }
+    return [field, value]
+  }))
+}
+
+/** Verify the production SSH fields used by the Vault access check. */
+export async function verifyVault(config, request = fetch) {
+  await readProductionFields(config, ["ssh_username", "ssh_private_key", "hostname"], request)
 }
 
 if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {

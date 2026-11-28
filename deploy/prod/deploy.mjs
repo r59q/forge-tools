@@ -1,0 +1,120 @@
+import { spawnSync } from "node:child_process"
+import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs"
+import { tmpdir } from "node:os"
+import { join } from "node:path"
+import { pathToFileURL } from "node:url"
+
+import { readProductionFields, VerificationError } from "../vault/verify.mjs"
+
+const fields = [
+  "wg_config", "hostname", "ssh_username", "ssh_private_key", "deployment_dir",
+  "sinter_hostname_primary", "sinter_hostname_reactor",
+]
+const hostnameLabel = /^[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?$/i
+
+/** Read and validate the Vault configuration before connecting to anchor. */
+export async function readDeploymentConfig(vault, request = fetch) {
+  const config = await readProductionFields(vault, fields, request)
+  if (config.deployment_dir.includes("\0")) {
+    throw new VerificationError("Vault field prod.deployment_dir must be a valid path.")
+  }
+  for (const field of ["sinter_hostname_primary", "sinter_hostname_reactor"]) {
+    const name = config[field]
+    if (name !== name.trim() || name.length > 253 || !name.split(".").every(label => hostnameLabel.test(label))) {
+      throw new VerificationError(`Vault field prod.${field} must be a DNS hostname.`)
+    }
+  }
+  return config
+}
+
+function shellAssignment(name, value) {
+  return `${name}='${value.replaceAll("'", "'\\''")}'\n`
+}
+
+/** Prepare the script and configuration sent to the deployment host over SSH stdin. */
+export function deploymentScript(config) {
+  const compose = readFileSync(new URL("./compose.yaml", import.meta.url), "utf8")
+  const script = readFileSync(new URL("./remote.sh", import.meta.url), "utf8")
+  return shellAssignment("deployment_dir", config.deployment_dir) +
+    shellAssignment("sinter_hostname_primary", config.sinter_hostname_primary) +
+    shellAssignment("sinter_hostname_reactor", config.sinter_hostname_reactor) +
+    shellAssignment("compose_yaml", compose) + script
+}
+
+const remoteFailures = {
+  10: "Could not acquire the production deployment lock.",
+  11: "Could not prepare the Compose directory on anchor.",
+  12: "Could not initialize runtime secrets on anchor.",
+  13: "Docker Compose pull failed on anchor.",
+  14: "Docker Compose startup failed on anchor.",
+  15: "Could not load smoke-check tokens on anchor.",
+  16: "SinterGuild home page check failed.",
+  17: "SinterGuild management gateway check failed.",
+  18: "SinterGuild chat gateway check failed.",
+  19: "Reactor subscriptions check failed.",
+}
+
+function run(command, args, input) {
+  // SSH and WireGuard diagnostics can contain values read from Vault.
+  return spawnSync(command, args, {
+    input,
+    stdio: [input === undefined ? "ignore" : "pipe", "ignore", "ignore"],
+  }).status
+}
+
+function deployOverSSH(config, key, knownHosts) {
+  const status = run("ssh", [
+    "-F", "/dev/null", "-i", key,
+    "-o", "BatchMode=yes", "-o", "IdentitiesOnly=yes", "-o", "PreferredAuthentications=publickey",
+    "-o", "StrictHostKeyChecking=accept-new", "-o", `UserKnownHostsFile=${knownHosts}`,
+    "-o", "ConnectTimeout=30", "-o", "ServerAliveInterval=15", "-o", "ServerAliveCountMax=3",
+    "-l", config.ssh_username, "--", config.hostname, "bash -s",
+  ], deploymentScript(config))
+  if (status !== 0) {
+    throw new VerificationError(remoteFailures[status] ?? "SSH deployment to anchor failed.")
+  }
+}
+
+function deploy(config, directory) {
+  const tunnel = join(directory, "wgftprod.conf")
+  const key = join(directory, "ssh_key")
+  writeFileSync(tunnel, config.wg_config + "\n", { mode: 0o600 })
+  writeFileSync(key, config.ssh_private_key + "\n", { mode: 0o600 })
+  try {
+    if (run("sudo", ["wg-quick", "up", tunnel]) !== 0) {
+      throw new VerificationError("WireGuard connection failed.")
+    }
+    deployOverSSH(config, key, join(directory, "known_hosts"))
+  } finally {
+    run("sudo", ["wg-quick", "down", tunnel])
+  }
+}
+
+async function main() {
+  const vault = {
+    address: process.env.VAULT_ADDR,
+    username: process.env.VAULT_USERNAME,
+    password: process.env.VAULT_PASSWORD,
+  }
+  delete process.env.VAULT_ADDR
+  delete process.env.VAULT_USERNAME
+  delete process.env.VAULT_PASSWORD
+
+  const config = await readDeploymentConfig(vault)
+  const directory = mkdtempSync(join(tmpdir(), "forge-tools-prod-"))
+  try {
+    deploy(config, directory)
+    console.log("Production stack deployed and smoke checks passed.")
+  } finally {
+    rmSync(directory, { recursive: true, force: true })
+  }
+}
+
+if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
+  try {
+    await main()
+  } catch (error) {
+    console.error(error instanceof VerificationError ? error.message : "Production deployment failed unexpectedly.")
+    process.exitCode = 1
+  }
+}

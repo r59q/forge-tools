@@ -1,7 +1,7 @@
 import assert from "node:assert/strict"
 import test from "node:test"
 
-import { verifyVault } from "./verify.mjs"
+import { readProductionFields, verifyVault } from "./verify.mjs"
 
 const config = {
   address: "https://vault.example",
@@ -86,5 +86,15 @@ test("validates an explicit dotted field before its nested equivalent", async ()
   const request = vaultResponses(Response.json(login), Response.json({ data: { data } }))
   await assert.rejects(verifyVault(config, request), {
     message: "Vault field prod.ssh_username is missing or empty.",
+  })
+})
+
+test("returns only requested values and preserves multiline content", async () => {
+  const tunnel = "[Interface]\nPrivateKey = synthetic-key\n"
+  const data = { "prod.wg_config": tunnel, prod: { wg_config: "other", hostname: "anchor" } }
+  const request = vaultResponses(Response.json(login), Response.json({ data: { data } }))
+  assert.deepEqual(await readProductionFields(config, ["wg_config", "hostname"], request), {
+    wg_config: tunnel,
+    hostname: "anchor",
   })
 })

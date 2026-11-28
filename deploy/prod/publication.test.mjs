@@ -4,9 +4,78 @@ import { mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from "n
 import { tmpdir } from "node:os"
 import { join } from "node:path"
 import test from "node:test"
+import { Script } from "node:vm"
 
 const workflows = new URL("../../.github/workflows/", import.meta.url)
 const deploy = readFileSync(new URL("deploy-prod.yml", workflows), "utf8")
+
+function jobCondition(job) {
+  const [, body] = deploy.match(new RegExp(`^  ${job}:\\n((?: {4}.*\\n)+)`, "m"))
+  const [, expression] = body.match(/^    if: >-\n((?: {6}.*\n)+)/m)
+  // These job conditions use operators shared by Actions expressions and JavaScript.
+  return new Script(expression)
+}
+
+const publicationCondition = jobCondition("publication")
+const deployCondition = jobCondition("deploy")
+const master = { repository: "r59q/forge-tools", ref: "refs/heads/master" }
+
+function canDeploy(github, result, published, isCancelled = false) {
+  const needs = { publication: { result, outputs: { published } } }
+  return deployCondition.runInNewContext({ github, needs, cancelled: () => isCancelled })
+}
+
+test("dispatch deploys only the upstream master branch and skips the publication check", () => {
+  assert.match(deploy, /^on:\n  workflow_dispatch:\n/m)
+  assert.match(deploy, /^  deploy:\n    needs: publication$/m)
+  const github = { ...master, event_name: "workflow_dispatch" }
+  for (const [context, expected] of [
+    [github, true],
+    [{ ...github, ref: "refs/heads/feature" }, false],
+    [{ ...github, ref: "refs/tags/master" }, false],
+    [{ ...github, repository: "fork/forge-tools" }, false],
+  ]) {
+    assert.equal(publicationCondition.runInNewContext({ github: context }), false)
+    assert.equal(canDeploy(context, "skipped"), expected)
+  }
+  assert.equal(canDeploy(github, "skipped", undefined, true), false)
+})
+
+test("checks the exact ref before checkout and rollout", () => {
+  const [, command] = deploy.match(/^    steps:\n(?:      # .*\n)*      - name: Require exact production ref\n        run: (.+)$/m)
+  for (const [ref, status] of [[master.ref, 0], ["refs/heads/Master", 1]]) {
+    assert.equal(spawnSync("bash", ["-c", command], { env: { GITHUB_REF: ref } }).status, status)
+  }
+})
+
+test("automatic deploy requires an eligible publisher and a successful publication check", () => {
+  const workflow_run = {
+    head_repository: { full_name: master.repository }, head_branch: "master",
+    conclusion: "success", event: "push",
+  }
+  const github = { ...master, event_name: "workflow_run", event: { workflow_run } }
+  assert.equal(publicationCondition.runInNewContext({ github }), true)
+  for (const [overrides, expected] of [
+    [{ event: "workflow_dispatch" }, true],
+    [{ event: "pull_request" }, false],
+    [{ head_branch: "feature" }, false],
+    [{ head_repository: { full_name: "fork/forge-tools" } }, false],
+    [{ conclusion: "failure" }, false],
+  ]) {
+    const context = { ...github, event: { workflow_run: { ...workflow_run, ...overrides } } }
+    assert.equal(publicationCondition.runInNewContext({ github: context }), expected)
+  }
+  for (const [result, published, expected] of [
+    ["success", "true", true],
+    ["success", "false", false],
+    ["success", undefined, false],
+    ["failure", "true", false],
+    ["skipped", undefined, false],
+  ]) {
+    assert.equal(canDeploy(github, result, published), expected)
+  }
+  assert.equal(canDeploy({ ...github, event_name: "push" }, "success", "true"), false)
+})
 
 test("production images and trigger list cover every image publisher", () => {
   const publishers = readdirSync(workflows).filter(file => file.endsWith(".yml"))
@@ -52,6 +121,7 @@ printf '%s\n' "$JOBS"
     [false, [page("success", "failure")]],
     [false, [page("failure", "success")]],
     [false, [page("success", "success", "Build without pushing")]],
+    [false, [{ jobs: [] }]],
   ]) {
     assert.equal(invoke(...pages).status, 0)
     assert.equal(readFileSync(output, "utf8"), `published=${expected}\n`)

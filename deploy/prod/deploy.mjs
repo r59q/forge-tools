@@ -109,6 +109,38 @@ function startWireGuard(tunnel) {
   if (result.status !== 0) throw wireGuardFailure(result.stderr)
 }
 
+function createWireGuardDirectory() {
+  const result = spawnSync("sudo", ["-n", "mktemp", "-d", "/run/forge-tools-prod-XXXXXXXX"], {
+    encoding: "utf8",
+    stdio: ["ignore", "pipe", "ignore"],
+  })
+  const directory = result.stdout?.trim()
+  if (result.status !== 0 || !/^\/run\/forge-tools-prod-[a-zA-Z0-9]{8}$/.test(directory)) {
+    throw new VerificationError("Could not create the runner's WireGuard configuration directory.")
+  }
+  return directory
+}
+
+function withWireGuard(config, action) {
+  const directory = createWireGuardDirectory()
+  const tunnel = join(directory, "wgftprod.conf")
+  try {
+    const status = run("sudo", ["-n", "sh", "-c", 'umask 077 && cat > "$1"', "sh", tunnel], config + "\n")
+    if (status !== 0) throw new VerificationError("Could not write the runner's WireGuard configuration.")
+
+    startWireGuard(tunnel)
+    try {
+      action()
+    } finally {
+      run("sudo", ["-n", "wg-quick", "down", tunnel])
+    }
+  } finally {
+    if (run("sudo", ["-n", "rm", "-rf", "--", directory]) !== 0) {
+      throw new VerificationError("Could not remove the runner's WireGuard configuration directory.")
+    }
+  }
+}
+
 function deployOverSSH(config, key, knownHosts) {
   const status = run("ssh", [
     "-F", "/dev/null", "-i", key,
@@ -123,16 +155,9 @@ function deployOverSSH(config, key, knownHosts) {
 }
 
 function deploy(config, directory) {
-  const tunnel = join(directory, "wgftprod.conf")
   const key = join(directory, "ssh_key")
-  writeFileSync(tunnel, config.wg_config + "\n", { mode: 0o600 })
   writeFileSync(key, config.ssh_private_key + "\n", { mode: 0o600 })
-  startWireGuard(tunnel)
-  try {
-    deployOverSSH(config, key, join(directory, "known_hosts"))
-  } finally {
-    run("sudo", ["-n", "wg-quick", "down", tunnel])
-  }
+  withWireGuard(config.wg_config, () => deployOverSSH(config, key, join(directory, "known_hosts")))
 }
 
 async function main() {

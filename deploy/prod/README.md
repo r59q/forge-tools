@@ -42,6 +42,10 @@ hostnames. Forward SinterGuild to `127.0.0.1:7385` and Reactor to
 page, the two authenticated SinterGuild gateway routes, and Reactor's
 unauthenticated subscriptions response directly on `anchor`.
 
+The deployment streams `prod.wg_config` through `sudo` into a root-owned
+temporary directory under `/run` with mode `0600` on the configuration file.
+It removes the directory after WireGuard teardown or failed startup.
+
 If WireGuard startup fails, the workflow reports the last recognized setup
 stage or a known error before interface setup. Use that message to check
 the runner or the corresponding part of `prod.wg_config`. For an unrecognized

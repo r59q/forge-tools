@@ -27,15 +27,43 @@ function fixture(t) {
   const directory = mkdtempSync(join(tmpdir(), "forge-wireguard-test-"))
   t.after(() => rmSync(directory, { recursive: true, force: true }))
   const scratch = join(directory, "scratch")
+  const runtime = join(directory, "run")
   mkdirSync(scratch)
   writeFileSync(join(directory, "sudo"), `#!/bin/bash
-[[ $1 == -n && $2 == wg-quick && -f $4 ]] || exit 2
-echo "$3" >> "$CALLS"
-if [[ $3 == up ]]; then
-  echo synthetic-stdout
-  printf '%s\\n' "$WG_TRACE" >&2
-  exit "$WG_STATUS"
-fi
+set -eu
+[[ $1 == -n && ! -v VAULT_PASSWORD ]]
+directory=/run/forge-tools-prod-test1234
+tunnel=$directory/wgftprod.conf
+case $2 in
+  mktemp)
+    [[ $3 == -d && $4 == /run/forge-tools-prod-XXXXXXXX ]]
+    echo create >> "$CALLS"
+    mkdir -m 700 "$RUNTIME"
+    echo "$directory"
+    ;;
+  sh)
+    [[ $3 == -c && $6 == "$tunnel" ]]
+    echo write >> "$CALLS"
+    sh "$3" "$4" "$5" "$RUNTIME/wgftprod.conf"
+    exit "$WRITE_STATUS"
+    ;;
+  wg-quick)
+    [[ $4 == "$tunnel" && $(stat -c %a "$RUNTIME/wgftprod.conf") == 600 ]]
+    [[ $(cat "$RUNTIME/wgftprod.conf") == $'[Interface]\\nPrivateKey = synthetic-wg-key' ]]
+    echo "$3" >> "$CALLS"
+    if [[ $3 == up ]]; then
+      echo synthetic-stdout
+      printf '%s\\n' "$WG_TRACE" >&2
+      exit "$WG_STATUS"
+    fi
+    ;;
+  rm)
+    [[ $3 == -rf && $4 == -- && $5 == "$directory" ]]
+    echo remove >> "$CALLS"
+    rm -rf -- "$RUNTIME"
+    ;;
+  *) exit 2 ;;
+esac
 `, { mode: 0o700 })
   writeFileSync(join(directory, "ssh"), `#!/bin/bash
 echo ssh >> "$CALLS"
@@ -43,7 +71,7 @@ cat >/dev/null
 exit "$SSH_STATUS"
 `, { mode: 0o700 })
   const calls = join(directory, "calls")
-  return ({ trace = "", wgStatus = 0, sshStatus = 0 } = {}) => {
+  return ({ trace = "", wgStatus = 0, sshStatus = 0, writeStatus = 0 } = {}) => {
     writeFileSync(calls, "")
     const result = spawnSync(process.execPath, [
       "--import", "data:text/javascript," + encodeURIComponent(`(${mockVault.toString()})()`), deployment,
@@ -51,13 +79,14 @@ exit "$SSH_STATUS"
       encoding: "utf8",
       timeout: 10_000,
       env: {
-        PATH: `${directory}:${process.env.PATH}`, TMPDIR: scratch, CALLS: calls,
+        PATH: `${directory}:${process.env.PATH}`, TMPDIR: scratch, CALLS: calls, RUNTIME: runtime,
         VAULT_ADDR: "https://vault.example.org", VAULT_USERNAME: "test", VAULT_PASSWORD: "synthetic-password",
-        WG_TRACE: trace, WG_STATUS: String(wgStatus), SSH_STATUS: String(sshStatus),
+        WG_TRACE: trace, WG_STATUS: String(wgStatus), SSH_STATUS: String(sshStatus), WRITE_STATUS: String(writeStatus),
       },
     })
     assert.ifError(result.error)
     assert.deepEqual(readdirSync(scratch), [])
+    assert.throws(() => readdirSync(runtime), { code: "ENOENT" })
     return { ...result, calls: readFileSync(calls, "utf8").trim().split("\n") }
   }
 }
@@ -81,7 +110,7 @@ test("reports allowlisted WireGuard stages without exposing command output", t =
     assert.equal(result.status, 1)
     assert.equal(result.stdout, "")
     assert.equal(result.stderr, `WireGuard startup failed. Last setup stage: ${stage}.\n`)
-    assert.deepEqual(result.calls, ["up"])
+    assert.deepEqual(result.calls, ["create", "write", "up", "remove"])
   }
 })
 
@@ -100,15 +129,22 @@ test("reports known startup failures with fixed messages and stops before SSH", 
     assert.equal(result.status, 1)
     assert.equal(result.stdout, "")
     assert.equal(result.stderr, `WireGuard startup failed before interface setup. ${detail}\n`)
-    assert.deepEqual(result.calls, ["up"])
+    assert.deepEqual(result.calls, ["create", "write", "up", "remove"])
   }
+})
+
+test("removes the WireGuard configuration if staging fails and stops before SSH", t => {
+  const result = fixture(t)({ writeStatus: 1 })
+  assert.deepEqual(result.calls, ["create", "write", "remove"])
+  assert.equal(result.status, 1)
+  assert.equal(result.stderr, "Could not write the runner's WireGuard configuration.\n")
 })
 
 test("tears down the WireGuard tunnel after successful or failed SSH", t => {
   const invoke = fixture(t)
   for (const sshStatus of [0, 13]) {
     const result = invoke({ sshStatus })
-    assert.deepEqual(result.calls, ["up", "ssh", "down"])
+    assert.deepEqual(result.calls, ["create", "write", "up", "ssh", "down", "remove"])
     assert.equal(result.status, sshStatus === 0 ? 0 : 1)
     assert.equal(result.stderr, sshStatus === 0 ? "" : "Docker Compose pull failed on anchor.\n")
   }

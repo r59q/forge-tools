@@ -39,28 +39,29 @@ secret_probe() {
 }
 
 initialize_env() (
-  local missing name value entries='' env_path staged
-  [[ -e .env ]] || touch .env || return 1
-  [[ -f .env ]] && chmod 600 .env || return 1
-  missing=$(secret_probe |
-    docker compose --project-name forge-tools-prod --env-file .env -f - config --format json |
-    jq -r '.services.secrets.environment | to_entries[] | select(.value == "").key') || return 1
+  local probe missing name value entries='' env_path staged
+  [[ -e .env ]] || touch .env || return 21
+  [[ -f .env ]] && chmod 600 .env || return 21
+  probe=$(secret_probe |
+    docker compose --project-name forge-tools-prod --env-file .env -f - config --format json) || return 22
+  missing=$(jq -er '.services.secrets.environment | to_entries | map(select(.value == "").key) | join("\n")' \
+    <<< "$probe") || return 23
   if [[ -z $missing ]]; then
     return
   fi
   while IFS= read -r name; do
     if [[ $name == FORGE_BROKER_KEY ]]; then
-      value=$(openssl rand -base64 32) || return 1
+      value=$(openssl rand -base64 32) || return 24
     else
-      value=$(openssl rand -hex 32) || return 1
+      value=$(openssl rand -hex 32) || return 24
     fi
     entries+="$name=$value"$'\n'
   done <<< "$missing"
-  env_path=$(realpath -- .env) || return 1
-  staged=$(mktemp -- "$env_path.XXXXXXXX") || return 1
+  env_path=$(realpath -- .env) || return 25
+  staged=$(mktemp -- "$env_path.XXXXXXXX") || return 25
   trap 'rm -f -- "$staged"' EXIT
   { cat "$env_path" && printf '\n%s' "$entries"; } > "$staged" &&
-    mv -- "$staged" "$env_path"
+    mv -- "$staged" "$env_path" || return 25
 )
 
 http_get() {
@@ -111,11 +112,12 @@ smoke_check() {
 }
 
 main() {
+  command -v jq >/dev/null || exit 20
   # Keep the host locked if the runner loses its SSH connection during a rollout.
   exec 9>"$HOME/.forge-tools-prod.lock" && flock -w 600 9 || exit 10
   export SINTER_HOSTNAME_PRIMARY=$sinter_hostname_primary SINTER_HOSTNAME_REACTOR=$sinter_hostname_reactor
   prepare_directory || exit 11
-  initialize_env || exit 12
+  initialize_env || exit "$?"
   compose pull --quiet || exit 13
   compose up -d --wait --wait-timeout 300 || exit 14
   smoke_check

@@ -35,6 +35,11 @@ The deployment uses the `forge-tools-prod` Compose project and keeps
 For interactive Compose commands, use `--project-name forge-tools-prod` and
 export `SINTER_HOSTNAME_PRIMARY` and `SINTER_HOSTNAME_REACTOR` from Vault.
 
+If runtime secret setup fails, use the workflow message to check the SSH
+account's access to `.env` and its directory, its PATH for `jq` and OpenSSL,
+or whether Compose supports `config --format json` and can parse `.env`.
+Keep raw Compose output private because it can contain runtime secrets.
+
 Configure the external nginx on `anchor` to terminate TLS for the two Vault
 hostnames. Forward SinterGuild to `127.0.0.1:7385` and Reactor to
 `127.0.0.1:7395` from `/`, preserving paths. Reactor advertises webhook URLs as

@@ -1,6 +1,6 @@
 import assert from "node:assert/strict"
 import { spawnSync } from "node:child_process"
-import { mkdirSync, mkdtempSync, readFileSync, rmSync, statSync, writeFileSync } from "node:fs"
+import { mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, statSync, writeFileSync } from "node:fs"
 import { tmpdir } from "node:os"
 import { join } from "node:path"
 import test from "node:test"
@@ -75,6 +75,10 @@ case " $* " in
   *" up "*)
     [[ \${FAIL_STAGE:-} != up && " $* " == *" up -d --wait "* ]] ;;
   *" -f - "*)
+    case \${FAIL_STAGE:-} in
+      env-compose) exit 1 ;;
+      env-json) echo invalid-json; exit 0 ;;
+    esac
     compose_config "$@" ;;
   *)
     set -o pipefail
@@ -109,13 +113,18 @@ esac
     home,
     directory: join(home, prod.deployment_dir),
     run(failStage) {
-      return spawnSync("bash", ["-s"], {
+      const failCommands = {
+        "env-random": "openssl() { return 1; }\n",
+        "env-save": 'mv() { [[ ${@: -1} != */.env ]] && command mv "$@"; }\n',
+      }
+      return spawnSync("/bin/bash", ["-s"], {
         cwd: home,
         env: {
-          ...process.env, HOME: home, PATH: `${bin}:${process.env.PATH}`,
+          ...process.env, HOME: home, PATH: failStage === "env-jq" ? bin : `${bin}:${process.env.PATH}`,
           TEST_ORIGINAL_PATH: process.env.PATH, FAIL_STAGE: failStage ?? "",
         },
-        input: "sleep() { SECONDS=$((SECONDS + 90)); }\n" + deploymentScript(prod),
+        input: (failCommands[failStage] ?? "") +
+          "sleep() { SECONDS=$((SECONDS + 90)); }\n" + deploymentScript(prod),
         encoding: "utf8",
         timeout: 20_000,
       })
@@ -175,4 +184,25 @@ test("fails on an unusable directory, Compose errors and missing probe results",
   ]) {
     assert.equal(fixture.run(stage).status, status, stage)
   }
+})
+
+test("identifies runtime secret setup failures and preserves the existing .env", t => {
+  const fixture = deploymentFixture(t)
+  assert.equal(fixture.run("env-jq").status, 20)
+
+  const envPath = join(fixture.directory, ".env")
+  mkdirSync(envPath, { recursive: true })
+  assert.equal(fixture.run().status, 21)
+  rmSync(envPath, { recursive: true })
+
+  const seeded = "FORGE_BROKER_KEY='stored-key'\n"
+  writeFileSync(envPath, seeded)
+  for (const [stage, status] of [
+    ["env-compose", 22], ["env-json", 23], ["env-random", 24], ["env-save", 25],
+  ]) {
+    assert.equal(fixture.run(stage).status, status, stage)
+    assert.equal(readFileSync(envPath, "utf8"), seeded)
+    assert.deepEqual(readdirSync(fixture.directory).sort(), [".env", "compose.yaml", "explorer-content"])
+  }
+  assert.throws(() => readFileSync(join(fixture.home, "requests")), { code: "ENOENT" })
 })

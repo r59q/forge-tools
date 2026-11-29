@@ -44,7 +44,6 @@ export function deploymentScript(config) {
 const remoteFailures = {
   10: "Could not acquire the production deployment lock.",
   11: "Could not prepare the Compose directory on anchor.",
-  12: "Could not initialize runtime secrets on anchor.",
   13: "Docker Compose pull failed on anchor.",
   14: "Docker Compose startup failed on anchor.",
   15: "Could not load smoke-check tokens on anchor.",
@@ -52,6 +51,12 @@ const remoteFailures = {
   17: "SinterGuild management gateway check failed.",
   18: "SinterGuild chat gateway check failed.",
   19: "Reactor subscriptions check failed.",
+  20: "jq is missing from the deployment account's PATH on anchor.",
+  21: "Could not create or secure the runtime .env file on anchor.",
+  22: "Docker Compose could not load the runtime .env file on anchor.",
+  23: "Could not parse the Docker Compose runtime secret check on anchor.",
+  24: "OpenSSL could not generate runtime secrets on anchor.",
+  25: "Could not save new runtime secrets to .env on anchor.",
 }
 
 function run(command, args, input) {

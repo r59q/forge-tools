@@ -69,6 +69,8 @@ esac
   writeFileSync(join(directory, "ssh"), `#!/bin/bash
 echo ssh >> "$CALLS"
 cat >/dev/null
+echo synthetic-ssh-stdout
+echo synthetic-ssh-stderr >&2
 exit "$SSH_STATUS"
 `, { mode: 0o700 })
   const calls = join(directory, "calls")
@@ -148,5 +150,23 @@ test("tears down the WireGuard tunnel after successful or failed SSH", t => {
     assert.deepEqual(result.calls, ["create", "write", "up", "ssh", "down", "remove"])
     assert.equal(result.status, sshStatus === 0 ? 0 : 1)
     assert.equal(result.stderr, sshStatus === 0 ? "" : "Docker Compose pull failed on anchor.\n")
+  }
+})
+
+test("reports runtime secret setup failures without relaying remote output", t => {
+  const invoke = fixture(t)
+  for (const [sshStatus, message] of [
+    [20, "jq is missing from the deployment account's PATH on anchor."],
+    [21, "Could not create or secure the runtime .env file on anchor."],
+    [22, "Docker Compose could not load the runtime .env file on anchor."],
+    [23, "Could not parse the Docker Compose runtime secret check on anchor."],
+    [24, "OpenSSL could not generate runtime secrets on anchor."],
+    [25, "Could not save new runtime secrets to .env on anchor."],
+  ]) {
+    const result = invoke({ sshStatus })
+    assert.equal(result.status, 1)
+    assert.equal(result.stdout, "")
+    assert.equal(result.stderr, message + "\n")
+    assert.deepEqual(result.calls, ["create", "write", "up", "ssh", "down", "remove"])
   }
 })

@@ -32,11 +32,11 @@ function fixture(t) {
   writeFileSync(join(directory, "sudo"), `#!/bin/bash
 set -eu
 [[ $1 == -n && ! -v VAULT_PASSWORD ]]
-directory=/run/forge-tools-prod-test1234
+directory=/etc/wireguard/forge-tools-prod-test1234
 tunnel=$directory/wgftprod.conf
 case $2 in
   mktemp)
-    [[ $3 == -d && $4 == /run/forge-tools-prod-XXXXXXXX ]]
+    [[ $3 == -d && $4 == /etc/wireguard/forge-tools-prod-XXXXXXXX ]]
     echo create >> "$CALLS"
     mkdir -m 700 "$RUNTIME"
     echo "$directory"
@@ -48,7 +48,8 @@ case $2 in
     exit "$WRITE_STATUS"
     ;;
   wg-quick)
-    [[ $4 == "$tunnel" && $(stat -c %a "$RUNTIME/wgftprod.conf") == 600 ]]
+    [[ $4 == "$tunnel" && $(stat -c %a "$RUNTIME") == 700 ]]
+    [[ $(stat -c %a "$RUNTIME/wgftprod.conf") == 600 ]]
     [[ $(cat "$RUNTIME/wgftprod.conf") == $'[Interface]\\nPrivateKey = synthetic-wg-key' ]]
     echo "$3" >> "$CALLS"
     if [[ $3 == up ]]; then

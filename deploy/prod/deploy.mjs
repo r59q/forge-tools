@@ -71,17 +71,31 @@ const wireGuardStages = [
   [/^(?:ip -[46] (?:route|rule) add |wg set |sysctl |nft |ip6?tables-restore)/, "routing or firewall setup"],
 ]
 
+const wireGuardStartupFailures = [
+  [/^sudo: a password is required$/, "The runner cannot use sudo without a password."],
+  [/^sudo: wg-quick: command not found$/, "The runner could not find wg-quick through sudo."],
+  [/^wg-quick: `wgftprod' already exists$/, "The deployment interface already exists on the runner."],
+  [/^wg-quick: `.*' does not exist$/, "wg-quick could not find the deployment configuration file."],
+  [/^(?:\/usr\/bin\/)?wg-quick: .*: Permission denied$/, "wg-quick could not access a required file."],
+  [/^wg-quick: `.*' is neither true nor false$/, "Set SaveConfig in prod.wg_config to true or false if present."],
+]
+
 function wireGuardFailure(stderr) {
   // wg-quick traces each command, including automatic rollback after a failure.
-  // Report only a fixed stage name because traces and errors can contain secrets.
-  let stage = "startup before interface setup"
-  for (const line of stderr.split("\n")) {
+  // Report only fixed messages because traces and errors can contain secrets.
+  const lines = stderr.split("\n")
+  let stage
+  for (const line of lines) {
     if (!line.startsWith("[#] ")) continue
     const command = line.slice(4)
     if (/^(?:resolvconf -d |ip (?:-[46] rule|link) delete )/.test(command)) break
     stage = wireGuardStages.find(([pattern]) => pattern.test(command))?.[1] ?? "an unrecognized setup command"
   }
-  return new VerificationError(`WireGuard startup failed. Last setup stage: ${stage}.`)
+  if (stage) return new VerificationError(`WireGuard startup failed. Last setup stage: ${stage}.`)
+
+  const failure = wireGuardStartupFailures.find(([pattern]) => lines.some(line => pattern.test(line)))
+  const detail = failure?.[1] ?? "See the production deployment runbook."
+  return new VerificationError(`WireGuard startup failed before interface setup. ${detail}`)
 }
 
 function startWireGuard(tunnel) {

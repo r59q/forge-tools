@@ -6,6 +6,14 @@ push confirmation from the shared Docker workflow. Manual publishers on
 `master` can qualify. The deploy job serializes rollouts, and a lock on
 `anchor` also protects the rollout if the runner loses its SSH connection.
 
+To deploy manually, open **Actions → deploy-prod** in `r59q/forge-tools`.
+Select **Run workflow**, choose the `master` branch, and select **Run workflow**
+again. GitHub requires write access to the repository.
+
+The rollout uses `deploy/prod/compose.yaml` from the selected `master` revision
+and pulls its current image tags from the registries, including the Forge Tools
+`:latest` tags from GHCR. Manual runs skip image publication.
+
 The workflow logs in to Vault with the repository secrets `VAULT_ADDR`,
 `VAULT_USERNAME`, and `VAULT_PASSWORD`. Vault must be reachable before the
 tunnel starts. The workflow reads these fields from `kv/data/forge-tools`.

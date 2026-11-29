@@ -132,10 +132,24 @@ esac
   }
 }
 
-test("bootstraps a new Compose directory and checks the four routes", t => {
+test("bootstraps production with shared proxy access and checks the four loopback routes", t => {
   const fixture = deploymentFixture(t)
   assert.equal(fixture.run().status, 0)
   assert.equal(statSync(join(fixture.directory, ".env")).mode & 0o777, 0o600)
+
+  const model = JSON.parse(readFileSync(join(fixture.home, "model.json"), "utf8"))
+  assert.equal(model.networks.proxy.name, "proxy")
+  assert.equal(model.networks.proxy.external, true)
+  const loopbackPorts = new Map([["sinterguild", "7385"], ["reactor", "7395"]])
+  for (const [name, service] of Object.entries(model.services)) {
+    const published = loopbackPorts.get(name)
+    assert.deepEqual(Object.keys(service.networks).sort(), published ? ["default", "proxy"] : ["default"], name)
+    const ports = (service.ports ?? []).map(({ host_ip, published, target, protocol }) => ({
+      host_ip, published, target, protocol,
+    }))
+    assert.deepEqual(ports, published ? [{ host_ip: "127.0.0.1", published, target: 8080, protocol: "tcp" }] : [], name)
+  }
+
   const requests = readFileSync(join(fixture.home, "requests"), "utf8").trim().split("\n")
   assert.deepEqual(requests, [
     "http://127.0.0.1:7385/", "http://127.0.0.1:7385/",
@@ -170,8 +184,6 @@ test("preserves existing runtime values and uses Vault hostnames on redeploy", t
   assert.match(model.services.chat.environment.FORGE_CHAT_TOKEN, /^[0-9a-f]{64}$/)
   assert.equal(model.services.sinterguild.hostname, prod.sinter_hostname_primary)
   assert.equal(model.services.reactor.environment.FORGE_REACTOR_PUBLIC_URL, "https://reactor.example.org")
-  assert.equal(model.services.sinterguild.ports[0].published, "7385")
-  assert.equal(model.services.reactor.ports[0].published, "7395")
 })
 
 test("fails on an unusable directory, Compose errors and missing probe results", t => {

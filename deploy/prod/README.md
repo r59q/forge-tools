@@ -40,12 +40,16 @@ account's access to `.env` and its directory, its PATH for `jq` and OpenSSL,
 or whether Compose supports `config --format json` and can parse `.env`.
 Keep raw Compose output private because it can contain runtime secrets.
 
-Configure the external nginx on `anchor` to terminate TLS for the two Vault
-hostnames. Forward SinterGuild to `127.0.0.1:7385` and Reactor to
-`127.0.0.1:7395` from `/`, preserving paths. Reactor advertises webhook URLs as
-`https://<reactor-hostname>/webhooks/<source-id>`. The rollout checks the home
-page, the two authenticated SinterGuild gateway routes, and Reactor's
-unauthenticated subscriptions response directly on `anchor`.
+The shared Docker network `proxy` must already exist on `anchor` before
+deployment. Attach the external nginx to `proxy` and configure it to terminate
+TLS for the two Vault hostnames. Proxy `/` to `http://sinterguild:8080` and
+`http://reactor:8080` for their respective hostnames. Use `proxy_pass` without a
+URI suffix to preserve request paths. Reactor advertises webhook URLs as
+`https://<reactor-hostname>/webhooks/<source-id>`.
+
+The rollout uses `127.0.0.1:7385` for the SinterGuild home page and its two
+authenticated gateway routes. It uses `127.0.0.1:7395` for Reactor's
+unauthenticated subscriptions response.
 
 The deployment streams `prod.wg_config` through `sudo` into a root-owned
 temporary directory under `/etc/wireguard`, where Ubuntu's AppArmor profile

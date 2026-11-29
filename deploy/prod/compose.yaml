@@ -192,6 +192,9 @@ services:
       SINTERGUILD_CHAT_URL: http://chat:8080
     ports:
       - "127.0.0.1:7385:8080"
+    networks:
+      - default
+      - proxy
 
   # The fixed RabbitMQ hostname keeps the node name stable across recreation.
   rabbitmq:
@@ -226,6 +229,13 @@ services:
       - reactor-data:/data
     ports:
       - "127.0.0.1:7395:8080"
+    networks:
+      - default
+      - proxy
+
+networks:
+  proxy:
+    external: true
 
 volumes:
   broker-data:

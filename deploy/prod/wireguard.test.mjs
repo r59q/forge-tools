@@ -85,11 +85,23 @@ test("reports allowlisted WireGuard stages without exposing command output", t =
   }
 })
 
-test("reports startup failure without tearing down an existing interface", t => {
-  const result = fixture(t)({ trace: "wg-quick: interface already exists", wgStatus: 1 })
-  assert.equal(result.status, 1)
-  assert.equal(result.stderr, "WireGuard startup failed. Last setup stage: startup before interface setup.\n")
-  assert.deepEqual(result.calls, ["up"])
+test("reports known startup failures with fixed messages and stops before SSH", t => {
+  const invoke = fixture(t)
+  for (const [trace, detail] of [
+    ["sudo: a password is required", "The runner cannot use sudo without a password."],
+    ["sudo: wg-quick: command not found", "The runner could not find wg-quick through sudo."],
+    ["wg-quick: `wgftprod' already exists", "The deployment interface already exists on the runner."],
+    ["wg-quick: `/synthetic-path/wgftprod.conf' does not exist", "wg-quick could not find the deployment configuration file."],
+    ["/usr/bin/wg-quick: line 47: /synthetic-path/wgftprod.conf: Permission denied", "wg-quick could not access a required file."],
+    ["wg-quick: `synthetic-value' is neither true nor false", "Set SaveConfig in prod.wg_config to true or false if present."],
+    ["Unknown error containing synthetic-wg-key", "See the production deployment runbook."],
+  ]) {
+    const result = invoke({ trace, wgStatus: 1 })
+    assert.equal(result.status, 1)
+    assert.equal(result.stdout, "")
+    assert.equal(result.stderr, `WireGuard startup failed before interface setup. ${detail}\n`)
+    assert.deepEqual(result.calls, ["up"])
+  }
 })
 
 test("tears down the WireGuard tunnel after successful or failed SSH", t => {

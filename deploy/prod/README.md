@@ -43,9 +43,12 @@ page, the two authenticated SinterGuild gateway routes, and Reactor's
 unauthenticated subscriptions response directly on `anchor`.
 
 If WireGuard startup fails, the workflow reports the last recognized setup
-stage. Use that stage to check the runner or the corresponding part of
-`prod.wg_config`. The workflow suppresses raw command output because it can
-contain Vault values.
+stage or a known error before interface setup. Use that message to check
+the runner or the corresponding part of `prod.wg_config`. For an unrecognized
+error before interface setup, check that the runner can use passwordless
+`sudo`, that `wg-quick` is installed, and that `prod.wg_config` is a readable
+WireGuard configuration with `SaveConfig` set to `true` or `false` if present.
+The workflow suppresses raw command output because it can contain Vault values.
 
 Run the local tests from the repository root with Docker Compose v2 and the
 same command-line tools installed.

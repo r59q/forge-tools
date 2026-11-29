@@ -43,8 +43,9 @@ page, the two authenticated SinterGuild gateway routes, and Reactor's
 unauthenticated subscriptions response directly on `anchor`.
 
 The deployment streams `prod.wg_config` through `sudo` into a root-owned
-temporary directory under `/run` with mode `0600` on the configuration file.
-It removes the directory after WireGuard teardown or failed startup.
+temporary directory under `/etc/wireguard`, where Ubuntu's AppArmor profile
+allows `wg-quick` to read it. The configuration file has mode `0600`.
+The deployment removes the directory after WireGuard teardown or failed startup.
 
 If WireGuard startup fails, the workflow reports the last recognized setup
 stage or a known error before interface setup. Use that message to check

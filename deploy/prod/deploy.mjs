@@ -110,12 +110,13 @@ function startWireGuard(tunnel) {
 }
 
 function createWireGuardDirectory() {
-  const result = spawnSync("sudo", ["-n", "mktemp", "-d", "/run/forge-tools-prod-XXXXXXXX"], {
+  // Ubuntu's wg-quick AppArmor profile allows configuration under /etc/wireguard.
+  const result = spawnSync("sudo", ["-n", "mktemp", "-d", "/etc/wireguard/forge-tools-prod-XXXXXXXX"], {
     encoding: "utf8",
     stdio: ["ignore", "pipe", "ignore"],
   })
   const directory = result.stdout?.trim()
-  if (result.status !== 0 || !/^\/run\/forge-tools-prod-[a-zA-Z0-9]{8}$/.test(directory)) {
+  if (result.status !== 0 || !/^\/etc\/wireguard\/forge-tools-prod-[a-zA-Z0-9]{8}$/.test(directory)) {
     throw new VerificationError("Could not create the runner's WireGuard configuration directory.")
   }
   return directory

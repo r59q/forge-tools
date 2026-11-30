@@ -43,6 +43,17 @@ image, so agents can write in its worktrees. It keeps its data in the
 `/agents-data` volume, its CLI configuration in `HOME=/home/agent`, and
 listens on 9090 (gRPC) and 8080 (REST).
 
+From the repository root, run the production Compose volume regression
+against the image you built:
+
+```sh
+bash scripts/agents-volume-test.sh forge-agents-service
+```
+
+The check uses disposable volumes and test tokens. See the
+[production runbook](../../deploy/prod/README.md#recover-the-forge-agents-volume)
+to repair a populated volume in place.
+
 ## Run
 
 ```sh

@@ -28,11 +28,11 @@ func (r *Runtime) material(client string, b Binding) (Material, error) {
 	case "", Environment:
 		m.Source, m.Key = Environment, r.getenv(c.KeyEnv)
 	case Saved:
-		key, _, err := savedKey(r.dir(client))
+		config, err := readConfig(r.dir(client))
 		if err != nil {
 			return Material{}, err
 		}
-		m.Key = key
+		m.Key = config.Key
 	case Account:
 		if !c.Account || c.Provider == nil {
 			return Material{}, ErrUnsupported

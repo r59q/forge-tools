@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 
@@ -91,7 +92,7 @@ func TestLifecycle(t *testing.T) {
 	}
 	r = open()
 	l, err := r.Prepare(ctx, "a", "session", b)
-	if err != nil || !strings.Contains(strings.Join(l.Env, "\n"), "A="+good) {
+	if err != nil || !slices.Contains(l.Env, "A="+good) {
 		t.Fatal("working key lost", err)
 	}
 	if err := r.RemoveKey(ctx, "a"); err != nil {
@@ -102,6 +103,14 @@ func TestLifecycle(t *testing.T) {
 		t.Fatal("removed key fell back", err)
 	}
 	status(credential.Environment, credential.Ready)
+	if err := r.SelectKeySource(ctx, "a", credential.Environment); err != nil {
+		t.Fatal(err)
+	}
+	r = open()
+	status("", credential.Ready)
+	if _, err := r.Prepare(ctx, "a", "session", b); !errors.Is(err, credential.ErrUnavailable) {
+		t.Fatal("changing the default changed an existing selection", err)
+	}
 	env["A"] = "expired-test-key"
 	status(credential.Environment, credential.Attention)
 }

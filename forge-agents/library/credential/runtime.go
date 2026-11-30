@@ -7,10 +7,12 @@ import (
 	"path/filepath"
 	"slices"
 	"strings"
+	"sync"
 )
 
 // Runtime owns the configured clients and their private setup directories.
 type Runtime struct {
+	keyMu   sync.Mutex // serializes configuration changes after provider verification
 	root    string
 	clients map[string]Client
 	getenv  func(string) string
@@ -55,14 +57,11 @@ func (r *Runtime) Bind(ctx context.Context, client string, source Source) (Bindi
 	b := Binding{Source: source}
 	switch source {
 	case "":
-		_, configured, err := savedKey(r.dir(client))
+		config, err := readConfig(r.dir(client))
 		if err != nil {
 			return Binding{}, err
 		}
-		b.Source = Environment
-		if configured {
-			b.Source = Saved
-		}
+		b.Source = config.Source
 	case Account:
 		if !c.Account || c.Provider == nil {
 			return Binding{}, ErrUnsupported
@@ -81,7 +80,12 @@ func (r *Runtime) SaveKey(ctx context.Context, client, key string) error {
 	if err := r.VerifyKey(ctx, client, key); err != nil {
 		return err
 	}
-	return replaceKey(r.dir(client), key)
+	r.keyMu.Lock()
+	defer r.keyMu.Unlock()
+	if err := ctx.Err(); err != nil {
+		return err
+	}
+	return writeConfig(r.dir(client), keyConfig{Source: Saved, Key: key})
 }
 
 // VerifyKey checks a candidate without activating or retaining it.
@@ -105,17 +109,33 @@ func (r *Runtime) VerifyKey(ctx context.Context, client, key string) error {
 // RemoveKey removes only the saved key. A previously selected saved source
 // stays selected until the caller explicitly chooses another source.
 func (r *Runtime) RemoveKey(ctx context.Context, client string) error {
+	return r.updateKey(ctx, client, func(config *keyConfig) { config.Key = "" })
+}
+
+// SelectKeySource explicitly changes the default for future key-backed agents.
+// Existing agents remain bound to the source they were created with.
+func (r *Runtime) SelectKeySource(ctx context.Context, client string, source Source) error {
+	if source != Saved && source != Environment {
+		return ErrUnsupported
+	}
+	return r.updateKey(ctx, client, func(config *keyConfig) { config.Source = source })
+}
+
+func (r *Runtime) updateKey(ctx context.Context, client string, change func(*keyConfig)) error {
 	if !caller(ctx).Operator {
 		return ErrDenied
 	}
 	if _, ok := r.clients[client]; !ok {
 		return ErrUnsupported
 	}
-	_, exists, err := savedKey(r.dir(client))
-	if err != nil || !exists {
+	r.keyMu.Lock()
+	defer r.keyMu.Unlock()
+	config, err := readConfig(r.dir(client))
+	if err != nil {
 		return err
 	}
-	return replaceKey(r.dir(client), "")
+	change(&config)
+	return writeConfig(r.dir(client), config)
 }
 
 // SignIn starts, polls, cancels or signs out of the caller's native profile.
@@ -150,8 +170,8 @@ func (r *Runtime) List(ctx context.Context, sources map[string]Source) []Status 
 	for _, name := range slices.Sorted(maps.Keys(r.clients)) {
 		c := r.clients[name]
 		s := Status{Client: name, DeploymentKey: r.getenv(c.KeyEnv) != "", CanSaveKey: c.Provider != nil,
-			CanSignIn: c.Account && c.Provider != nil, Source: sources[name], State: Attention}
-		b, err := r.Bind(ctx, name, s.Source)
+			CanSignIn: c.Account && c.Provider != nil, State: Attention}
+		b, err := r.Bind(ctx, name, sources[name])
 		if err == nil {
 			s.Source = b.Source
 			s.State = r.state(ctx, name, b)

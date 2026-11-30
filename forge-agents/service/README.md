@@ -126,8 +126,11 @@ subscribers, use an executor with a separate filesystem and process sandbox
 per launch that exposes only the selected home, turn files and workspace.
 Owner-only file modes protect against other OS users. On upgrade, installations
 with native session history in a separately persisted CLI home may need to
-move the conversation history for each existing session to its agent's key
-home. Leave cached logins in the original home.
+move each session's conversation history to its agent's key home before the
+first resumed turn. The path under `credentials/` is
+`<client hash>/session-<agent ID hash>/`. Both hashes are lowercase hex
+SHA-256 of the corresponding identifier bytes. Leave cached logins in the
+original home.
 
 ### Data directory
 

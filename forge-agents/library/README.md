@@ -35,15 +35,17 @@ make MCP calls.
 keys, err := credential.Open("/var/lib/agents/credentials", map[string]credential.Client{
 	"claude": {KeyEnv: "ANTHROPIC_API_KEY", AdapterEnv: []string{"MCP_TOOL_TIMEOUT"}},
 }, os.Getenv)
-// Handle errors before using keys or the manager.
+if err != nil {
+	return err
+}
 m, err := agent.Open(ctx, agent.Config{
 	Credentials: keys,
-	Store:      agent.NewMemoryStore(),
-	Clients:    map[string]agent.Client{"claude": {Adapter: claude.Adapter{}, Path: "/usr/local/bin/claude"}},
-	Executor:   executor.Local{},
-	Workspaces: workspace.Local{ScratchDir: "/var/lib/agents/scratch"},
-	Env:        []string{"PATH=" + os.Getenv("PATH")},
-	RunDir:     "/var/lib/agents/run",
+	Store:       agent.NewMemoryStore(),
+	Clients:     map[string]agent.Client{"claude": {Adapter: claude.Adapter{}, Path: "/usr/local/bin/claude"}},
+	Executor:    executor.Local{},
+	Workspaces:  workspace.Local{ScratchDir: "/var/lib/agents/scratch"},
+	Env:         []string{"PATH=" + os.Getenv("PATH")},
+	RunDir:      "/var/lib/agents/run",
 })
 a, err := m.Create(ctx, agent.Spec{Client: "claude", Policy: adapter.Policy{Mode: adapter.ModeEdit}})
 a, err = m.Send(ctx, a.ID, "Write a haiku to haiku.txt")

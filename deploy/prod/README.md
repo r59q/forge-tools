@@ -70,3 +70,46 @@ same command-line tools installed.
 ```sh
 node --test deploy/prod/*.test.mjs deploy/vault/*.test.mjs
 ```
+
+## Recover the Forge Agents volume
+
+The Agents service runs as UID/GID `65532:65532` and requires a private
+`/agents-data` directory. A fresh Docker volume inherits the directory
+metadata from the image. A populated volume keeps its own metadata across
+container recreation.
+
+Before replacing a failed container, record its image ID, repository
+digests, and source revision on `anchor`. For the reported container:
+
+```sh
+image_id=$(docker container inspect --format '{{.Image}}' d5bdf93e93b8)
+docker image inspect --format \
+  '{{.Id}} {{json .RepoDigests}} {{index .Config.Labels "org.opencontainers.image.revision"}}' \
+  "$image_id"
+```
+
+Compare the revision label to the image build history. A missing container
+or missing image metadata can leave the original digest unknown.
+
+From the production Compose directory, with the hostname variables set as
+described above, stop Agents:
+
+```sh
+compose() { docker compose --project-name forge-tools-prod --env-file .env -f compose.yaml "$@"; }
+compose stop agents
+```
+
+Back up the `forge-tools-prod_agents-data` volume, then repair it in place
+and recreate the service:
+
+```sh
+compose run --rm --no-deps -T --user 0:0 --entrypoint /bin/sh agents -ec \
+  'chmod 0700 /agents-data && chown 65532:65532 /agents-data'
+compose up -d --no-deps --force-recreate agents
+compose exec -T agents stat -c '%a %u:%g' /agents-data
+```
+
+The repair can be repeated. It updates only the volume root and leaves
+SQLite, transcripts, and workspace files in place. The final check should
+show `700 65532:65532`. Use an authenticated `GET /v1/agents` to confirm
+that existing agent IDs still appear after recreation.

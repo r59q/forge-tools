@@ -11,6 +11,8 @@ on:
       - forge-connector/library/**
       - forge-core/forgeapi/**
       - forge-core/servicekit/**
+      - deploy/prod/compose.yaml
+      - scripts/agents-volume-test.sh
       - .dockerignore
       - .github/workflows/forge-agents-service.yml
       - buf.yaml
@@ -25,6 +27,8 @@ on:
       - forge-connector/library/**
       - forge-core/forgeapi/**
       - forge-core/servicekit/**
+      - deploy/prod/compose.yaml
+      - scripts/agents-volume-test.sh
       - .dockerignore
       - .github/workflows/forge-agents-service.yml
       - buf.yaml
@@ -55,9 +59,19 @@ jobs:
       image: forge-agents-service
       dockerfile: forge-agents/service/Dockerfile
 
+  image-volumes:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - run: docker build -f forge-agents/service/Dockerfile -t forge-agents-volume-test .
+      - run: bash scripts/agents-volume-test.sh forge-agents-volume-test
+
   deploy:
     if: github.event_name != 'pull_request' && github.ref == 'refs/heads/master'
-    needs: test
+    needs: [test, image-volumes]
     permissions:
       contents: read
       packages: write

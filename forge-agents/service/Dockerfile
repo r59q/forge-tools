@@ -27,9 +27,6 @@ RUN --mount=type=cache,target=/go/pkg/mod --mount=type=cache,target=/root/.cache
     CGO_ENABLED=0 GOOS=$TARGETOS GOARCH=$TARGETARCH \
     go build -trimpath -ldflags="-s -w" -o /out/forge-agents-service ./cmd/forge-agents-service
 
-# The service refuses a data directory others can read.
-RUN mkdir -m 0700 -p /out/agents-data
-
 # The three agent CLIs are Node packages, pinned so an image rebuild never
 # changes the event formats the adapters parse.
 FROM node:24-alpine@sha256:8a32c8cf649a49915a66e81e7a609223c708d0adabf288ee3f4077d765542f85
@@ -41,7 +38,9 @@ RUN apk add --no-cache git ca-certificates ripgrep libgcc libstdc++ && \
     npm cache clean --force && \
     addgroup -g 65532 agent && adduser -D -u 65532 -G agent -h /home/agent agent
 COPY --from=build /out/forge-agents-service /usr/local/bin/forge-agents-service
-COPY --from=build --chown=65532:65532 /out/agents-data /agents-data
+# Docker initializes fresh volumes from this directory. Set its mode here
+# because COPY of a directory's contents can create the destination as 0755.
+RUN install -d -m 0700 -o 65532 -g 65532 /agents-data
 VOLUME ["/agents-data"]
 # The CLIs keep their configuration and sessions under HOME, so it must be
 # writable by the service user.

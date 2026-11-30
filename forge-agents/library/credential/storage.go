@@ -60,3 +60,26 @@ func replaceKey(dir, value string) error {
 	}
 	return nil
 }
+
+// CheckDirectory rejects a run directory or workspace that contains private
+// storage or is contained by it, including through a symlink.
+func (r *Runtime) CheckDirectory(dir string) error {
+	path, err := filepath.Abs(dir)
+	if err != nil {
+		return ErrStorage
+	}
+	path, err = filepath.EvalSymlinks(path)
+	if err != nil {
+		return ErrStorage
+	}
+	root, err := filepath.EvalSymlinks(r.root)
+	if err != nil || within(root, path) || within(path, root) {
+		return ErrStorage
+	}
+	return nil
+}
+
+func within(root, dir string) bool {
+	rel, err := filepath.Rel(root, dir)
+	return err == nil && (rel == "." || filepath.IsLocal(rel))
+}

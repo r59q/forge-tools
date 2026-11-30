@@ -8,10 +8,12 @@ import (
 	"fmt"
 	"net"
 	"net/http"
+	"os"
 	"sync"
 	"time"
 
 	"github.com/r59q/forge-tools/forge-agents/library/adapter"
+	"github.com/r59q/forge-tools/forge-agents/library/credential"
 	"github.com/r59q/forge-tools/forge-agents/library/executor"
 	"github.com/r59q/forge-tools/forge-agents/library/mcp"
 	"github.com/r59q/forge-tools/forge-agents/library/transcript"
@@ -31,8 +33,10 @@ type Config struct {
 	Clients    map[string]Client
 	Executor   executor.Executor
 	Workspaces workspace.Provider
-	// Env is the whole environment of client processes, holding their
-	// credentials; it is never recorded.
+	// Credentials resolves private authentication settings for every turn.
+	Credentials *credential.Runtime
+	// Env supplies neutral process settings. Without Credentials it is the
+	// complete environment for a caller-managed CLI.
 	Env []string
 	// RunDir holds per-turn files such as client MCP configuration.
 	RunDir string
@@ -85,6 +89,14 @@ const interrupted = "turn interrupted: forge-agents restarted"
 func Open(ctx context.Context, cfg Config) (*Manager, error) {
 	if cfg.Store == nil || cfg.Executor == nil || cfg.Workspaces == nil || len(cfg.Clients) == 0 {
 		return nil, fmt.Errorf("%w: a manager needs a store, an executor, workspaces and clients", ErrInvalid)
+	}
+	if cfg.Credentials != nil {
+		if err := os.MkdirAll(cfg.RunDir, 0o700); err != nil {
+			return nil, credential.ErrStorage
+		}
+		if err := cfg.Credentials.CheckDirectory(cfg.RunDir); err != nil {
+			return nil, err
+		}
 	}
 	cfg.Bounds = cfg.Bounds.WithDefaults()
 	if cfg.ToolsListen == "" {

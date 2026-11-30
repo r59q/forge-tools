@@ -17,7 +17,7 @@ func (m *Manager) childTools(turn context.Context, a Agent, l *live, mask redact
 		Spawn: func(call context.Context, req mcp.Spawn) (string, error) {
 			ctx, cancel := toolContext(turn, call)
 			defer cancel()
-			return m.spawn(ctx, a, l, req, mask.String(req.Prompt))
+			return m.spawn(a.continuation(ctx), a, l, req, mask.String(req.Prompt))
 		},
 		List: func(call context.Context) ([]mcp.Child, error) {
 			ctx, cancel := toolContext(turn, call)
@@ -28,7 +28,7 @@ func (m *Manager) childTools(turn context.Context, a Agent, l *live, mask redact
 		Send: func(call context.Context, id, text string) (mcp.Child, error) {
 			ctx, cancel := toolContext(turn, call)
 			defer cancel()
-			return m.sendChild(ctx, a.ID, id, l, mask.String(text))
+			return m.sendChild(a.continuation(ctx), a.ID, id, l, mask.String(text))
 		},
 		Wait: func(call context.Context, ids []string, timeoutMS int64) (mcp.Wait, error) {
 			ctx, cancel := toolContext(turn, call)
@@ -38,7 +38,7 @@ func (m *Manager) childTools(turn context.Context, a Agent, l *live, mask redact
 		Stop: func(call context.Context, id string) (mcp.Child, error) {
 			ctx, cancel := toolContext(turn, call)
 			defer cancel()
-			child, err := m.stop(ctx, id, a.ID, l)
+			child, err := m.stop(a.continuation(ctx), id, a.ID, l)
 			return childSummary(child, nil), err
 		},
 	}

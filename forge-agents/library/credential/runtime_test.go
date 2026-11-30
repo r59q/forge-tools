@@ -150,3 +150,27 @@ func TestAccount(t *testing.T) {
 		t.Fatal("lost login fell back", err)
 	}
 }
+
+func TestPrivateDirectories(t *testing.T) {
+	parent := t.TempDir()
+	root := filepath.Join(parent, "private")
+	r, err := credential.Open(root, nil, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	link := filepath.Join(parent, "link")
+	if err := os.Symlink(root, link); err != nil {
+		t.Fatal(err)
+	}
+	for _, path := range []string{root, parent, link} {
+		if err := r.CheckDirectory(path); !errors.Is(err, credential.ErrStorage) {
+			t.Fatalf("allowed overlapping path %q", path)
+		}
+	}
+	if err := os.Chmod(root, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := credential.Open(root, nil, nil); !errors.Is(err, credential.ErrStorage) {
+		t.Fatal(err)
+	}
+}

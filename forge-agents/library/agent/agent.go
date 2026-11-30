@@ -8,6 +8,8 @@ import (
 	"fmt"
 	"time"
 
+	"github.com/r59q/forge-tools/forge-agents/library/credential"
+
 	"github.com/r59q/forge-tools/forge-agents/library/adapter"
 	"github.com/r59q/forge-tools/forge-agents/library/workspace"
 )
@@ -64,6 +66,8 @@ type Agent struct {
 	Workspace workspace.Workspace `json:"workspace"`
 	Policy    adapter.Policy      `json:"policy"`
 	Limits    Limits              `json:"limits"`
+	// Credential binds this agent to a source and, for accounts, its owner.
+	Credential credential.Binding `json:"credential,omitzero"`
 	// Parent is the agent that started this one, if any.
 	Parent string `json:"parent,omitzero"`
 	// Root is the topmost agent's ID. Depth is zero at the root.
@@ -90,6 +94,8 @@ type Agent struct {
 
 // Spec asks for an agent.
 type Spec struct {
+	// Source selects credentials at creation. Children inherit their parent's selection.
+	Source    credential.Source
 	Client    string
 	Model     string
 	Effort    string

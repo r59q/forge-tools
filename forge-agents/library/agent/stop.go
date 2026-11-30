@@ -10,6 +10,14 @@ import (
 // Cancel ends the running turn or cancels a pending continuation.
 func (m *Manager) Cancel(ctx context.Context, id string) (Agent, error) {
 	m.mu.Lock()
+	a, err := m.cfg.Store.Get(ctx, id)
+	if err == nil {
+		err = a.Credential.Authorize(ctx)
+	}
+	if err != nil {
+		m.mu.Unlock()
+		return Agent{}, err
+	}
 	l := m.turns[id]
 	if l == nil {
 		defer m.mu.Unlock()
@@ -65,6 +73,9 @@ func (m *Manager) stopSubtree(ctx context.Context, id, caller string, turn *live
 		a, err = m.directChild(ctx, caller, id)
 	}
 	if err != nil {
+		return nil, err
+	}
+	if err := a.Credential.Authorize(ctx); err != nil {
 		return nil, err
 	}
 	tree, err := m.cfg.Store.List(ctx, Filter{Root: a.Root})

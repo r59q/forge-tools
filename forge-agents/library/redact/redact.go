@@ -34,18 +34,16 @@ func secretName(name string) bool {
 // FromEnv redacts the values of environment variables, given as
 // NAME=value, whose names look like credentials, and the extra values.
 func FromEnv(env []string, extra ...string) Redactor {
-	values := slices.Clone(extra)
+	values := slices.DeleteFunc(slices.Clone(extra), func(v string) bool { return v == "" })
 	for _, kv := range env {
 		name, value, ok := strings.Cut(kv, "=")
-		if ok && secretName(name) {
+		if ok && secretName(name) && len(value) >= minLength {
 			values = append(values, value)
 		}
 	}
 	var r Redactor
 	for _, v := range values {
-		if len(v) >= minLength {
-			r.secrets = append(r.secrets, []byte(v))
-		}
+		r.secrets = append(r.secrets, []byte(v))
 	}
 	// Longer secrets first, so one containing another is fully masked.
 	slices.SortFunc(r.secrets, func(a, b []byte) int { return len(b) - len(a) })

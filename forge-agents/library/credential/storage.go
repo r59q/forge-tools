@@ -15,6 +15,19 @@ func component(name string) string {
 	return hex.EncodeToString(sum[:])
 }
 
+func (r *Runtime) session(client, agent string) string {
+	return filepath.Join(r.dir(client), "session-"+component(agent))
+}
+
+// RemoveSession releases a deleted agent's key-backed CLI home. Subscriber
+// profiles have a separate lifecycle and can be shared by the owner's agents.
+func (r *Runtime) RemoveSession(client, agent string) error {
+	if err := os.RemoveAll(r.session(client, agent)); err != nil {
+		return ErrStorage
+	}
+	return nil
+}
+
 func privateDir(path string) error {
 	if err := os.Mkdir(path, 0o700); err != nil && !errors.Is(err, os.ErrExist) {
 		return ErrStorage

@@ -42,6 +42,10 @@ synthetic-environment-key:) label=deployment ;;
 *) exit 4 ;;
 esac
 secret="${CLIENT_KEY:-$login}"
+if test "$prompt" = parallel; then
+  : > "$TEST_BARRIER/$label"
+  until test -f "$TEST_BARRIER/alice" && test -f "$TEST_BARRIER/bob"; do sleep 0.02; done
+fi
 echo "diagnostic $secret" >&2
 case "$prompt" in fail*) exit 5 ;; esac
 printf '{"type":"result","subtype":"success","session_id":"session-1","result":"%s %s"}\n' "$label" "$secret"
@@ -206,6 +210,7 @@ func TestSubscriberLaunchAndRestart(t *testing.T) {
 		return a
 	}
 	a, b := create(alice, aliceLogin), create(bob, bobLogin)
+	i.provider.env = []string{"TEST_BARRIER=" + t.TempDir()}
 	if _, err := h.Send(bob, a.ID, "wrong"); !errors.Is(err, credential.ErrDenied) {
 		t.Fatal(err)
 	}
@@ -216,7 +221,7 @@ func TestSubscriberLaunchAndRestart(t *testing.T) {
 		ctx context.Context
 		id  string
 	}{{alice, a.ID}, {bob, b.ID}} {
-		if _, err := h.Send(turn.ctx, turn.id, "run"); err != nil {
+		if _, err := h.Send(turn.ctx, turn.id, "parallel"); err != nil {
 			t.Fatal(err)
 		}
 	}

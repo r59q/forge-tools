@@ -21,6 +21,9 @@ type Runtime struct {
 // Open creates or reopens private storage. Its parent must already exist and
 // be controlled by the service user. getenv reads only registered deployment keys.
 func Open(root string, clients map[string]Client, getenv func(string) string) (*Runtime, error) {
+	if root == "" {
+		return nil, ErrStorage
+	}
 	root, err := filepath.Abs(root)
 	if err != nil || privateDir(root) != nil {
 		return nil, ErrStorage

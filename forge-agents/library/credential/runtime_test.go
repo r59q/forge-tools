@@ -34,7 +34,7 @@ func (p provider) Launch(ctx context.Context, m credential.Material) (credential
 	if s, err := p.Check(ctx, m); s != credential.Ready || err != nil {
 		return credential.Launch{}, fmt.Errorf("unavailable %s", m.Key)
 	}
-	return credential.Launch{}, nil
+	return credential.Launch{Env: []string{"A=unexpected", "HOME=/competing"}}, nil
 }
 
 func (provider) SignIn(_ context.Context, home string, a credential.Action) (credential.Progress, error) {
@@ -92,8 +92,18 @@ func TestLifecycle(t *testing.T) {
 	}
 	r = open()
 	l, err := r.Prepare(ctx, "a", "session", b)
-	if err != nil || !slices.Contains(l.Env, "A="+good) {
+	if err != nil || !slices.Contains(l.Env, "A="+good) || slices.Contains(l.Env, "A=unexpected") {
 		t.Fatal("working key lost", err)
+	}
+	if err := r.RemoveSession("a", "session"); err != nil {
+		t.Fatal(err)
+	}
+	for _, kv := range l.Env {
+		if home, ok := strings.CutPrefix(kv, "HOME="); ok {
+			if _, err := os.Stat(home); !errors.Is(err, os.ErrNotExist) {
+				t.Fatal("deleted session home survived", err)
+			}
+		}
 	}
 	if err := r.RemoveKey(ctx, "a"); err != nil {
 		t.Fatal(err)
@@ -113,6 +123,9 @@ func TestLifecycle(t *testing.T) {
 	}
 	env["A"] = "expired-test-key"
 	status(credential.Environment, credential.Attention)
+	if _, err := r.Prepare(ctx, "a", "session", credential.Binding{Source: credential.Environment}); !errors.Is(err, credential.ErrUnavailable) || strings.Contains(err.Error(), env["A"]) {
+		t.Fatal("unsafe provider failure", err)
+	}
 }
 
 func TestAccount(t *testing.T) {
@@ -127,6 +140,10 @@ func TestAccount(t *testing.T) {
 	}
 	r := open()
 	ctx := credential.WithCaller(t.Context(), credential.Caller{Operator: true, Subscriber: "alice"})
+	account := map[string]credential.Source{"a": credential.Account}
+	if status := r.List(ctx, account)[0]; status.State != credential.Missing || status.Source != credential.Account || !status.CanSignIn {
+		t.Fatal(status)
+	}
 	for _, step := range []struct {
 		a     credential.Action
 		phase credential.Phase
@@ -140,6 +157,9 @@ func TestAccount(t *testing.T) {
 		}
 	}
 	r = open()
+	if status := r.List(ctx, account)[0]; status.State != credential.Ready || !status.DeploymentKey {
+		t.Fatal(status)
+	}
 	b, err := r.Bind(ctx, "a", credential.Account)
 	if err != nil {
 		t.Fatal(err)
@@ -149,6 +169,9 @@ func TestAccount(t *testing.T) {
 		t.Fatal("wrong account launch", err)
 	}
 	other := credential.WithCaller(ctx, credential.Caller{Operator: true, Subscriber: "bob"})
+	if status := r.List(other, account)[0]; status.State != credential.Missing {
+		t.Fatal("account status crossed subscriber boundaries", status)
+	}
 	if _, err := r.Prepare(other, "a", "one", b); !errors.Is(err, credential.ErrDenied) {
 		t.Fatal(err)
 	}

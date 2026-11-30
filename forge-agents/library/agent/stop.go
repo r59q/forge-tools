@@ -136,6 +136,11 @@ func (m *Manager) Delete(ctx context.Context, id string, removeCheckout bool) er
 	}
 	m.mu.Lock()
 	defer m.mu.Unlock()
+	if r := m.cfg.Credentials; r != nil {
+		if err := r.RemoveSession(a.Client, a.ID); err != nil {
+			return err
+		}
+	}
 	if err := m.cfg.Store.Delete(ctx, id); err != nil {
 		return err
 	}

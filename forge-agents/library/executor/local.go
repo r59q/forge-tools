@@ -28,6 +28,10 @@ func (l Local) Run(ctx context.Context, cmd Command, stdout func(io.Reader)) (Ex
 	c := exec.CommandContext(ctx, cmd.Path, cmd.Args...) //nolint:gosec // operator-configured binary; adapters build the arguments.
 	c.Dir = cmd.Dir
 	c.Env = cmd.Env
+	if c.Env == nil {
+		// os/exec treats nil as permission to inherit the service environment.
+		c.Env = []string{}
+	}
 	c.Stdin = bytes.NewReader(cmd.Stdin)
 	limit := l.StderrLimit
 	if limit <= 0 {

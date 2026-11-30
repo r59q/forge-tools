@@ -3,7 +3,6 @@ package credential
 import (
 	"context"
 	"errors"
-	"path/filepath"
 	"slices"
 	"strings"
 )
@@ -59,26 +58,44 @@ func (r *Runtime) Prepare(ctx context.Context, client, agent string, b Binding) 
 		if m.Key == "" || m.Source == Saved && c.Provider == nil {
 			return Launch{}, ErrUnavailable
 		}
-		m.Home = filepath.Join(r.dir(client), "session-"+component(agent))
+		m.Home = r.session(client, agent)
 	}
 	if err := privateDir(m.Home); err != nil {
 		return Launch{}, err
 	}
 	var launch Launch
 	if c.Provider != nil {
+		if m.Source == Account && check(ctx, c.Provider, m) != Ready {
+			return Launch{}, ErrUnavailable
+		}
 		launch, err = c.Provider.Launch(ctx, m)
 		if err != nil {
 			return Launch{}, safeError(err)
 		}
 	}
 	launch.Args = slices.Clone(launch.Args)
-	launch.Env = append(slices.Clone(launch.Env), "HOME="+m.Home)
+	launch.Env = slices.DeleteFunc(slices.Clone(launch.Env), r.reserved)
+	launch.Env = append(launch.Env, "HOME="+m.Home)
 	launch.Secrets = append(slices.Clone(launch.Secrets), m.Home)
 	if m.Source != Account {
 		launch.Env = append(launch.Env, c.KeyEnv+"="+m.Key)
 		launch.Secrets = append(launch.Secrets, m.Key)
 	}
 	return launch, nil
+}
+
+// reserved settings are installed solely from the authorized material.
+func (r *Runtime) reserved(kv string) bool {
+	name, _, _ := strings.Cut(kv, "=")
+	if name == "HOME" {
+		return true
+	}
+	for _, c := range r.clients {
+		if name == c.KeyEnv {
+			return true
+		}
+	}
+	return false
 }
 
 // Environment assembles a fresh process environment. Only these neutral base
@@ -94,7 +111,7 @@ func (r *Runtime) Environment(client string, base, adapterEnv []string, launch L
 	}
 	for _, kv := range adapterEnv {
 		name, _, _ := strings.Cut(kv, "=")
-		if slices.Contains(r.clients[client].AdapterEnv, name) {
+		if slices.Contains(r.clients[client].AdapterEnv, name) && !r.reserved(kv) {
 			env = append(env, kv)
 		}
 	}

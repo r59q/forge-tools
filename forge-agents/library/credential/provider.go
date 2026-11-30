@@ -79,17 +79,17 @@ func (b Binding) Authorize(ctx context.Context) error {
 // must use an explicit process environment for setup as well as launches.
 type Material struct {
 	Source Source
-	Key    string
-	Home   string
+	Key    string `json:"-"`
+	Home   string `json:"-"`
 }
 
 // Launch carries private, per-invocation settings. Args precede adapter args
 // and must be free of credentials. Secrets includes sensitive native values
 // that may appear in output. Never log or persist Launch or Material.
 type Launch struct {
-	Env     []string
-	Args    []string
-	Secrets []string
+	Env     []string `json:"-"`
+	Args    []string `json:"-"`
+	Secrets []string `json:"-"`
 }
 
 // Action drives a native sign-in in the authenticated subscriber's home.

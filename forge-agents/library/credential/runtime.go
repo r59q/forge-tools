@@ -1,0 +1,204 @@
+package credential
+
+import (
+	"context"
+	"maps"
+	"os"
+	"path/filepath"
+	"slices"
+	"strings"
+)
+
+// Runtime owns the configured clients and their private setup directories.
+type Runtime struct {
+	root    string
+	clients map[string]Client
+	getenv  func(string) string
+}
+
+// Open creates or reopens private storage. Its parent must already exist and
+// be controlled by the service user. getenv reads only registered deployment keys.
+func Open(root string, clients map[string]Client, getenv func(string) string) (*Runtime, error) {
+	root, err := filepath.Abs(root)
+	if err != nil || privateDir(root) != nil {
+		return nil, ErrStorage
+	}
+	r := &Runtime{root: root, clients: maps.Clone(clients), getenv: getenv}
+	for name, c := range r.clients {
+		if name == "" || c.KeyEnv == "" || strings.ContainsAny(c.KeyEnv, "=\x00") || getenv == nil {
+			return nil, ErrUnsupported
+		}
+		c.AdapterEnv = slices.Clone(c.AdapterEnv)
+		r.clients[name] = c
+		if err := privateDir(r.dir(name)); err != nil {
+			return nil, err
+		}
+	}
+	return r, nil
+}
+
+func (r *Runtime) dir(client string) string {
+	return filepath.Join(r.root, component(client))
+}
+
+func (r *Runtime) profile(client, subscriber string) string {
+	return filepath.Join(r.dir(client), "account-"+component(subscriber))
+}
+
+// Bind fixes a source at agent creation. An omitted source selects the shared
+// key configuration. Only an explicit account choice binds a subscriber.
+func (r *Runtime) Bind(ctx context.Context, client string, source Source) (Binding, error) {
+	c, ok := r.clients[client]
+	if !ok {
+		return Binding{}, ErrUnsupported
+	}
+	b := Binding{Source: source}
+	switch source {
+	case "":
+		_, configured, err := savedKey(r.dir(client))
+		if err != nil {
+			return Binding{}, err
+		}
+		b.Source = Environment
+		if configured {
+			b.Source = Saved
+		}
+	case Account:
+		if !c.Account || c.Provider == nil {
+			return Binding{}, ErrUnsupported
+		}
+		b.Subscriber = caller(ctx).Subscriber
+	case Saved, Environment:
+	default:
+		return Binding{}, ErrUnsupported
+	}
+	return b, b.Authorize(ctx)
+}
+
+// SaveKey verifies a candidate in a fresh private home before atomically
+// replacing the shared key. Failed verification leaves the previous key active.
+func (r *Runtime) SaveKey(ctx context.Context, client, key string) error {
+	if err := r.VerifyKey(ctx, client, key); err != nil {
+		return err
+	}
+	return replaceKey(r.dir(client), key)
+}
+
+// VerifyKey checks a candidate without activating or retaining it.
+func (r *Runtime) VerifyKey(ctx context.Context, client, key string) error {
+	if !caller(ctx).Operator {
+		return ErrDenied
+	}
+	c := r.clients[client]
+	if c.Provider == nil {
+		return ErrUnsupported
+	}
+	if strings.TrimSpace(key) == "" || strings.ContainsAny(key, "\r\n\x00") {
+		return ErrUnavailable
+	}
+	if r.checkKey(ctx, client, Material{Source: Saved, Key: key}) != Ready {
+		return ErrUnavailable
+	}
+	return nil
+}
+
+// RemoveKey removes only the saved key. A previously selected saved source
+// stays selected until the caller explicitly chooses another source.
+func (r *Runtime) RemoveKey(ctx context.Context, client string) error {
+	if !caller(ctx).Operator {
+		return ErrDenied
+	}
+	if _, ok := r.clients[client]; !ok {
+		return ErrUnsupported
+	}
+	_, exists, err := savedKey(r.dir(client))
+	if err != nil || !exists {
+		return err
+	}
+	return replaceKey(r.dir(client), "")
+}
+
+// SignIn starts, polls, cancels or signs out of the caller's native profile.
+func (r *Runtime) SignIn(ctx context.Context, client string, action Action) (Progress, error) {
+	if !caller(ctx).Operator {
+		return Progress{}, ErrDenied
+	}
+	b, err := r.Bind(ctx, client, Account)
+	if err != nil {
+		return Progress{}, err
+	}
+	switch action {
+	case Start, Poll, Cancel, SignOut:
+	default:
+		return Progress{}, ErrUnsupported
+	}
+	home := r.profile(client, b.Subscriber)
+	if err := privateDir(home); err != nil {
+		return Progress{}, err
+	}
+	progress, err := r.clients[client].Provider.SignIn(ctx, home, action)
+	if err != nil {
+		return Progress{}, safeError(err)
+	}
+	return progress, nil
+}
+
+// List checks each enabled client independently in name order. Omit a source
+// to inspect its effective shared key. Account checks require a subscriber.
+func (r *Runtime) List(ctx context.Context, sources map[string]Source) []Status {
+	statuses := make([]Status, 0, len(r.clients))
+	for _, name := range slices.Sorted(maps.Keys(r.clients)) {
+		c := r.clients[name]
+		s := Status{Client: name, DeploymentKey: r.getenv(c.KeyEnv) != "", CanSaveKey: c.Provider != nil,
+			CanSignIn: c.Account && c.Provider != nil, Source: sources[name], State: Attention}
+		b, err := r.Bind(ctx, name, s.Source)
+		if err == nil {
+			s.Source = b.Source
+			s.State = r.state(ctx, name, b)
+		}
+		statuses = append(statuses, s)
+	}
+	return statuses
+}
+
+func (r *Runtime) state(ctx context.Context, client string, b Binding) State {
+	m, err := r.material(client, b)
+	if err != nil {
+		return Attention
+	}
+	if m.Source != Account {
+		if m.Key == "" {
+			return Missing
+		}
+		return r.checkKey(ctx, client, m)
+	}
+	if err := privateDir(m.Home); err != nil {
+		return Attention
+	}
+	return check(ctx, r.clients[client].Provider, m)
+}
+
+func (r *Runtime) checkKey(ctx context.Context, client string, m Material) State {
+	p := r.clients[client].Provider
+	if p == nil {
+		if m.Source == Environment {
+			return Ready
+		}
+		return Attention
+	}
+	home, err := os.MkdirTemp(r.dir(client), ".verify-*")
+	if err != nil {
+		return Attention
+	}
+	defer func() { _ = os.RemoveAll(home) }()
+	m.Home = home
+	return check(ctx, p, m)
+}
+
+func check(ctx context.Context, p Provider, m Material) State {
+	s, err := p.Check(ctx, m)
+	if err == nil && (s == Ready || s == Missing) {
+		return s
+	}
+	return Attention
+}

@@ -37,10 +37,10 @@ workspace, with a durable transcript the same for every client.
   requests or holds forge credentials. A checkout workspace is a
   forge-checkouts worktree; what happens to its changes is up to the
   caller.
-- **Credentials stay out.** Client credentials come from the service
-  environment. Values of credential-like variables, and the service's own
-  tokens, are masked in transcripts, raw output and errors, and the service
-  tokens never reach client processes.
+- **Credentials are selected per agent.** Turns resolve the current key or
+  subscriber profile for that selection. Known credential values are masked
+  in transcripts, raw output and errors. The service keeps setup in private
+  storage. See the [storage requirements](service/README.md#client-credentials).
 - **Bounded.** Agents, running turns, transcript length, event size, line
   size, raw output and turn time are limited. A reached limit is an error
   or a `limit` result in the transcript, never a silent cut.

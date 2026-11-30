@@ -76,7 +76,10 @@ node --test deploy/prod/*.test.mjs deploy/vault/*.test.mjs
 The Agents service runs as UID/GID `65532:65532` and requires a private
 `/agents-data` directory. A fresh Docker volume inherits the directory
 metadata from the image. A populated volume keeps its own metadata across
-container recreation.
+container recreation. This volume also holds private client keys and native
+subscriber profiles. Restrict its backups to the service owner and restore
+those files with their original permissions. See the
+[Forge Agents private storage requirements](../../forge-agents/service/README.md#client-credentials).
 
 Before replacing a failed container, record its image ID, repository
 digests, and source revision on `anchor`. For the reported container:

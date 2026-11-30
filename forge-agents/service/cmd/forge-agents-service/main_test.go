@@ -26,11 +26,16 @@ import (
 
 const checkoutID = "0123456789abcdef0123456789abcdef"
 
-// fakeCodex is a hand-built Codex turn: it records its environment in the
-// workspace and replays a fixed transcript. No model is ever called.
+// fakeCodex checks its selected key and private session home, then replays a turn.
 const fakeCodex = `#!/bin/sh
 cat >/dev/null
-env > "$PWD/client-env"
+set -eu
+test "$OPENAI_API_KEY" = client-credential
+test -z "${ANTHROPIC_API_KEY:-}${CODEX_HOME:-}${FORGE_AGENTS_TOKEN:-}${FORGE_AGENTS_CHECKOUTS_TOKEN:-}"
+case "$HOME" in */credentials/*/session-*) ;; *) exit 1 ;; esac
+case " $* " in *" resume "*) test -f "$HOME/thread-1" ;; esac
+: > "$HOME/thread-1"
+: > "$PWD/client-ran"
 printf '%s\n' \
   '{"type":"thread.started","thread_id":"thread-1"}' \
   '{"type":"turn.started"}' \
@@ -107,9 +112,12 @@ func TestSettings(t *testing.T) {
 }
 
 func TestClientEnv(t *testing.T) {
-	got := clientEnv([]string{"PATH=/bin", "FORGE_AGENTS_TOKEN=s", "FORGE_X=y", "MY_TOKEN=t", "OPENAI_API_KEY=k"}, "MY_TOKEN", "")
-	if !slices.Equal(got, []string{"PATH=/bin", "OPENAI_API_KEY=k"}) {
-		t.Fatalf("env %q", got)
+	s := settings{}
+	s.TokenEnv = "OPENAI_API_KEY"
+	t.Setenv("OPENAI_API_KEY", "synthetic-service-token")
+	t.Setenv("TZ", "UTC")
+	if s.clientVariable("OPENAI_API_KEY") != "" || !slices.Contains(s.clientEnv(), "TZ=UTC") {
+		t.Fatal("reserved environment variable reached client settings")
 	}
 }
 
@@ -188,6 +196,8 @@ func newInstallation(t *testing.T) installation {
 	t.Setenv("FORGE_AGENTS_TOKEN", "service")
 	t.Setenv("FORGE_AGENTS_CHECKOUTS_TOKEN", "checkouts")
 	t.Setenv("OPENAI_API_KEY", "client-credential")
+	t.Setenv("ANTHROPIC_API_KEY", "competing-client")
+	t.Setenv("CODEX_HOME", "/unselected/profile")
 
 	dataDir := filepath.Join(t.TempDir(), "agents")
 	return installation{
@@ -288,12 +298,8 @@ func TestRun(t *testing.T) {
 	if a.GetSession() != "thread-1" || a.GetWorkspace().GetPath() != filepath.Join(e.dataDir, scratchDir, a.GetId()) {
 		t.Fatalf("agent %v", a)
 	}
-	env, err := os.ReadFile(filepath.Join(a.GetWorkspace().GetPath(), "client-env"))
-	if err != nil {
+	if _, err := os.Stat(filepath.Join(a.GetWorkspace().GetPath(), "client-ran")); err != nil {
 		t.Fatal(err)
-	}
-	if !strings.Contains(string(env), "OPENAI_API_KEY=client-credential") || strings.Contains(string(env), "=service\n") || strings.Contains(string(env), "=checkouts\n") {
-		t.Error("client environment lacks the client credential or holds a service token")
 	}
 
 	req, _ := http.NewRequest(http.MethodGet, "http://"+httpAddr+"/v1/agents/"+a.GetId()+"/events", nil)
@@ -332,7 +338,7 @@ func TestRunCheckout(t *testing.T) {
 	if a.GetWorkspace().GetCheckout() != checkoutID || a.GetWorkspace().GetPath() != dir || a.GetWorkspace().GetReference() != "main" {
 		t.Fatalf("workspace %v", a.GetWorkspace())
 	}
-	if _, err := os.Stat(filepath.Join(dir, "client-env")); err != nil {
+	if _, err := os.Stat(filepath.Join(dir, "client-ran")); err != nil {
 		t.Errorf("client did not run in the checkout: %v", err)
 	}
 	if _, err := c.DeleteAgent(ctx, &pb.DeleteAgentRequest{Id: a.GetId(), RemoveCheckout: true}); err != nil {

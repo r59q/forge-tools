@@ -9,6 +9,7 @@ as a Go library. It has no dependencies beyond the standard library.
 | `adapter`    | The client interface, policies, and `claude`, `codex` and `gemini` adapters.       |
 | `transcript` | The events every adapter produces.                                                 |
 | `workspace`  | Scratch, path and checkout workspaces, behind a provider interface.                |
+| `credential` | Private client setup, provider hooks and per-turn credential selection.            |
 | `executor`   | The executor interface and `Local`, which runs processes on this host.             |
 | `mcp`        | The scoped MCP tool server for input requests and child sessions.                   |
 | `redact`     | Masks credential values in events, raw output and errors.                          |
@@ -31,12 +32,17 @@ make MCP calls.
 ## Use
 
 ```go
+keys, err := credential.Open("/var/lib/agents/credentials", map[string]credential.Client{
+	"claude": {KeyEnv: "ANTHROPIC_API_KEY", AdapterEnv: []string{"MCP_TOOL_TIMEOUT"}},
+}, os.Getenv)
+// Handle errors before using keys or the manager.
 m, err := agent.Open(ctx, agent.Config{
+	Credentials: keys,
 	Store:      agent.NewMemoryStore(),
 	Clients:    map[string]agent.Client{"claude": {Adapter: claude.Adapter{}, Path: "/usr/local/bin/claude"}},
 	Executor:   executor.Local{},
 	Workspaces: workspace.Local{ScratchDir: "/var/lib/agents/scratch"},
-	Env:        os.Environ(),
+	Env:        []string{"PATH=" + os.Getenv("PATH")},
 	RunDir:     "/var/lib/agents/run",
 })
 a, err := m.Create(ctx, agent.Spec{Client: "claude", Policy: adapter.Policy{Mode: adapter.ModeEdit}})
@@ -120,10 +126,28 @@ the client reports it, which may be at the end of a turn.
 
 ## Credentials
 
-Client credentials come from `Config.Env`, which is never recorded. The
-values of variables whose names hold `KEY`, `TOKEN`, `SECRET`, `PASSWORD`,
-`CREDENTIAL` or `AUTH`, and each turn's MCP token, are masked in events,
-raw output and errors.
+Pass the same `credential.Runtime` to setup handlers and `agent.Config.Credentials`.
+Register each enabled client with its deployment key variable, trusted MCP
+environment names and authentication provider. Provider hooks receive a private
+home for verification, native sign-in and execution. They must force the
+requested billing method and supply redaction values for sensitive CLI output.
+
+Attach verified operator authority and a stable, non-secret subscriber ID
+using `credential.WithCaller`. The runtime verifies candidate keys in a fresh
+home. Saving a verified key also selects it for future agents. Removing the
+key preserves that selection. Operators can explicitly restore the deployment
+default with `SelectKeySource`. Native sign-in progress is scoped to the
+operator's subscriber profile.
+
+Set `agent.Spec.Source` to `credential.Environment`, `Saved` or `Account`.
+Omitting it selects the configured shared key. The agent stores the source
+and account owner, and each turn resolves its current material. Account turns
+and answers require that subscriber. Children inherit the source. Account
+delegation stays on the selected client. A continuation uses the authority of
+its original turn, including after a restart.
+
+Applications that supply their own complete CLI environment can continue to
+use `Config.Env` alone. Private bindings require the credential runtime.
 
 ## License
 

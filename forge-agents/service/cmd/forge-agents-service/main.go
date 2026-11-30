@@ -18,10 +18,6 @@ import (
 	"strings"
 	"time"
 
-	"github.com/r59q/forge-tools/forge-agents/library/adapter"
-	"github.com/r59q/forge-tools/forge-agents/library/adapter/claude"
-	"github.com/r59q/forge-tools/forge-agents/library/adapter/codex"
-	"github.com/r59q/forge-tools/forge-agents/library/adapter/gemini"
 	"github.com/r59q/forge-tools/forge-agents/library/agent"
 	"github.com/r59q/forge-tools/forge-agents/library/executor"
 	"github.com/r59q/forge-tools/forge-agents/library/workspace"
@@ -45,15 +41,6 @@ const (
 	scratchDir = "scratch"
 	runDir     = "run"
 )
-
-// adapters are the supported clients by name.
-//
-//nolint:gochecknoglobals // a fixed table of the supported clients.
-var adapters = map[string]adapter.Adapter{
-	"claude": claude.Adapter{},
-	"codex":  codex.Adapter{},
-	"gemini": gemini.Adapter{},
-}
 
 // settings are the shared service settings plus storage, client, workspace
 // and limit settings.
@@ -152,7 +139,7 @@ func clientsOf(list string, paths map[string]*string) (map[string]string, error)
 	clients := map[string]string{}
 	for name := range strings.SplitSeq(list, ",") {
 		name = strings.TrimSpace(name)
-		if _, ok := adapters[name]; !ok {
+		if _, ok := registrations[name]; !ok {
 			return nil, errors.New("invalid clients: each must be claude, codex or gemini")
 		}
 		if *paths[name] == "" {
@@ -211,18 +198,9 @@ func resolve(clients map[string]string) (map[string]agent.Client, error) {
 		if found, err = filepath.Abs(found); err != nil {
 			return nil, fmt.Errorf("%s client binary not found", name)
 		}
-		resolved[name] = agent.Client{Adapter: adapters[name], Path: found}
+		resolved[name] = agent.Client{Adapter: registrations[name].adapter, Path: found}
 	}
 	return resolved, nil
-}
-
-// clientEnv returns the environment of client processes: this process's,
-// without forge variables or the variables that hold service tokens.
-func clientEnv(environ []string, tokens ...string) []string {
-	return slices.DeleteFunc(slices.Clone(environ), func(kv string) bool {
-		name, _, _ := strings.Cut(kv, "=")
-		return strings.HasPrefix(name, "FORGE_") || slices.Contains(tokens, name)
-	})
 }
 
 // openData creates the data directory, or checks that an existing one is
@@ -287,12 +265,17 @@ func run(ctx context.Context, s settings, ready func(grpcAddr, httpAddr net.Addr
 	}
 	workspaces.ScratchDir = filepath.Join(absolute, scratchDir)
 
+	credentials, err := s.credentials(absolute)
+	if err != nil {
+		return err
+	}
 	manager, err := agent.Open(ctx, agent.Config{
 		Store:       data,
 		Clients:     clients,
 		Executor:    executor.Local{},
 		Workspaces:  workspaces,
-		Env:         clientEnv(os.Environ(), s.TokenEnv, s.checkouts.tokenEnv),
+		Env:         s.clientEnv(),
+		Credentials: credentials,
 		RunDir:      filepath.Join(absolute, runDir),
 		Bounds:      s.bounds,
 		ToolsListen: s.toolsListen,

@@ -60,28 +60,10 @@ jobs:
         with:
           persist-credentials: false
       - name: Validate example
-        env:
-          FORGE_BROKER_KEY: example-broker-key
-          FORGE_BROKER_ADMIN_TOKEN: example-admin-token
-          FORGE_MANAGEMENT_TOKEN: example-operator-token
-          FORGE_PROXY_TOKEN: example-proxy-token
-          FORGE_REPOSITORIES_CONNECTOR_TOKEN: example-connector-token
-          FORGE_REPOSITORIES_TOKEN: example-repositories-token
-          FORGE_ISSUES_CONNECTOR_TOKEN: example-issues-connector-token
-          FORGE_ISSUES_TOKEN: example-issues-token
-          FORGE_CHECKOUTS_CONNECTOR_TOKEN: example-checkouts-connector-token
-          FORGE_CHECKOUTS_TOKEN: example-checkouts-token
-          FORGE_ACTIONS_TOKEN: example-actions-token
-          FORGE_EXPLORER_TOKEN: example-explorer-token
-          FORGE_PIPEPRINT_TOKEN: example-pipeprint-token
-          FORGE_SYMBOLS_TOKEN: example-symbols-token
-          FORGE_SEARCH_TOKEN: example-search-token
-          FORGE_ACTIONS_CONNECTOR_TOKEN: example-actions-connector-token
-          FORGE_REACTOR_TOKEN: example-reactor-token
-          FORGE_REACTOR_CONNECTOR_TOKEN: example-reactor-connector-token
-          FORGE_REACTOR_RABBITMQ_PASSWORD: example-rabbitmq-password
-          FORGE_REACTOR_WEBHOOK_SECRET: example-webhook-secret
-        run: docker compose -f examples/fullstack/compose.yaml config --quiet
+        working-directory: examples/fullstack
+        run: |
+          ./init-env.sh
+          docker compose config --quiet
 
   test:
     uses: ./.github/workflows/reusable-go.yml

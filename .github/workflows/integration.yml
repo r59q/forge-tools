@@ -19,6 +19,8 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
+      - name: Test Actions smoke checks with fake responses
+        run: sh scripts/tests/actions-integration-test.sh
       - name: Start the stack
         id: start
         run: scripts/fullstack.sh start

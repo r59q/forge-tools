@@ -40,7 +40,9 @@ For development, [scripts/fullstack.sh](../../scripts/fullstack.sh) does the
 same from anywhere: `start`, `stop`, or `clear` to also delete all data.
 [scripts/integration-test.sh](../../scripts/integration-test.sh) tests the
 running stack with a forge token in `FORGE_TEST_TOKEN`; see the script for
-options.
+options. Some Forgejo releases and repositories lack Actions endpoints. The
+test skips those checks when the corresponding native endpoint also returns
+404.
 
 `init-env.sh` creates `.env` with a random value for every secret. On an
 existing `.env` it adds only the missing secrets, so run it again after

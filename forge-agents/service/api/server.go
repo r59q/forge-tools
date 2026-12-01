@@ -12,6 +12,7 @@ import (
 	"github.com/grpc-ecosystem/grpc-gateway/v2/runtime"
 	"github.com/r59q/forge-tools/forge-agents/library/adapter"
 	"github.com/r59q/forge-tools/forge-agents/library/agent"
+	"github.com/r59q/forge-tools/forge-agents/library/credential"
 	"github.com/r59q/forge-tools/forge-agents/library/workspace"
 	pb "github.com/r59q/forge-tools/forge-agents/service/agentspb"
 	"github.com/r59q/forge-tools/forge-agents/service/store"
@@ -19,7 +20,6 @@ import (
 	"github.com/r59q/forge-tools/forge-core/servicekit"
 	"google.golang.org/grpc"
 	"google.golang.org/grpc/codes"
-	"google.golang.org/grpc/metadata"
 	"google.golang.org/grpc/tap"
 )
 
@@ -44,6 +44,9 @@ type Config struct {
 
 	// Token is the service token callers must present.
 	Token forgeauth.Credentials
+
+	// Delegation authenticates the gateway's operator and subscriber assertions.
+	Delegation forgeauth.Credentials
 
 	// Timeout bounds each unary RPC. Turns run on after the RPC that
 	// started them returns.
@@ -71,20 +74,19 @@ func New(config Config) (*Server, error) {
 
 // GRPCOptions returns the options a gRPC server for s needs: a receive
 // limit of RequestBytes, and a token check that rejects callers before
-// their request is read. RPCs check the token again.
+// their request is read.
 func (s *Server) GRPCOptions() []grpc.ServerOption {
 	return []grpc.ServerOption{
 		grpc.MaxRecvMsgSize(RequestBytes),
 		grpc.InTapHandle(func(ctx context.Context, info *tap.Info) (context.Context, error) {
-			return ctx, s.authorize(ctx, info.Header)
+			return s.authenticate(ctx, info.Header)
 		}),
 	}
 }
 
-// REST returns the generated routes and GET /v1/agents/{id}/stream. Only
-// Authorization is forwarded, errors never echo input, and responses are
-// not cached. The token is checked before the body is read, and bodies are
-// capped at RequestBytes.
+// REST returns the generated routes and GET /v1/agents/{id}/stream. Errors
+// carry only a status code. The server disables caching, verifies authority
+// before reading the body and caps bodies at RequestBytes.
 func (s *Server) REST(ctx context.Context) (http.Handler, error) {
 	mux := servicekit.NewMux(true)
 	if err := pb.RegisterAgentsServiceHandlerServer(ctx, mux, s); err != nil {
@@ -101,7 +103,8 @@ func (s *Server) REST(ctx context.Context) (http.Handler, error) {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("Cache-Control", "no-store")
 		w.Header().Set("X-Content-Type-Options", "nosniff")
-		if err := s.authorize(r.Context(), metadata.MD{"authorization": r.Header.Values("Authorization")}); err != nil {
+		ctx, err := s.authenticate(r.Context(), requestMetadata(r.Header))
+		if err != nil {
 			fail(w, r, err)
 			return
 		}
@@ -110,23 +113,23 @@ func (s *Server) REST(ctx context.Context) (http.Handler, error) {
 			return
 		}
 		r.Body = http.MaxBytesReader(w, r.Body, RequestBytes)
-		routes.ServeHTTP(w, r)
+		routes.ServeHTTP(w, r.WithContext(ctx))
 	}), nil
-}
-
-// authorize checks the Authorization value of gRPC metadata.
-func (s *Server) authorize(ctx context.Context, md metadata.MD) error {
-	return servicekit.Authorize(metadata.NewIncomingContext(ctx, md), s.config.Token)
 }
 
 // call authorizes and runs fn within the timeout.
 func call[T any](ctx context.Context, s *Server, fn func(context.Context, *agent.Manager) (*T, error)) (*T, error) {
-	return servicekit.Call(ctx, servicekit.RPC[*agent.Manager]{
-		Timeout: s.config.Timeout,
-		Token:   s.config.Token,
-		Client:  func(context.Context) (*agent.Manager, error) { return s.config.Manager, nil },
-		Code:    code,
-	}, fn)
+	ctx, cancel := context.WithTimeout(ctx, s.config.Timeout)
+	defer cancel()
+	ctx, err := s.authorized(ctx)
+	if err != nil {
+		return nil, err
+	}
+	out, err := fn(ctx, s.config.Manager)
+	if err != nil {
+		return nil, servicekit.Status(code(err))
+	}
+	return out, nil
 }
 
 // code maps context, library and request errors to a status code.
@@ -134,16 +137,21 @@ func code(err error) codes.Code {
 	switch {
 	case errors.Is(err, context.Canceled), errors.Is(err, context.DeadlineExceeded):
 		return servicekit.ForgeCode(err)
-	case errors.Is(err, errBadRequest), errors.Is(err, agent.ErrInvalid), errors.Is(err, workspace.ErrInvalid),
-		errors.Is(err, adapter.ErrInvalid):
+	case errors.Is(err, credential.ErrDenied):
+		return codes.PermissionDenied
+	case errors.Is(err, credential.ErrUnsupported):
+		return codes.Unimplemented
+	case errors.Is(err, credential.ErrMissingKey), errors.Is(err, errBadRequest), errors.Is(err, agent.ErrInvalid),
+		errors.Is(err, workspace.ErrInvalid), errors.Is(err, adapter.ErrInvalid):
 		return codes.InvalidArgument
 	case errors.Is(err, agent.ErrNotFound), errors.Is(err, ErrCheckoutNotFound):
 		return codes.NotFound
-	case errors.Is(err, agent.ErrState), errors.Is(err, workspace.ErrUnavailable), errors.Is(err, ErrCheckoutConflict):
+	case errors.Is(err, credential.ErrUnavailable), errors.Is(err, agent.ErrState),
+		errors.Is(err, workspace.ErrUnavailable), errors.Is(err, ErrCheckoutConflict):
 		return codes.FailedPrecondition
 	case errors.Is(err, agent.ErrLimit), errors.Is(err, agent.ErrTranscriptFull), errors.Is(err, ErrCheckoutTooLarge):
 		return codes.ResourceExhausted
-	case errors.Is(err, ErrCheckoutsUnavailable), errors.Is(err, store.ErrStorage):
+	case errors.Is(err, credential.ErrStorage), errors.Is(err, ErrCheckoutsUnavailable), errors.Is(err, store.ErrStorage):
 		return codes.Unavailable
 	}
 	return codes.Internal

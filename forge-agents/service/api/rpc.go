@@ -27,7 +27,7 @@ func (s *Server) CreateAgent(ctx context.Context, req *pb.CreateAgentRequest) (*
 // GetAgent reads one agent.
 func (s *Server) GetAgent(ctx context.Context, req *pb.GetAgentRequest) (*pb.GetAgentResponse, error) {
 	return call(ctx, s, func(ctx context.Context, m *agent.Manager) (*pb.GetAgentResponse, error) {
-		a, err := m.Get(ctx, req.GetId())
+		a, err := scopedAgent(ctx, m, req.GetId())
 		if err != nil {
 			return nil, err
 		}
@@ -57,6 +57,9 @@ func (s *Server) ListAgents(ctx context.Context, req *pb.ListAgentsRequest) (*pb
 		}
 		response := &pb.ListAgentsResponse{Agents: make([]*pb.Agent, 0, len(agents))}
 		for _, a := range agents {
+			if a.Credential.Authorize(ctx) != nil {
+				continue
+			}
 			response.Agents = append(response.Agents, agentPB(a))
 		}
 		return response, nil
@@ -120,6 +123,12 @@ func (s *Server) DeleteAgent(ctx context.Context, req *pb.DeleteAgentRequest) (*
 // ListEvents reads a transcript page of at most PageBytes.
 func (s *Server) ListEvents(ctx context.Context, req *pb.ListEventsRequest) (*pb.ListEventsResponse, error) {
 	return call(ctx, s, func(ctx context.Context, m *agent.Manager) (*pb.ListEventsResponse, error) {
+		if req.GetAfter() < 0 || req.GetLimit() < 0 {
+			return nil, errBadRequest
+		}
+		if _, err := scopedAgent(ctx, m, req.GetId()); err != nil {
+			return nil, err
+		}
 		events, err := m.Transcript(ctx, req.GetId(), req.GetAfter(), int(req.GetLimit()))
 		if err != nil {
 			return nil, err
@@ -141,10 +150,21 @@ func (s *Server) ListEvents(ctx context.Context, req *pb.ListEventsRequest) (*pb
 // GetTurnOutput reads a turn's raw client output.
 func (s *Server) GetTurnOutput(ctx context.Context, req *pb.GetTurnOutputRequest) (*pb.GetTurnOutputResponse, error) {
 	return call(ctx, s, func(ctx context.Context, m *agent.Manager) (*pb.GetTurnOutputResponse, error) {
+		if _, err := scopedAgent(ctx, m, req.GetId()); err != nil {
+			return nil, err
+		}
 		o, err := m.Output(ctx, req.GetId(), int(req.GetTurn()))
 		if err != nil {
 			return nil, err
 		}
 		return &pb.GetTurnOutputResponse{Output: &pb.TurnOutput{Stdout: o.Stdout, Stderr: o.Stderr, Truncated: o.Truncated}}, nil
 	})
+}
+
+func scopedAgent(ctx context.Context, m *agent.Manager, id string) (agent.Agent, error) {
+	a, err := m.Get(ctx, id)
+	if err != nil {
+		return agent.Agent{}, err
+	}
+	return a, a.Credential.Authorize(ctx)
 }

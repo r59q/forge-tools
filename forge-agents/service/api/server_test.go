@@ -47,16 +47,19 @@ func TestAuthentication(t *testing.T) {
 	for _, authorization := range []string{"", "Bearer wrong", "Basic " + token, "Bearer " + token + "x"} {
 		ctx := authorized(t, authorization)
 		calls := map[string]func() error{
-			"create": func() error { _, err := client.CreateAgent(ctx, &pb.CreateAgentRequest{Client: "codex"}); return err },
-			"get":    func() error { _, err := client.GetAgent(ctx, &pb.GetAgentRequest{Id: "a"}); return err },
-			"list":   func() error { _, err := client.ListAgents(ctx, &pb.ListAgentsRequest{}); return err },
-			"send":   func() error { _, err := client.SendMessage(ctx, &pb.SendMessageRequest{Id: "a"}); return err },
-			"answer": func() error { _, err := client.AnswerInput(ctx, &pb.AnswerInputRequest{Id: "a"}); return err },
-			"cancel": func() error { _, err := client.CancelTurn(ctx, &pb.CancelTurnRequest{Id: "a"}); return err },
-			"stop":   func() error { _, err := client.StopAgent(ctx, &pb.StopAgentRequest{Id: "a"}); return err },
-			"delete": func() error { _, err := client.DeleteAgent(ctx, &pb.DeleteAgentRequest{Id: "a"}); return err },
-			"events": func() error { _, err := client.ListEvents(ctx, &pb.ListEventsRequest{Id: "a"}); return err },
-			"output": func() error { _, err := client.GetTurnOutput(ctx, &pb.GetTurnOutputRequest{Id: "a"}); return err },
+			"list clients": func() error { _, err := client.ListClients(ctx, &pb.ListClientsRequest{}); return err },
+			"save key":     func() error { _, err := client.SaveKey(ctx, &pb.SaveKeyRequest{}); return err },
+			"sign in":      func() error { _, err := client.StartSignIn(ctx, &pb.StartSignInRequest{}); return err },
+			"create":       func() error { _, err := client.CreateAgent(ctx, &pb.CreateAgentRequest{Client: "codex"}); return err },
+			"get":          func() error { _, err := client.GetAgent(ctx, &pb.GetAgentRequest{Id: "a"}); return err },
+			"list":         func() error { _, err := client.ListAgents(ctx, &pb.ListAgentsRequest{}); return err },
+			"send":         func() error { _, err := client.SendMessage(ctx, &pb.SendMessageRequest{Id: "a"}); return err },
+			"answer":       func() error { _, err := client.AnswerInput(ctx, &pb.AnswerInputRequest{Id: "a"}); return err },
+			"cancel":       func() error { _, err := client.CancelTurn(ctx, &pb.CancelTurnRequest{Id: "a"}); return err },
+			"stop":         func() error { _, err := client.StopAgent(ctx, &pb.StopAgentRequest{Id: "a"}); return err },
+			"delete":       func() error { _, err := client.DeleteAgent(ctx, &pb.DeleteAgentRequest{Id: "a"}); return err },
+			"events":       func() error { _, err := client.ListEvents(ctx, &pb.ListEventsRequest{Id: "a"}); return err },
+			"output":       func() error { _, err := client.GetTurnOutput(ctx, &pb.GetTurnOutputRequest{Id: "a"}); return err },
 			"stream": func() error {
 				stream, err := client.StreamEvents(ctx, &pb.StreamEventsRequest{Id: "a"})
 				if err != nil {
@@ -71,7 +74,7 @@ func TestAuthentication(t *testing.T) {
 				t.Errorf("gRPC %s %q: %v", name, authorization, got)
 			}
 		}
-		for _, path := range []string{"/v1/agents", "/v1/agents/a", "/v1/agents/a/events", "/v1/agents/a/stream"} {
+		for _, path := range []string{"/v1/agents", "/v1/agents/a", "/v1/agents/a/events", "/v1/agents/a/stream", "/v1/clients", "/v1/clients/codex/sign-in"} {
 			status, body := do(t, server, http.MethodGet, path, nil, authorization)
 			if status != http.StatusUnauthorized || restCode(t, body) != codes.Unauthenticated {
 				t.Errorf("REST %s %q: %d %s", path, authorization, status, body)

@@ -1,0 +1,51 @@
+package claude
+
+import (
+	"os"
+	"path/filepath"
+	"testing"
+	"time"
+
+	"github.com/r59q/forge-tools/forge-agents/library/credential"
+)
+
+func TestExpiredAttemptCannotActivateLateLogin(t *testing.T) {
+	home := t.TempDir()
+	p := NewProvider("unused", nil)
+	pending, err := p.SignIn(t.Context(), home, credential.Start)
+	if err != nil || pending.Phase != credential.Pending {
+		t.Fatal("expected a pending attempt", err)
+	}
+	f, err := readFlow(home)
+	if err != nil {
+		t.Fatal(err)
+	}
+	f.Deadline = time.Now().Add(-time.Second)
+	if err := f.save(home); err != nil {
+		t.Fatal(err)
+	}
+	for range 2 {
+		res, err := p.SignIn(t.Context(), home, credential.Poll)
+		if err != nil || res.Phase != credential.Expired || res.Instruction != "" {
+			t.Fatal("expected expiry", err)
+		}
+	}
+	if _, err := os.Stat(f.config(home)); !os.IsNotExist(err) {
+		t.Fatal("expired profile survived")
+	}
+	_, err = p.SignIn(t.Context(), home, credential.Start)
+	next, readErr := readFlow(home)
+	if err != nil || readErr != nil || next.Profile == f.Profile {
+		t.Fatal("retried with stale profile")
+	}
+}
+
+func TestFlowRejectsInvalidProfile(t *testing.T) {
+	dir := t.TempDir()
+	if err := os.WriteFile(filepath.Join(dir, setupFile), []byte(`{"Phase":"cancelled","Profile":"../outside"}`), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := NewProvider("unused", nil).SignIn(t.Context(), dir, credential.SignOut); err == nil {
+		t.Fatal("accepted invalid profile")
+	}
+}

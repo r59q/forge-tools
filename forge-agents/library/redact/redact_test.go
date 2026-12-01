@@ -24,3 +24,10 @@ func TestRedactor(t *testing.T) {
 		t.Error("clean input was copied")
 	}
 }
+
+func TestClaudeOwnedTokens(t *testing.T) {
+	var r redact.Redactor
+	if got := r.String("sk-ant-oat01-test_A sk-ant-ort01-test-B"); got != "[redacted] [redacted]" {
+		t.Fatal("native token appeared in output")
+	}
+}

@@ -67,6 +67,8 @@ jobs:
         with:
           persist-credentials: false
       - run: docker build -f forge-agents/service/Dockerfile -t forge-agents-volume-test .
+      - name: Verify the pinned Claude credential modes
+        run: docker run --rm -i --network none --entrypoint node forge-agents-volume-test < forge-agents/service/testdata/claude-image.cjs
       - run: bash scripts/agents-volume-test.sh forge-agents-volume-test
 
   deploy:

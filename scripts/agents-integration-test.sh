@@ -25,7 +25,8 @@ until api "$url" >/dev/null 2>&1; do
 done
 
 api "${url%/agents}/clients" |
-  jq -e 'any(.clients[]; .client == "codex" and (.deploymentKey | type == "boolean"))' >/dev/null
+  jq -e 'any(.clients[]; .client == "codex" and (.deploymentKey | type == "boolean"))
+    and any(.clients[]; .client == "claude" and .canSaveKey == true)' >/dev/null
 created=$(api "$url" -d '{"client":"codex","credentialSource":"environment"}')
 root=$(echo "$created" | jq -er .id)
 echo "$created" | jq -e '.credentialSource == "environment"' >/dev/null

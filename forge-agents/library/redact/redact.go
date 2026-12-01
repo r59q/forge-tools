@@ -4,6 +4,7 @@ package redact
 
 import (
 	"bytes"
+	"regexp"
 	"slices"
 	"strings"
 )
@@ -50,6 +51,9 @@ func FromEnv(env []string, extra ...string) Redactor {
 	return r
 }
 
+// Claude keeps its own OAuth tokens. Mask their wire format without opening the CLI cache.
+var claudeOAuth = regexp.MustCompile(`sk-ant-(?:oat|ort)01-[A-Za-z0-9_-]+`)
+
 // Bytes returns b with secrets masked; b is returned unchanged when it
 // holds none.
 func (r Redactor) Bytes(b []byte) []byte {
@@ -57,6 +61,9 @@ func (r Redactor) Bytes(b []byte) []byte {
 		if bytes.Contains(b, s) {
 			b = bytes.ReplaceAll(b, s, []byte(Mask))
 		}
+	}
+	if bytes.Contains(b, []byte("sk-ant-o")) {
+		b = claudeOAuth.ReplaceAll(b, []byte(Mask))
 	}
 	return b
 }

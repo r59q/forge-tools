@@ -24,6 +24,22 @@ Only pending progress may include the provider's approved `instruction` for
 the initiating subscriber. The Agents provider owns extraction of that field
 from CLI output. Display it as text. Status listings omit instructions.
 
+### Claude setup text
+
+Offer **Set up Anthropic API key** when `canSaveKey` is true. When
+`canSignIn` is false or setup returns 501, explain that this deployment
+cannot offer private Claude login. Choosing an API key is an explicit
+billing decision.
+
+When `canSignIn` is true, offer **Sign in through Claude Code**. Display
+the pending instruction only to the initiating subscriber. They complete
+Anthropic's browser step in the operator-provided Claude terminal.
+SinterGuild polls for completion. Never request a password, OAuth code,
+session token or native credential file. Clear the instruction on every
+terminal phase. After cancellation, denial or expiry, offer a fresh
+attempt. If an existing account loses readiness, offer a new login. Start account chats with `credentialSource: "account"`.
+[Operator steps and readiness checks](../../forge-agents/service/README.md#claude-setup).
+
 ### Codex setup text
 
 When `canSignIn` is true, offer **Sign in with ChatGPT**. Tell subscribers

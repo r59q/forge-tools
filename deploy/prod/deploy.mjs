@@ -57,6 +57,7 @@ const remoteFailures = {
   23: "Could not parse the Docker Compose runtime secret check on anchor.",
   24: "OpenSSL could not generate runtime secrets on anchor.",
   25: "Could not save new runtime secrets to .env on anchor.",
+  26: "SinterGuild agent setup gateway check failed.",
 }
 
 function run(command, args, input) {

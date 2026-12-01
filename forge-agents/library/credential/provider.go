@@ -4,6 +4,7 @@ package credential
 import (
 	"context"
 	"errors"
+	"fmt"
 )
 
 // Source determines where a turn obtains its credentials.
@@ -29,8 +30,8 @@ const (
 // Errors returned across the setup boundary never contain provider diagnostics.
 var (
 	ErrDenied      = errors.New("credential selection is not authorized")
-	ErrMissingKey  = errors.New("API key required")
 	ErrUnavailable = errors.New("selected credential is unavailable")
+	ErrMissingKey  = fmt.Errorf("%w: API key required", ErrUnavailable)
 	ErrUnsupported = errors.New("unsupported credential operation")
 	ErrStorage     = errors.New("private credential storage failed")
 )

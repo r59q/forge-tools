@@ -123,30 +123,44 @@ func (r *Runtime) VerifyKey(ctx context.Context, client, key string) error {
 // RemoveKey removes only the saved key. A previously selected saved source
 // stays selected until the caller explicitly chooses another source.
 func (r *Runtime) RemoveKey(ctx context.Context, client string) error {
-	return r.updateKey(ctx, client, Saved, func(config *keyConfig) { config.Key = "" })
+	return r.updateKey(ctx, client, func(config *keyConfig) error {
+		config.Key = ""
+		return nil
+	})
 }
 
 // SelectKeySource explicitly changes the default for future key-backed agents.
 // Existing agents remain bound to the source they were created with.
 func (r *Runtime) SelectKeySource(ctx context.Context, client string, source Source) error {
-	return r.updateKey(ctx, client, source, func(config *keyConfig) { config.Source = source })
+	return r.updateKey(ctx, client, func(config *keyConfig) error {
+		savedSupported := source == Saved && r.clients[client].Provider != nil
+		if source != Environment && !savedSupported {
+			return ErrUnsupported
+		}
+		config.Source = source
+		return nil
+	})
 }
 
-func (r *Runtime) updateKey(ctx context.Context, client string, source Source, change func(*keyConfig)) error {
+func (r *Runtime) updateKey(ctx context.Context, client string, change func(*keyConfig) error) error {
 	if !caller(ctx).Operator {
 		return ErrDenied
 	}
-	c, ok := r.clients[client]
-	if !ok || source != Environment && (source != Saved || c.Provider == nil) {
+	if _, ok := r.clients[client]; !ok {
 		return ErrUnsupported
 	}
 	r.keyMu.Lock()
 	defer r.keyMu.Unlock()
+	if err := ctx.Err(); err != nil {
+		return err
+	}
 	config, err := readConfig(r.dir(client))
 	if err != nil {
 		return err
 	}
-	change(&config)
+	if err := change(&config); err != nil {
+		return err
+	}
 	return writeConfig(r.dir(client), config)
 }
 

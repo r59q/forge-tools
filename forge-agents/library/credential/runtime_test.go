@@ -250,3 +250,25 @@ func TestKeySetupRequirements(t *testing.T) {
 		t.Fatalf("unprivileged selection: %v", err)
 	}
 }
+
+func TestRemoveKeyAfterProviderRemoval(t *testing.T) {
+	root := filepath.Join(t.TempDir(), "credentials")
+	open := func(p credential.Provider) *credential.Runtime {
+		t.Helper()
+		r, err := credential.Open(root, map[string]credential.Client{"a": {KeyEnv: "A", Provider: p}}, func(string) string { return "" })
+		if err != nil {
+			t.Fatal(err)
+		}
+		return r
+	}
+	ctx := credential.WithCaller(t.Context(), credential.Caller{Operator: true})
+	if err := open(provider{}).SaveKey(ctx, "a", good); err != nil {
+		t.Fatal(err)
+	}
+	if err := open(nil).RemoveKey(ctx, "a"); err != nil {
+		t.Fatal(err)
+	}
+	if s := open(provider{}).List(ctx, nil)[0]; s.Source != credential.Saved || s.State != credential.Missing {
+		t.Fatal(s)
+	}
+}

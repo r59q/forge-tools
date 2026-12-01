@@ -55,6 +55,14 @@ Offer **Set up API key** when `canSaveKey` is true. Saving a key selects
 shared API billing for future chats that use the default source. An
 account-backed chat explicitly selects `account`.
 
+### Gemini setup text
+
+Gemini advertises `canSaveKey: true` and `canSignIn: false`. Explain that
+the deployment has no private Google sign-in channel and show the Gemini
+API key controls. The operator can verify a Google AI Studio key, save
+it for shared billing, or explicitly select a configured deployment key.
+[Gemini setup and network requirements](../../forge-agents/service/README.md#gemini-setup).
+
 ## Browser authorization
 
 Send the management operator bearer for setup. The status listing also

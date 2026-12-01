@@ -71,7 +71,7 @@ func TestClientSetup(t *testing.T) {
 	}
 	codex, gemini := clients.GetClients()[1], clients.GetClients()[2]
 	if codex.GetClient() != "codex" || codex.GetState() != "ready" || !codex.GetDeploymentKey() || !codex.GetCanSaveKey() || !codex.GetCanSignIn() ||
-		gemini.GetState() != "needs_setup" || gemini.GetCanSaveKey() || gemini.GetCanSignIn() {
+		gemini.GetState() != "needs_setup" || !gemini.GetCanSaveKey() || gemini.GetCanSignIn() {
 		t.Fatal(clients.GetClients())
 	}
 	spoof.rest(t, h, "GET", "/v1/clients?source=account", "", 403)
@@ -86,8 +86,6 @@ func TestClientSetup(t *testing.T) {
 
 	_, err = c.VerifyKey(op.ctx(t), &pb.VerifyKeyRequest{Client: "codex"})
 	wantCode(t, err, codes.InvalidArgument)
-	_, err = c.VerifyKey(op.ctx(t), &pb.VerifyKeyRequest{Client: "gemini", Key: "synthetic-invalid"})
-	wantCode(t, err, codes.Unimplemented)
 	op.rest(t, h, "POST", key+"/verify", `{"key":"codex-synthetic-saved"}`, 200)
 	op.rest(t, h, "PUT", key, `{"key":"codex-synthetic-saved"}`, 200)
 	_, err = c.SaveKey(op.ctx(t), &pb.SaveKeyRequest{Client: "codex", Key: "synthetic-invalid"})

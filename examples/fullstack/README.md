@@ -260,6 +260,8 @@ enabled CLI. To configure gateway-authorized setup and account access, see
 the [Agents client setup contract](../../forge-agents/service/README.md#client-setup).
 Claude assisted login defaults off and requires a private subscriber terminal.
 [Claude operator setup](../../forge-agents/service/README.md#claude-setup).
+Gemini uses the Developer API key source selected in setup.
+[Gemini operator setup](../../forge-agents/service/README.md#gemini-setup).
 
 ```sh
 AUTH="Authorization: Bearer $FORGE_AGENTS_TOKEN"

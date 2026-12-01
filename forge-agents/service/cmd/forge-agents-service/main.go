@@ -50,6 +50,7 @@ type settings struct {
 	delegationFile      string
 	codexDeviceAuth     bool
 	claudeAssistedLogin bool
+	geminiSettings      string
 
 	// clients maps each enabled client to its binary, a path or a name
 	// looked up in PATH.
@@ -86,6 +87,8 @@ func parse(args []string, getenv func(string) string, help io.Writer) (settings,
 		fs.StringVar(&f.claudeAssistedLogin, "claude-assisted-login", env("CLAUDE_ASSISTED_LOGIN", "false"),
 			"enable private terminal login for Claude")
 		fs.StringVar(&f.codexDeviceAuth, "codex-device-auth", env("CODEX_DEVICE_AUTH", "false"), "enable Codex device sign-in")
+		fs.StringVar(&s.geminiSettings, "gemini-settings-file", env("GEMINI_SETTINGS_FILE", defaultGeminiSettings),
+			"root-owned Gemini CLI settings template")
 		for _, name := range []string{"claude", "codex", "gemini"} {
 			f.paths[name] = fs.String(name+"-path", env(strings.ToUpper(name)+"_PATH", name), name+" binary, a path or a name in PATH")
 		}

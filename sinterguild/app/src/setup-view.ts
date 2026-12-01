@@ -28,7 +28,7 @@ export function clientCard(options: ClientCard): HTMLElement {
     return card;
   }
   card.append(statusLine("Shared", shared));
-  if (account) card.append(statusLine("Account", account));
+  if (account?.canSignIn) card.append(statusLine("Account", account));
   card.append(element("p", "", `Deployment API key ${(shared ?? account)?.deploymentKey ? "configured" : "not configured"}`));
   card.append(keyControls(options), nativeControls(options));
   return card;
@@ -67,9 +67,12 @@ function keyControls({ client, shared, canEdit, key, source }: ClientCard): HTML
   return controls;
 }
 
-function nativeControls({ shared, account, progress, hasSubscriber, canEdit, native }: ClientCard): HTMLElement {
+function nativeControls({ client, shared, account, progress, hasSubscriber, canEdit, native }: ClientCard): HTMLElement {
   if (!(account ?? shared)?.canSignIn) {
     const fallback = shared?.canSaveKey ? " Set up an API key above." : "";
+    if (client === "gemini") {
+      return element("p", "", "This deployment has no private Google sign-in channel." + fallback);
+    }
     return element("p", "", "Provider account sign-in is unavailable for this client on this deployment." + fallback);
   }
   if (!hasSubscriber) return element("p", "", "Connect a Forge subscriber to use provider account sign-in.");

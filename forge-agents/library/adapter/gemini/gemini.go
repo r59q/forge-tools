@@ -7,6 +7,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"path/filepath"
+	"strconv"
 
 	"github.com/r59q/forge-tools/forge-agents/library/adapter"
 	"github.com/r59q/forge-tools/forge-agents/library/transcript"
@@ -15,14 +16,26 @@ import (
 // Name is the client name.
 const Name = "gemini"
 
-// SettingsEnv names the system settings file Gemini CLI reads; forge-agents
-// uses it to add its MCP server without touching user settings.
+// SettingsEnv names the system settings file Gemini CLI reads.
 const SettingsEnv = "GEMINI_CLI_SYSTEM_SETTINGS_PATH"
 
 const settingsFile = "settings.json"
 
+const (
+	// MCPURLEnv carries the scoped tool server URL into the managed settings.
+	MCPURLEnv = "FORGE_AGENTS_GEMINI_MCP_URL"
+	// MCPTokenEnv carries the scoped tool server bearer.
+	MCPTokenEnv = "FORGE_AGENTS_GEMINI_MCP_TOKEN" //nolint:gosec // G101: an environment variable name.
+	// MCPTimeoutEnv carries the tool timeout in milliseconds.
+	MCPTimeoutEnv = "FORGE_AGENTS_GEMINI_MCP_TIMEOUT"
+)
+
 // Adapter drives Gemini CLI.
-type Adapter struct{}
+type Adapter struct {
+	// ManagedSettings passes turn settings through the private environment
+	// to the root-owned template selected by the credential provider.
+	ManagedSettings bool
+}
 
 // Check validates settings for Gemini CLI, which has no reasoning effort.
 func (Adapter) Check(model, effort string, policy adapter.Policy) error {
@@ -38,7 +51,22 @@ func (Adapter) Check(model, effort string, policy adapter.Policy) error {
 // Command builds `gemini` for a turn. Without --prompt and with standard
 // input not a terminal, Gemini CLI reads the prompt from standard input and
 // runs headlessly.
-func (Adapter) Command(turn adapter.Turn) (adapter.Invocation, error) {
+func (a Adapter) Command(turn adapter.Turn) (adapter.Invocation, error) {
+	args := []string{"--output-format", "stream-json", "--approval-mode", approval(turn.Policy.Mode)}
+	if turn.Model != "" {
+		args = append(args, "--model", turn.Model)
+	}
+	if turn.Session != "" {
+		args = append(args, "--resume", turn.Session)
+	}
+	if a.ManagedSettings {
+		// The service has already validated this workspace for the turn.
+		return adapter.Invocation{Args: append(args, "--skip-trust"), Env: []string{
+			MCPURLEnv + "=" + turn.Tools.URL,
+			MCPTokenEnv + "=" + turn.Tools.Token,
+			MCPTimeoutEnv + "=" + strconv.FormatInt(turn.Tools.Timeout.Milliseconds(), 10),
+		}}, nil
+	}
 	settings, err := json.Marshal(map[string]any{"mcpServers": map[string]any{
 		adapter.ServerName: map[string]any{
 			"httpUrl": turn.Tools.URL,
@@ -50,13 +78,6 @@ func (Adapter) Command(turn adapter.Turn) (adapter.Invocation, error) {
 	}})
 	if err != nil {
 		return adapter.Invocation{}, fmt.Errorf("gemini: settings: %w", err)
-	}
-	args := []string{"--output-format", "stream-json", "--approval-mode", approval(turn.Policy.Mode)}
-	if turn.Model != "" {
-		args = append(args, "--model", turn.Model)
-	}
-	if turn.Session != "" {
-		args = append(args, "--resume", turn.Session)
 	}
 	return adapter.Invocation{
 		Args:  args,

@@ -29,10 +29,15 @@ type flow struct {
 func (f flow) config(home string) string { return filepath.Join(home, f.Profile) }
 
 func readFlow(home string) (flow, error) {
-	b, err := os.ReadFile(filepath.Join(home, setupFile)) //nolint:gosec // fixed service metadata in an authorized private home.
+	path := filepath.Join(home, setupFile)
+	info, err := os.Lstat(path)
 	if errors.Is(err, os.ErrNotExist) {
 		return flow{Phase: credential.Denied}, nil
 	}
+	if err != nil || !info.Mode().IsRegular() || info.Mode().Perm()&0o077 != 0 || info.Size() > 4096 {
+		return flow{}, credential.ErrStorage
+	}
+	b, err := os.ReadFile(path) //nolint:gosec // fixed service metadata in an authorized private home.
 	var f flow
 	if err != nil || json.Unmarshal(b, &f) != nil {
 		return flow{}, credential.ErrStorage

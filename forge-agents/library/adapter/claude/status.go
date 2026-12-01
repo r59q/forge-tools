@@ -4,7 +4,9 @@ import (
 	"bytes"
 	"context"
 	"encoding/json"
+	"errors"
 	"io"
+	"os"
 	"slices"
 	"time"
 
@@ -36,6 +38,13 @@ func (p *Provider) SupportsLogin(ctx context.Context, dir string) bool {
 }
 
 func (p *Provider) status(ctx context.Context, home, config string) (credential.State, error) {
+	info, err := os.Lstat(config)
+	if errors.Is(err, os.ErrNotExist) {
+		return credential.Missing, nil
+	}
+	if err != nil || !info.IsDir() || info.Mode().Perm()&0o077 != 0 {
+		return credential.Attention, credential.ErrStorage
+	}
 	args := append(accountArgs(), "auth", "status", "--json")
 	exit, out, err := p.capture(ctx, home, config, args...)
 	var s struct {

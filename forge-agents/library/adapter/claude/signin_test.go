@@ -1,6 +1,7 @@
 package claude
 
 import (
+	"errors"
 	"os"
 	"path/filepath"
 	"testing"
@@ -58,5 +59,21 @@ func TestNativeTokensCannotBeVerifiedAsKeys(t *testing.T) {
 		if state != credential.Attention || err == nil {
 			t.Fatal("accepted a native token in key setup")
 		}
+	}
+}
+
+func TestStatusRejectsLinkedProfile(t *testing.T) {
+	home := t.TempDir()
+	f := flow{Phase: credential.Completed, Profile: "login-123"}
+	if err := os.Symlink(t.TempDir(), f.config(home)); err != nil {
+		t.Fatal(err)
+	}
+	if err := f.save(home); err != nil {
+		t.Fatal(err)
+	}
+	p := NewProvider("unused", nil)
+	state, err := p.Check(t.Context(), credential.Material{Home: home, Source: credential.Account})
+	if state != credential.Attention || !errors.Is(err, credential.ErrStorage) {
+		t.Fatal("expected an unsafe profile to be rejected before starting Claude")
 	}
 }

@@ -55,7 +55,7 @@ func (Adapter) Command(turn adapter.Turn) (adapter.Invocation, error) {
 		settings = append(settings, [2]string{"model_reasoning_effort", quote(turn.Effort)})
 	}
 	for _, kv := range settings {
-		args = append(args, "--config", kv[0]+"="+kv[1])
+		args = append(args, configFlag, kv[0]+"="+kv[1])
 	}
 	if turn.Session != "" {
 		args = append(args, turn.Session)

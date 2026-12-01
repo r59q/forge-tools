@@ -21,6 +21,7 @@ import (
 
 type settings struct {
 	servicekit.Settings
+	access                                        delegationFiles
 	assets, data, agentsTokenFile, agentsTokenEnv string
 	agentsURL                                     *url.URL
 	streamTimeout                                 time.Duration
@@ -30,6 +31,7 @@ func parse(args []string, getenv func(string) string, help io.Writer) (settings,
 	var s settings
 	var upstream, streamTimeout string
 	extra := func(flags *flag.FlagSet, env servicekit.Env) {
+		s.access.flags(flags, env)
 		flags.StringVar(&s.assets, "assets", env("ASSETS", "../frontend/dist/web"), "directory of prebuilt app assets")
 		flags.StringVar(&s.data, "data-dir", env("DATA_DIR", "./chat-data"), "directory for chat metadata")
 		flags.StringVar(&upstream, "agents-url", env("AGENTS_URL", "http://127.0.0.1:8096"), "forge-agents REST base URL")
@@ -93,6 +95,10 @@ func run(ctx context.Context, s settings) (err error) {
 		return err
 	}
 	proxy := web.NewAgentProxy(s.agentsURL, upstream, s.Timeout, s.streamTimeout)
+	proxy.Delegation, err = s.access.load(ctx)
+	if err != nil {
+		return err
+	}
 	return (servicekit.Server{
 		GRPCAddress:  s.GRPCAddress,
 		HTTPAddress:  s.HTTPAddress,

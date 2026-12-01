@@ -5,7 +5,19 @@ import { pipeline } from "node:stream/promises";
 
 const assets = new URL("./dist/web/", import.meta.url);
 const modules = /^\/(?:sinterguild\/(?:app|connection)|forge-chat\/frontend)\/src\/[a-z-]+\.(js|css)$/;
-const chatRoute = /^\/api\/chat(\/v1\/(?:agents|chat-metadata)(?:\/.*)?)$/;
+const id = "[A-Za-z0-9_-]{1,64}";
+const chatRoutes = {
+  GET: new RegExp(`^/v1/(?:chat-metadata|agents(?:/${id}(?:/(?:events|stream))?)?)$`),
+  POST: new RegExp(`^/v1/agents(?:/${id}/(?:messages|stop|inputs/${id}))?$`),
+  PATCH: new RegExp(`^/v1/chat-metadata/${id}$`),
+};
+const client = "/v1/clients/(?:claude|codex|gemini)";
+const setupRoutes = {
+  GET: new RegExp(`^(?:/v1/clients|${client}/sign-in)$`),
+  POST: new RegExp(`^${client}/(?:key/verify|sign-in/(?:start|cancel|sign-out))$`),
+  PUT: new RegExp(`^${client}/(?:key|source)$`),
+  DELETE: new RegExp(`^${client}/key$`),
+};
 const types = {
   css: "text/css; charset=utf-8",
   html: "text/html; charset=utf-8",
@@ -30,14 +42,20 @@ export function createSinterGuild({ managementURL, chatURL }) {
 }
 
 async function dispatch(req, res, management, chat) {
-  const { pathname, search } = new URL(req.url, "http://localhost");
+  const [pathname] = req.url.split("?", 1);
+  const search = req.url.slice(pathname.length);
   const { method } = req;
   if (managementRoute(pathname, method)) {
     const path = pathname.slice("/api/management".length);
     return forward(req, res, new URL(path + search, management));
   }
-  const match = chatRoute.exec(pathname);
-  if (match) return forward(req, res, new URL(match[1] + search, chat));
+  for (const [prefix, routes] of [["/api/chat/", chatRoutes], ["/api/setup/", setupRoutes]]) {
+    if (!pathname.startsWith(prefix)) continue;
+    const path = pathname.slice(prefix.length - 1);
+    if (Object.hasOwn(routes, method) && routes[method].test(path)) {
+      return forward(req, res, new URL(path + search, chat), !path.startsWith("/v1/chat-metadata"));
+    }
+  }
 
   if (method === "GET" || method === "HEAD") {
     const file = pathname === "/" ? "/index.html" : pathname;
@@ -60,11 +78,14 @@ async function serveAsset(req, res, file) {
   res.end(req.method === "HEAD" ? undefined : content);
 }
 
-function forward(req, res, target) {
+function forward(req, res, target, subscriber = false) {
   const headers = {};
-  // Keep the public Host and browser origin metadata for management's cross-origin checks.
+  // Keep the public Host and browser origin metadata for the services' cross-origin checks.
   for (const name of ["authorization", "content-type", "content-length", "accept", "host", "origin", "sec-fetch-site"]) {
     if (req.headers[name]) headers[name] = req.headers[name];
+  }
+  if (subscriber && req.headers["x-forge-subscriber-token"]) {
+    headers["x-forge-subscriber-token"] = req.headers["x-forge-subscriber-token"];
   }
   const send = target.protocol === "https:" ? httpsRequest : httpRequest;
   return new Promise((resolve, reject) => {

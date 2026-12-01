@@ -16,8 +16,9 @@ the saved connections. You can add another connection from the picker or
 reload the repository list if it is unavailable or empty.
 
 The app saves the repository identities in local storage for this origin.
-Later visits go straight to chat sign-in. Chat authorization covers the
-whole deployment. The selection only supplies choices for new chats.
+Later visits go straight to chat sign-in. The chat token grants shared
+deployment-key access. Account-backed turns also require the subscriber
+credential. The repository selection only supplies choices for new chats.
 
 ## Build and test
 
@@ -52,9 +53,14 @@ Build the container from the repository root with
 
 ## Browser API
 
-The same-origin gateway forwards the management connection and repository
-requests under `/api/management/v1/` and the chat metadata and agent requests
-under `/api/chat/v1/`. The browser submits the corresponding operator or
+The same-origin gateway forwards client credential setup under
+`/api/setup/v1/clients` to Forge Chat. Its [wire contract](../../forge-chat/service/client-setup.md)
+describes each route, the operator bearer and the additional subscriber
+proof for native sign-in and account-backed chat.
+
+The gateway forwards management connection and repository requests under
+`/api/management/v1/` and chat metadata and agent requests under `/api/chat/v1/`.
+The browser submits the corresponding operator or
 chat bearer token, kept in memory for that step. Both services enforce their
 own authorization on every request, including chat streams. The gateway
 has no broker or agent credentials. Serve the app over HTTPS beyond

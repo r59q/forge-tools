@@ -14,9 +14,8 @@ export const ignored = { sourceId: target.sourceId, path: "example-organization/
 export const agentId = "fixture-agent";
 export const reply = "The repository uses npm test.";
 
-export async function startFixture(t) {
+export async function startFixture(t, chat = chatFixture()) {
   const management = managementFixture();
-  const chat = chatFixture();
   const managementURL = await serve(t, management.server);
   const chatURL = await serve(t, chat.server);
   const url = await serve(t, createSinterGuild({ managementURL, chatURL }));

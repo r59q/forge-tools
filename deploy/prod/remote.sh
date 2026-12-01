@@ -32,7 +32,7 @@ secret_probe() {
     FORGE_CHANGES_TOKEN FORGE_CHANGES_CONNECTOR_TOKEN \
     FORGE_REVIEW_TOKEN FORGE_REVIEW_CONNECTOR_TOKEN \
     FORGE_PIPEPRINT_TOKEN FORGE_EXPLORER_TOKEN FORGE_SYMBOLS_TOKEN FORGE_SEARCH_TOKEN \
-    FORGE_AGENTS_TOKEN FORGE_CHAT_TOKEN \
+    FORGE_AGENTS_TOKEN FORGE_CHAT_TOKEN FORGE_AGENTS_DELEGATION_TOKEN FORGE_CHAT_SUBSCRIBERS_JSON \
     FORGE_REACTOR_TOKEN FORGE_REACTOR_CONNECTOR_TOKEN FORGE_REACTOR_RABBITMQ_PASSWORD; do
     printf "      %s: \"\${%s+set}\"\n" "$name" "$name"
   done
@@ -52,6 +52,8 @@ initialize_env() (
   while IFS= read -r name; do
     if [[ $name == FORGE_BROKER_KEY ]]; then
       value=$(openssl rand -base64 32) || return 24
+    elif [[ $name == FORGE_CHAT_SUBSCRIBERS_JSON ]]; then
+      value='{}'
     else
       value=$(openssl rand -hex 32) || return 24
     fi
@@ -95,6 +97,7 @@ probe_routes() {
   home_page || return 16
   gateway_status /api/management/v1/connections "$1" || return 17
   gateway_status /api/chat/v1/chat-metadata "$2" || return 18
+  gateway_status /api/setup/v1/clients "$1" || return 26
   reactor_status || return 19
 }
 

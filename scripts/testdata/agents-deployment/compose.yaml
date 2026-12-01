@@ -1,0 +1,52 @@
+services:
+  agents:
+    image: ${AGENTS_VOLUME_TEST_IMAGE:?set by the test}
+    pull_policy: never
+    restart: "no"
+    environment:
+      FORGE_AGENTS_CODEX_PATH: /fixture/codex-credential.sh
+      SSL_CERT_FILE: /fixture-ca.pem
+      ANTHROPIC_API_KEY: ""
+      OPENAI_API_KEY: ${AGENTS_VOLUME_TEST_DEPLOYMENT_KEY:-}
+      GEMINI_API_KEY: ""
+    volumes:
+      - ${AGENTS_VOLUME_TEST_DIR:?set by the test}/cli:/fixture:ro
+      - ${AGENTS_VOLUME_TEST_DIR:?set by the test}/tls/cert.pem:/fixture-ca.pem:ro
+
+  chat:
+    image: ${AGENTS_VOLUME_TEST_CHAT_IMAGE:?set by the test}
+    pull_policy: never
+    restart: "no"
+
+  sinterguild:
+    image: ${AGENTS_VOLUME_TEST_APP_IMAGE:?set by the test}
+    pull_policy: never
+    restart: "no"
+    ports: !reset []
+
+  nginx:
+    image: nginx:1.28-alpine
+    volumes:
+      - ${AGENTS_VOLUME_TEST_FIXTURES:?set by the test}/nginx.conf:/etc/nginx/conf.d/default.conf:ro
+      - ${AGENTS_VOLUME_TEST_DIR:?set by the test}/tls:/fixture/tls:ro
+    ports:
+      - "127.0.0.1::443"
+    networks:
+      - proxy
+
+  models:
+    image: ${AGENTS_VOLUME_TEST_IMAGE:?set by the test}
+    pull_policy: never
+    entrypoint: ["node", "/fixture/tls/models.cjs"]
+    volumes:
+      - ${AGENTS_VOLUME_TEST_DIR:?set by the test}/tls:/fixture/tls:ro
+    networks:
+      default:
+        aliases:
+          - api.openai.com
+
+networks:
+  default:
+    internal: true
+  proxy:
+    external: false

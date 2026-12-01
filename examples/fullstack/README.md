@@ -27,14 +27,17 @@ docker compose up --build -d
 
 Open SinterGuild at `http://127.0.0.1:8098/`. Enter the
 `FORGE_MANAGEMENT_TOKEN` from `.env`, connect a forge using an access token
-with repository access, and confirm the repositories you want to use. Then
-enter the separate `FORGE_CHAT_TOKEN` and choose a repository in **New chat**.
-Set the API key for your chosen [agent client](#agents) in `.env` before
-starting the stack to send messages and receive replies.
+with repository access, and confirm the repositories you want to use.
+In **Set up agent clients**, verify and save an API key for your chosen
+[agent client](#agents). Select **Continue to chat sign-in**, enter the
+separate `FORGE_CHAT_TOKEN`, then choose the client, billing method and
+repository in **New chat**.
 
 SinterGuild saves the selected repositories in the browser profile. On later
-visits, enter the chat token to go straight to chat. Keep the same URL and
-browser profile to reuse the selection.
+visits, enter the chat token to go straight to chat. Open **Set up agent
+clients** from chat sign-in or chat and enter the management operator token
+to update credentials. Select **Back to chats** when ready. Keep the same
+URL and browser profile to reuse the repository selection.
 
 For development, [scripts/fullstack.sh](../../scripts/fullstack.sh) does the
 same from anywhere: `start`, `stop`, or `clear` to also delete all data.
@@ -67,7 +70,8 @@ updating this example. It never changes existing values.
 | `FORGE_SYMBOLS_TOKEN`                | Authenticates symbols REST/gRPC callers.                         |
 | `FORGE_SEARCH_TOKEN`                 | Authenticates search REST/gRPC callers.                          |
 | `FORGE_AGENTS_TOKEN`                 | Authenticates agents REST/gRPC callers.                          |
-| `FORGE_CHAT_TOKEN`                   | Grants access to all chats in the deployment.                   |
+| `FORGE_AGENTS_DELEGATION_TOKEN`      | Lets Forge Chat assert verified operator and subscriber access to Agents. |
+| `FORGE_CHAT_TOKEN`                   | Grants shared chat access. Account chats also require the subscriber credential. |
 | `FORGE_REACTOR_TOKEN`                | Authenticates reactor REST/gRPC callers and management.          |
 | `FORGE_REACTOR_CONNECTOR_TOKEN`      | Lets the reactor poll branches and register webhooks.            |
 | `FORGE_REACTOR_RABBITMQ_PASSWORD`    | RabbitMQ password of user `reactor`, for the reactor and you.    |
@@ -78,6 +82,9 @@ tokens in the broker. To rotate any secret except `FORGE_BROKER_KEY` and
 `FORGE_REACTOR_RABBITMQ_PASSWORD`, change it in `.env` and run
 `docker compose up -d` again. The RabbitMQ password is set only when its volume
 is created; see [Forge events](#forge-events).
+For file-backed setup credentials, recreate Chat after rotating the
+management token and recreate Chat and Agents together after rotating
+the delegation token.
 
 ## Connect a forge
 
@@ -243,9 +250,7 @@ The agents API listens on `127.0.0.1:8096` (REST) and `127.0.0.1:9106`
 (gRPC), authenticated with `FORGE_AGENTS_TOKEN`. It runs headless Claude
 Code, Codex and Gemini CLI sessions, turn by turn, in a scratch directory or
 a new checkouts worktree, and keeps one transcript per agent in the
-`agents-data` volume. Set `ANTHROPIC_API_KEY`, `OPENAI_API_KEY` or
-`GEMINI_API_KEY` in `.env` for the clients you use and recreate the
-container. It creates worktrees through the checkouts service with
+`agents-data` volume. It creates worktrees through the checkouts service with
 `FORGE_CHECKOUTS_TOKEN` and works in them on the `checkouts-data` volume,
 mounted read-write at `/data`. It never commits or pushes and holds no
 forge credentials; deleting an agent keeps its worktree unless
@@ -255,13 +260,38 @@ forge credentials; deleting an agent keeps its worktree unless
 Agents can start child sessions in scratch directories, shared workspaces
 or new worktrees. See the [delegation tools](../../forge-agents/README.md#delegating-work).
 
-The example uses deployment keys. `GET /v1/clients` reports readiness for each
-enabled CLI. To configure gateway-authorized setup and account access, see
-the [Agents client setup contract](../../forge-agents/service/README.md#client-setup).
-Claude assisted login defaults off and requires a private subscriber terminal.
-[Claude operator setup](../../forge-agents/service/README.md#claude-setup).
-Gemini uses the Developer API key source selected in setup.
-[Gemini operator setup](../../forge-agents/service/README.md#gemini-setup).
+In SinterGuild, **Verify API key** checks a key without saving it.
+**Save or replace API key** also selects saved API billing as the shared
+default. For deployment-managed billing, set `ANTHROPIC_API_KEY`,
+`OPENAI_API_KEY` or `GEMINI_API_KEY` in `.env` and recreate Agents.
+Select **Use deployment API key** to restore it as the shared default
+after using a saved key. Existing chats keep their selected billing
+method and use the current credential for it.
+
+| Pinned client | Setup and billing |
+| --- | --- |
+| Codex 0.169.0 | Save an OpenAI API key with Models read and turn access, or connect a Forge subscriber and start ChatGPT device sign-in. Enable device code login in ChatGPT security settings or ask the workspace admin. Pending sign-ins end on restart. Set `FORGE_AGENTS_CODEX_DEVICE_AUTH=false` to disable account setup. [Headless verification](../../forge-agents/service/codex-auth-verification.md) |
+| Claude Code 2.1.326 | Use an Anthropic API key with Models read and Messages access. Assisted subscription sign-in defaults off and requires the operator to provide a private Claude terminal for browser authorization. [Assisted operator procedure](../../forge-agents/service/README.md#claude-setup) · [Pinned verification](../../forge-agents/service/claude-auth-verification.md) |
+| Gemini CLI 0.68.0 | Use a Gemini Developer API key from Google AI Studio. Allow Agents outbound HTTPS to `generativelanguage.googleapis.com`. Google sign-in needs a browser-local callback or an interactive CLI, so it is unavailable in this stack. [Pinned verification](../../forge-agents/service/gemini-auth-verification.md) |
+
+For Codex account billing, generate an individual credential with
+`openssl rand -hex 32` and deliver it privately to the subscriber.
+Set `FORGE_CHAT_SUBSCRIBERS_JSON` in `.env` to a single-quoted JSON object
+mapping stable subscriber IDs to SHA-256 hex digests of the credentials.
+Hash the exact text with `printf '%s' "$subscriber_token" | sha256sum`.
+The default registry is empty. Force-recreate Forge Chat to load changes.
+Keep the ID when rotating a subscriber credential. In SinterGuild, select
+**Connect Forge subscriber** in setup or at chat sign-in to use the account.
+Reconnect after a page reload to continue an account chat.
+[Subscriber and delegation configuration](../../forge-chat/service/client-setup.md#service-authorization).
+
+Container recreation keeps saved keys, the shared source selection, chat
+bindings and native profiles on the private `agents-data` volume.
+The CLIs use homes under `/agents-data/credentials` as UID/GID
+`65532:65532`. Keep the volume and its backups private. Use separate
+installations for mutually untrusted subscribers with the shared-UID local
+executor. `scripts/fullstack.sh clear` deletes the volume.
+[Private storage and upgrade guidance](../../forge-agents/service/README.md#client-credentials).
 
 ```sh
 AUTH="Authorization: Bearer $FORGE_AGENTS_TOKEN"

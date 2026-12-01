@@ -157,16 +157,22 @@ services:
     restart: unless-stopped
     environment:
       FORGE_AGENTS_TOKEN: ${FORGE_AGENTS_TOKEN:?set in .env}
+      FORGE_AGENTS_DELEGATION_TOKEN_FILE: /run/secrets/agents-delegation
       FORGE_AGENTS_CHECKOUTS_ADDR: checkouts:9090
       FORGE_AGENTS_CHECKOUTS_INSECURE: "true"
       # forge-checkouts has a single bearer token.
       FORGE_AGENTS_CHECKOUTS_TOKEN: ${FORGE_CHECKOUTS_TOKEN:?set in .env}
       FORGE_AGENTS_CHECKOUTS_DATA_DIR: /data
       # Client credentials; set those of the clients you use in .env.
+      FORGE_AGENTS_CODEX_DEVICE_AUTH: ${FORGE_AGENTS_CODEX_DEVICE_AUTH:-true}
       FORGE_AGENTS_CLAUDE_ASSISTED_LOGIN: ${FORGE_AGENTS_CLAUDE_ASSISTED_LOGIN:-false}
       ANTHROPIC_API_KEY: ${ANTHROPIC_API_KEY:-}
       OPENAI_API_KEY: ${OPENAI_API_KEY:-}
       GEMINI_API_KEY: ${GEMINI_API_KEY:-}
+    secrets:
+      - source: agents-delegation
+        gid: "65532"
+        mode: 0440
     volumes:
       - agents-data:/agents-data
       - checkouts-data:/data
@@ -183,6 +189,19 @@ services:
       FORGE_CHAT_TOKEN: ${FORGE_CHAT_TOKEN:?set in .env}
       FORGE_CHAT_AGENTS_URL: http://agents:8080
       FORGE_CHAT_AGENTS_TOKEN: ${FORGE_AGENTS_TOKEN:?set in .env}
+      FORGE_CHAT_OPERATOR_TOKEN_FILE: /run/secrets/setup-operator
+      FORGE_CHAT_DELEGATION_TOKEN_FILE: /run/secrets/agents-delegation
+      FORGE_CHAT_SUBSCRIBERS_FILE: /run/secrets/agent-subscribers
+    secrets:
+      - source: setup-operator
+        gid: "65532"
+        mode: 0440
+      - source: agents-delegation
+        gid: "65532"
+        mode: 0440
+      - source: agent-subscribers
+        gid: "65532"
+        mode: 0440
     volumes:
       - chat-data:/chat-data
     ports:
@@ -273,6 +292,14 @@ services:
     ports:
       - "127.0.0.1:8083:8080"
       - "127.0.0.1:9093:9090"
+
+secrets:
+  setup-operator:
+    environment: FORGE_MANAGEMENT_TOKEN
+  agents-delegation:
+    environment: FORGE_AGENTS_DELEGATION_TOKEN
+  agent-subscribers:
+    environment: FORGE_CHAT_SUBSCRIBERS_JSON
 
 volumes:
   broker-data:

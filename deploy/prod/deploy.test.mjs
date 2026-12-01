@@ -104,6 +104,9 @@ case "$route" in
   http://127.0.0.1:7385/api/chat/v1/chat-metadata)
     token=$(jq -r '.services.chat.environment.FORGE_CHAT_TOKEN' "$HOME/model.json")
     [[ \${FAIL_STAGE:-} != chat && $(cat) == "Authorization: Bearer $token" ]] && echo 200 ;;
+  http://127.0.0.1:7385/api/setup/v1/clients)
+    token=$(jq -r '.services.management.environment.FORGE_MANAGEMENT_TOKEN' "$HOME/model.json")
+    [[ \${FAIL_STAGE:-} != setup && $(cat) == "Authorization: Bearer $token" ]] && echo 200 ;;
   http://127.0.0.1:7395/v1/subscriptions)
     [[ " $* " == *"Host: reactor.example.org "* && " $* " != *" --header @- "* ]] || exit 1
     [[ \${FAIL_STAGE:-} != reactor ]] && echo 401 ;;
@@ -132,7 +135,7 @@ esac
   }
 }
 
-test("bootstraps production with shared proxy access and checks the four loopback routes", t => {
+test("bootstraps production with shared proxy access and checks the loopback routes", t => {
   const fixture = deploymentFixture(t)
   assert.equal(fixture.run().status, 0)
   assert.equal(statSync(join(fixture.directory, ".env")).mode & 0o777, 0o600)
@@ -150,11 +153,26 @@ test("bootstraps production with shared proxy access and checks the four loopbac
     assert.deepEqual(ports, published ? [{ host_ip: "127.0.0.1", published, target: 8080, protocol: "tcp" }] : [], name)
   }
 
+  assert.deepEqual(Object.fromEntries(Object.entries(model.secrets).map(([name, secret]) => [name, secret.environment])), {
+    "setup-operator": "FORGE_MANAGEMENT_TOKEN",
+    "agents-delegation": "FORGE_AGENTS_DELEGATION_TOKEN",
+    "agent-subscribers": "FORGE_CHAT_SUBSCRIBERS_JSON",
+  })
+  assert.deepEqual(model.services.agents.secrets.map(({ source }) => source), ["agents-delegation"])
+  assert.deepEqual(model.services.chat.secrets.map(({ source }) => source).sort(),
+    ["agent-subscribers", "agents-delegation", "setup-operator"])
+  assert.equal(model.services.sinterguild.secrets, undefined)
+  const env = readFileSync(join(fixture.directory, ".env"), "utf8")
+  assert.match(env, /^FORGE_CHAT_SUBSCRIBERS_JSON=\{\}$/m)
+  const delegation = env.match(/^FORGE_AGENTS_DELEGATION_TOKEN=([0-9a-f]{64})$/m)?.[1]
+  assert.ok(delegation && delegation !== model.services.agents.environment.FORGE_AGENTS_TOKEN)
+
   const requests = readFileSync(join(fixture.home, "requests"), "utf8").trim().split("\n")
   assert.deepEqual(requests, [
     "http://127.0.0.1:7385/", "http://127.0.0.1:7385/",
     "http://127.0.0.1:7385/api/management/v1/connections",
     "http://127.0.0.1:7385/api/chat/v1/chat-metadata",
+    "http://127.0.0.1:7385/api/setup/v1/clients",
     "http://127.0.0.1:7395/v1/subscriptions",
   ])
 })
@@ -169,6 +187,7 @@ test("preserves existing runtime values and uses Vault hostnames on redeploy", t
     "SINTER_HOSTNAME_REACTOR=old.example.org",
     "OTHER='multiline\nFORGE_CHAT_TOKEN=not-an-assignment'",
     "export FORGE_BROKER_KEY = 'stored-key'",
+    "FORGE_CHAT_SUBSCRIBERS_JSON='{\"subscriber\":\"synthetic-digest\"}'",
   ].join("\n")
   writeFileSync(envPath, seeded)
   assert.equal(fixture.run().status, 0)
@@ -192,7 +211,7 @@ test("fails on an unusable directory, Compose errors and missing probe results",
   assert.equal(fixture.run().status, 11)
   rmSync(join(fixture.home, "services"))
   for (const [stage, status] of [
-    ["pull", 13], ["up", 14], ["home", 16], ["management", 17], ["chat", 18], ["reactor", 19],
+    ["pull", 13], ["up", 14], ["home", 16], ["management", 17], ["chat", 18], ["reactor", 19], ["setup", 26],
   ]) {
     assert.equal(fixture.run(stage).status, status, stage)
   }

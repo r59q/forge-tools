@@ -31,7 +31,7 @@ The SSH account needs write access to its home and the deployment directory,
 plus Docker Compose v2, Bash, `flock`, `jq`, `curl`, and OpenSSL on `anchor`.
 The deployment uses the `forge-tools-prod` Compose project and keeps
 `.env` and the named volumes on the host. Back up the broker volume and
-`FORGE_BROKER_KEY` together. Agent provider keys may be added to `.env` when needed.
+`FORGE_BROKER_KEY` together.
 For interactive Compose commands, use `--project-name forge-tools-prod` and
 export `SINTER_HOSTNAME_PRIMARY` and `SINTER_HOSTNAME_REACTOR` from Vault.
 
@@ -43,12 +43,15 @@ Keep raw Compose output private because it can contain runtime secrets.
 The shared Docker network `proxy` must already exist on `anchor` before
 deployment. Attach the external nginx to `proxy` and configure it to terminate
 TLS for the two Vault hostnames. Proxy `/` to `http://sinterguild:8080` and
-`http://reactor:8080` for their respective hostnames. Use `proxy_pass` without a
-URI suffix to preserve request paths. Reactor advertises webhook URLs as
-`https://<reactor-hostname>/webhooks/<source-id>`.
+`http://reactor:8080` for their respective hostnames. For SinterGuild, pass
+`Host` with `proxy_set_header Host $http_host;` and preserve `Origin` and
+`Sec-Fetch-Site` so Forge Chat can check browser requests. Use
+`proxy_pass` without a URI suffix to preserve `/api/setup/v1/clients` and
+other request paths. Set `proxy_buffering off;` for chat streams. Reactor
+advertises webhook URLs as `https://<reactor-hostname>/webhooks/<source-id>`.
 
-The rollout uses `127.0.0.1:7385` for the SinterGuild home page and its two
-authenticated gateway routes. It uses `127.0.0.1:7395` for Reactor's
+The rollout uses `127.0.0.1:7385` to check the SinterGuild home page and
+the management, chat and setup routes. It uses `127.0.0.1:7395` for Reactor's
 unauthenticated subscriptions response.
 
 The deployment streams `prod.wg_config` through `sudo` into a root-owned
@@ -71,19 +74,52 @@ same command-line tools installed.
 node --test deploy/prod/*.test.mjs deploy/vault/*.test.mjs
 ```
 
-## Gemini in Forge Agents
+## Set up agent clients
 
-With [operator setup enabled](../../forge-chat/service/client-setup.md#service-authorization),
-operators can verify and save a Gemini Developer API key in SinterGuild.
-The existing `GEMINI_API_KEY` deployment source is also available for
-centrally managed keys. Allow Agents direct outbound HTTPS to
-`generativelanguage.googleapis.com` for key verification and turns.
-The browser reaches setup through the existing SinterGuild HTTPS route.
+Open the SinterGuild HTTPS URL and sign in with `FORGE_MANAGEMENT_TOKEN`.
+Connect a forge and confirm repositories to reach **Set up agent clients**.
+Choose a client and select **Save or replace API key** to verify the key and
+select it for shared API billing. **Verify API key** checks it without
+saving. Use **Continue to chat sign-in**, enter `FORGE_CHAT_TOKEN`, then
+choose the client, billing method and repository in **New chat**. On a
+return visit, open **Set up agent clients** from chat sign-in or chat,
+enter the same operator token, and select **Back to chats** when ready.
+A chat token grants shared chat access. Credential changes require the
+operator token.
 
-Google sign-in needs a browser-local callback tunnel or a private terminal
-for the CLI's manual flow. This topology provides neither. Use shared
-Gemini API billing and keep the Agents data volume private.
-[Gemini setup and verification](../../forge-agents/service/README.md#gemini-setup).
+For centrally managed API billing, set `ANTHROPIC_API_KEY`, `OPENAI_API_KEY`
+or `GEMINI_API_KEY` in the deployment's `.env` and recreate Agents.
+Use **Use deployment API key** to make it the shared default after a
+saved key was selected. Each chat retains the billing method selected at
+creation and uses the current credential for that method.
+
+| Pinned client | Setup and billing |
+| --- | --- |
+| Codex 0.169.0 | OpenAI API keys need Models read and turn access. For ChatGPT account billing, connect a Forge subscriber, choose **Start provider sign-in**, and follow the device prompt. Enable device code login in ChatGPT security settings or ask the workspace admin. Pending flows end on restart. Set `FORGE_AGENTS_CODEX_DEVICE_AUTH=false` to disable account setup. [Headless verification](../../forge-agents/service/codex-auth-verification.md) |
+| Claude Code 2.1.326 | Anthropic API keys need Models read and Messages access. The pin's subscription flow needs a private Claude terminal to complete browser authorization. Both Compose deployments default to key setup. An installation offering a private subscriber terminal can enable the assisted flow. [Assisted operator procedure](../../forge-agents/service/README.md#claude-setup) · [Pinned verification](../../forge-agents/service/claude-auth-verification.md) |
+| Gemini CLI 0.68.0 | Use a Gemini Developer API key from Google AI Studio. Allow Agents outbound HTTPS to `generativelanguage.googleapis.com`. Google sign-in is unavailable here. The callback targets the browser's loopback and the manual flow requires an interactive CLI. [Pinned verification](../../forge-agents/service/gemini-auth-verification.md) |
+
+For account billing, provision a separate subscriber credential with
+`openssl rand -hex 32`. Give the credential privately to that subscriber.
+Hash its exact text with `printf '%s' "$subscriber_token" | sha256sum`.
+Set `FORGE_CHAT_SUBSCRIBERS_JSON` in the deployment `.env` to a
+single-quoted JSON object mapping stable subscriber IDs to the hex
+digests. The rollout initializes an empty registry. Recreate Forge Chat
+after a registry change. Retain the same ID when rotating a credential so
+the subscriber can reconnect to their existing account and chats.
+Use **Connect Forge subscriber** in setup or chat sign-in before selecting
+account billing. Reconnect the subscriber after a reload to continue an
+account chat. [Subscriber and delegation configuration](../../forge-chat/service/client-setup.md#service-authorization).
+
+Compose supplies the management operator bearer to Forge Chat as a file
+and shares a generated `FORGE_AGENTS_DELEGATION_TOKEN` between Chat and Agents.
+When rotating the management token, recreate Forge Chat along with management.
+When rotating the delegation bearer, recreate Chat and Agents together.
+Keep the Agents volume across rollouts. It holds shared key configuration,
+selected methods, transcripts and subscriber profiles. CLI processes use
+private homes under `/agents-data/credentials`. The image's `/home/agent`
+is the service home. Use a dedicated installation per trust boundary
+with the shared-UID local executor.
 
 ## Recover the Forge Agents volume
 

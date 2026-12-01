@@ -27,12 +27,15 @@ var errSend = errors.New("api: event not delivered")
 // StreamEvents sends the events after req.After, then each new event,
 // until the agent ends, is deleted or the stream timeout passes.
 func (s *Server) StreamEvents(req *pb.StreamEventsRequest, stream grpc.ServerStreamingServer[pb.StreamEventsResponse]) error {
-	ctx := stream.Context()
-	if err := servicekit.Authorize(ctx, s.config.Token); err != nil {
+	ctx, err := s.authorized(stream.Context())
+	if err != nil {
 		return err
 	}
+	if _, err := scopedAgent(ctx, s.config.Manager, req.GetId()); err != nil {
+		return servicekit.Status(code(err))
+	}
 	var sendErr error
-	err := s.watch(ctx, req.GetId(), req.GetAfter(), func(e *pb.Event) error {
+	err = s.watch(ctx, req.GetId(), req.GetAfter(), func(e *pb.Event) error {
 		if sendErr = stream.Send(&pb.StreamEventsResponse{Event: e}); sendErr != nil {
 			return errSend
 		}
@@ -72,7 +75,7 @@ func (s *Server) stream(w http.ResponseWriter, r *http.Request, fail func(http.R
 	}
 	id := r.PathValue("id")
 	ctx, cancel := context.WithTimeout(r.Context(), s.config.Timeout)
-	_, err = s.config.Manager.Get(ctx, id)
+	_, err = scopedAgent(ctx, s.config.Manager, id)
 	cancel()
 	if err != nil {
 		fail(w, r, servicekit.Status(code(err)))

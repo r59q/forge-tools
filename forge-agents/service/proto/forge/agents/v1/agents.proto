@@ -8,9 +8,71 @@ import "google/protobuf/timestamp.proto";
 option go_package = "github.com/r59q/forge-tools/forge-agents/service/agentspb";
 
 // AgentsService runs headless sessions of the Claude Code, Codex and Gemini
-// CLIs. All RPCs require a bearer service token. Errors carry only a status
-// code; why a turn failed is in the agent's error and its transcript.
+// CLIs. All RPCs require a bearer. Only the dedicated gateway bearer may
+// assert x-forge-operator (true) and x-forge-subscriber (stable subject ID).
+// Key and source operations require operator authority. Native sign-in
+// requires both assertions. Account-backed agents require their subscriber.
 service AgentsService {
+  // ListClients lists enabled clients and readiness for the selected scope.
+  rpc ListClients(ListClientsRequest) returns (ListClientsResponse) {
+    option (google.api.http) = {get: "/v1/clients"};
+  }
+  // VerifyKey checks a candidate API key without saving it.
+  rpc VerifyKey(VerifyKeyRequest) returns (VerifyKeyResponse) {
+    option (google.api.http) = {
+      post: "/v1/clients/{client}/key/verify"
+      body: "*"
+    };
+  }
+  // SaveKey verifies and replaces the shared API key.
+  rpc SaveKey(SaveKeyRequest) returns (SaveKeyResponse) {
+    option (google.api.http) = {
+      put: "/v1/clients/{client}/key"
+      body: "*"
+    };
+  }
+  // RemoveKey removes the saved API key.
+  rpc RemoveKey(RemoveKeyRequest) returns (RemoveKeyResponse) {
+    option (google.api.http) = {delete: "/v1/clients/{client}/key"};
+  }
+  // SelectKeySource sets the shared source for future agents to saved or environment.
+  rpc SelectKeySource(SelectKeySourceRequest) returns (SelectKeySourceResponse) {
+    option (google.api.http) = {
+      put: "/v1/clients/{client}/source"
+      body: "*"
+    };
+  }
+  // StartSignIn starts native sign-in for the verified subscriber.
+  rpc StartSignIn(StartSignInRequest) returns (StartSignInResponse) {
+    option (google.api.http) = {
+      post: "/v1/clients/{client}/sign-in/start"
+      body: "*"
+      response_body: "progress"
+    };
+  }
+  // GetSignIn reads native sign-in progress for the verified subscriber.
+  rpc GetSignIn(GetSignInRequest) returns (GetSignInResponse) {
+    option (google.api.http) = {
+      get: "/v1/clients/{client}/sign-in"
+      response_body: "progress"
+    };
+  }
+  // CancelSignIn cancels the verified subscriber's pending sign-in.
+  rpc CancelSignIn(CancelSignInRequest) returns (CancelSignInResponse) {
+    option (google.api.http) = {
+      post: "/v1/clients/{client}/sign-in/cancel"
+      body: "*"
+      response_body: "progress"
+    };
+  }
+  // SignOut signs the verified subscriber out of the selected client.
+  rpc SignOut(SignOutRequest) returns (SignOutResponse) {
+    option (google.api.http) = {
+      post: "/v1/clients/{client}/sign-in/sign-out"
+      body: "*"
+      response_body: "progress"
+    };
+  }
   // CreateAgent prepares a workspace and records a new agent in state created.
   // No client runs until the first message.
   rpc CreateAgent(CreateAgentRequest) returns (CreateAgentResponse) {
@@ -176,6 +238,8 @@ message Agent {
   string root = 15;
   // Depth is zero on the root and increases by one per generation.
   int32 depth = 16;
+  // Credential source bound to this agent.
+  string credential_source = 17;
 }
 
 // Usage is the token use and cost a client reported for a turn.
@@ -235,6 +299,8 @@ message CreateAgentRequest {
   Policy policy = 5;
   Limits limits = 6;
   string parent = 7;
+  // Select environment, saved or account. Omit to use the configured shared key.
+  string credential_source = 8;
 }
 // CreateAgentResponse carries the created agent.
 message CreateAgentResponse {
@@ -335,4 +401,99 @@ message GetTurnOutputRequest {
 // GetTurnOutputResponse carries the output.
 message GetTurnOutputResponse {
   TurnOutput output = 1;
+}
+
+// ClientStatus describes one enabled client. Source is environment, saved or account.
+// State is ready, needs_setup or needs_attention. DeploymentKey indicates presence.
+message ClientStatus {
+  string client = 1;
+  string source = 2;
+  string state = 3;
+  bool deployment_key = 4;
+  bool can_save_key = 5;
+  bool can_sign_in = 6;
+}
+
+// SignInProgress reports pending, completed, cancelled, expired or denied.
+// Only a pending flow may include a provider-approved instruction.
+message SignInProgress {
+  string phase = 1;
+  optional string instruction = 2;
+}
+
+// ListClientsRequest lists enabled clients and readiness for the selected scope.
+message ListClientsRequest {
+  // Omit for the shared key or set to account for subscriber readiness.
+  string source = 1;
+}
+// ListClientsResponse carries public status.
+message ListClientsResponse {
+  repeated ClientStatus clients = 1;
+}
+
+// VerifyKeyRequest checks a candidate API key without saving it.
+message VerifyKeyRequest {
+  string client = 1;
+  string key = 2;
+}
+// VerifyKeyResponse is empty on success.
+message VerifyKeyResponse {}
+
+// SaveKeyRequest verifies and replaces the shared API key.
+message SaveKeyRequest {
+  string client = 1;
+  string key = 2;
+}
+// SaveKeyResponse is empty on success.
+message SaveKeyResponse {}
+
+// RemoveKeyRequest removes the saved API key.
+message RemoveKeyRequest {
+  string client = 1;
+}
+// RemoveKeyResponse is empty on success.
+message RemoveKeyResponse {}
+
+// SelectKeySourceRequest sets the shared source for future agents to saved or environment.
+message SelectKeySourceRequest {
+  string client = 1;
+  string source = 2;
+}
+// SelectKeySourceResponse is empty on success.
+message SelectKeySourceResponse {}
+
+// StartSignInRequest starts native sign-in for the verified subscriber.
+message StartSignInRequest {
+  string client = 1;
+}
+// StartSignInResponse carries progress for the initiating subscriber.
+message StartSignInResponse {
+  SignInProgress progress = 1;
+}
+
+// GetSignInRequest reads native sign-in progress for the verified subscriber.
+message GetSignInRequest {
+  string client = 1;
+}
+// GetSignInResponse carries progress for the initiating subscriber.
+message GetSignInResponse {
+  SignInProgress progress = 1;
+}
+
+// CancelSignInRequest cancels the verified subscriber's pending sign-in.
+message CancelSignInRequest {
+  string client = 1;
+}
+// CancelSignInResponse carries progress for the initiating subscriber.
+message CancelSignInResponse {
+  SignInProgress progress = 1;
+}
+
+// SignOutRequest signs the verified subscriber out of the selected client.
+message SignOutRequest {
+  string client = 1;
+}
+// SignOutResponse carries progress for the initiating subscriber.
+message SignOutResponse {
+  SignInProgress progress = 1;
 }

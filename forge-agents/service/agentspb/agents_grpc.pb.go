@@ -19,17 +19,26 @@ import (
 const _ = grpc.SupportPackageIsVersion9
 
 const (
-	AgentsService_CreateAgent_FullMethodName   = "/forge.agents.v1.AgentsService/CreateAgent"
-	AgentsService_GetAgent_FullMethodName      = "/forge.agents.v1.AgentsService/GetAgent"
-	AgentsService_ListAgents_FullMethodName    = "/forge.agents.v1.AgentsService/ListAgents"
-	AgentsService_SendMessage_FullMethodName   = "/forge.agents.v1.AgentsService/SendMessage"
-	AgentsService_AnswerInput_FullMethodName   = "/forge.agents.v1.AgentsService/AnswerInput"
-	AgentsService_CancelTurn_FullMethodName    = "/forge.agents.v1.AgentsService/CancelTurn"
-	AgentsService_StopAgent_FullMethodName     = "/forge.agents.v1.AgentsService/StopAgent"
-	AgentsService_DeleteAgent_FullMethodName   = "/forge.agents.v1.AgentsService/DeleteAgent"
-	AgentsService_ListEvents_FullMethodName    = "/forge.agents.v1.AgentsService/ListEvents"
-	AgentsService_StreamEvents_FullMethodName  = "/forge.agents.v1.AgentsService/StreamEvents"
-	AgentsService_GetTurnOutput_FullMethodName = "/forge.agents.v1.AgentsService/GetTurnOutput"
+	AgentsService_ListClients_FullMethodName     = "/forge.agents.v1.AgentsService/ListClients"
+	AgentsService_VerifyKey_FullMethodName       = "/forge.agents.v1.AgentsService/VerifyKey"
+	AgentsService_SaveKey_FullMethodName         = "/forge.agents.v1.AgentsService/SaveKey"
+	AgentsService_RemoveKey_FullMethodName       = "/forge.agents.v1.AgentsService/RemoveKey"
+	AgentsService_SelectKeySource_FullMethodName = "/forge.agents.v1.AgentsService/SelectKeySource"
+	AgentsService_StartSignIn_FullMethodName     = "/forge.agents.v1.AgentsService/StartSignIn"
+	AgentsService_GetSignIn_FullMethodName       = "/forge.agents.v1.AgentsService/GetSignIn"
+	AgentsService_CancelSignIn_FullMethodName    = "/forge.agents.v1.AgentsService/CancelSignIn"
+	AgentsService_SignOut_FullMethodName         = "/forge.agents.v1.AgentsService/SignOut"
+	AgentsService_CreateAgent_FullMethodName     = "/forge.agents.v1.AgentsService/CreateAgent"
+	AgentsService_GetAgent_FullMethodName        = "/forge.agents.v1.AgentsService/GetAgent"
+	AgentsService_ListAgents_FullMethodName      = "/forge.agents.v1.AgentsService/ListAgents"
+	AgentsService_SendMessage_FullMethodName     = "/forge.agents.v1.AgentsService/SendMessage"
+	AgentsService_AnswerInput_FullMethodName     = "/forge.agents.v1.AgentsService/AnswerInput"
+	AgentsService_CancelTurn_FullMethodName      = "/forge.agents.v1.AgentsService/CancelTurn"
+	AgentsService_StopAgent_FullMethodName       = "/forge.agents.v1.AgentsService/StopAgent"
+	AgentsService_DeleteAgent_FullMethodName     = "/forge.agents.v1.AgentsService/DeleteAgent"
+	AgentsService_ListEvents_FullMethodName      = "/forge.agents.v1.AgentsService/ListEvents"
+	AgentsService_StreamEvents_FullMethodName    = "/forge.agents.v1.AgentsService/StreamEvents"
+	AgentsService_GetTurnOutput_FullMethodName   = "/forge.agents.v1.AgentsService/GetTurnOutput"
 )
 
 // AgentsServiceClient is the client API for AgentsService service.
@@ -37,9 +46,29 @@ const (
 // For semantics around ctx use and closing/ending streaming RPCs, please refer to https://pkg.go.dev/google.golang.org/grpc/?tab=doc#ClientConn.NewStream.
 //
 // AgentsService runs headless sessions of the Claude Code, Codex and Gemini
-// CLIs. All RPCs require a bearer service token. Errors carry only a status
-// code; why a turn failed is in the agent's error and its transcript.
+// CLIs. All RPCs require a bearer. Only the dedicated gateway bearer may
+// assert x-forge-operator (true) and x-forge-subscriber (stable subject ID).
+// Key and source operations require operator authority. Native sign-in
+// requires both assertions. Account-backed agents require their subscriber.
 type AgentsServiceClient interface {
+	// ListClients lists enabled clients and readiness for the selected scope.
+	ListClients(ctx context.Context, in *ListClientsRequest, opts ...grpc.CallOption) (*ListClientsResponse, error)
+	// VerifyKey checks a candidate API key without saving it.
+	VerifyKey(ctx context.Context, in *VerifyKeyRequest, opts ...grpc.CallOption) (*VerifyKeyResponse, error)
+	// SaveKey verifies and replaces the shared API key.
+	SaveKey(ctx context.Context, in *SaveKeyRequest, opts ...grpc.CallOption) (*SaveKeyResponse, error)
+	// RemoveKey removes the saved API key.
+	RemoveKey(ctx context.Context, in *RemoveKeyRequest, opts ...grpc.CallOption) (*RemoveKeyResponse, error)
+	// SelectKeySource sets the shared source for future agents to saved or environment.
+	SelectKeySource(ctx context.Context, in *SelectKeySourceRequest, opts ...grpc.CallOption) (*SelectKeySourceResponse, error)
+	// StartSignIn starts native sign-in for the verified subscriber.
+	StartSignIn(ctx context.Context, in *StartSignInRequest, opts ...grpc.CallOption) (*StartSignInResponse, error)
+	// GetSignIn reads native sign-in progress for the verified subscriber.
+	GetSignIn(ctx context.Context, in *GetSignInRequest, opts ...grpc.CallOption) (*GetSignInResponse, error)
+	// CancelSignIn cancels the verified subscriber's pending sign-in.
+	CancelSignIn(ctx context.Context, in *CancelSignInRequest, opts ...grpc.CallOption) (*CancelSignInResponse, error)
+	// SignOut signs the verified subscriber out of the selected client.
+	SignOut(ctx context.Context, in *SignOutRequest, opts ...grpc.CallOption) (*SignOutResponse, error)
 	// CreateAgent prepares a workspace and records a new agent in state created.
 	// No client runs until the first message.
 	CreateAgent(ctx context.Context, in *CreateAgentRequest, opts ...grpc.CallOption) (*CreateAgentResponse, error)
@@ -84,6 +113,96 @@ type agentsServiceClient struct {
 
 func NewAgentsServiceClient(cc grpc.ClientConnInterface) AgentsServiceClient {
 	return &agentsServiceClient{cc}
+}
+
+func (c *agentsServiceClient) ListClients(ctx context.Context, in *ListClientsRequest, opts ...grpc.CallOption) (*ListClientsResponse, error) {
+	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
+	out := new(ListClientsResponse)
+	err := c.cc.Invoke(ctx, AgentsService_ListClients_FullMethodName, in, out, cOpts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
+func (c *agentsServiceClient) VerifyKey(ctx context.Context, in *VerifyKeyRequest, opts ...grpc.CallOption) (*VerifyKeyResponse, error) {
+	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
+	out := new(VerifyKeyResponse)
+	err := c.cc.Invoke(ctx, AgentsService_VerifyKey_FullMethodName, in, out, cOpts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
+func (c *agentsServiceClient) SaveKey(ctx context.Context, in *SaveKeyRequest, opts ...grpc.CallOption) (*SaveKeyResponse, error) {
+	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
+	out := new(SaveKeyResponse)
+	err := c.cc.Invoke(ctx, AgentsService_SaveKey_FullMethodName, in, out, cOpts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
+func (c *agentsServiceClient) RemoveKey(ctx context.Context, in *RemoveKeyRequest, opts ...grpc.CallOption) (*RemoveKeyResponse, error) {
+	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
+	out := new(RemoveKeyResponse)
+	err := c.cc.Invoke(ctx, AgentsService_RemoveKey_FullMethodName, in, out, cOpts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
+func (c *agentsServiceClient) SelectKeySource(ctx context.Context, in *SelectKeySourceRequest, opts ...grpc.CallOption) (*SelectKeySourceResponse, error) {
+	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
+	out := new(SelectKeySourceResponse)
+	err := c.cc.Invoke(ctx, AgentsService_SelectKeySource_FullMethodName, in, out, cOpts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
+func (c *agentsServiceClient) StartSignIn(ctx context.Context, in *StartSignInRequest, opts ...grpc.CallOption) (*StartSignInResponse, error) {
+	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
+	out := new(StartSignInResponse)
+	err := c.cc.Invoke(ctx, AgentsService_StartSignIn_FullMethodName, in, out, cOpts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
+func (c *agentsServiceClient) GetSignIn(ctx context.Context, in *GetSignInRequest, opts ...grpc.CallOption) (*GetSignInResponse, error) {
+	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
+	out := new(GetSignInResponse)
+	err := c.cc.Invoke(ctx, AgentsService_GetSignIn_FullMethodName, in, out, cOpts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
+func (c *agentsServiceClient) CancelSignIn(ctx context.Context, in *CancelSignInRequest, opts ...grpc.CallOption) (*CancelSignInResponse, error) {
+	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
+	out := new(CancelSignInResponse)
+	err := c.cc.Invoke(ctx, AgentsService_CancelSignIn_FullMethodName, in, out, cOpts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
+func (c *agentsServiceClient) SignOut(ctx context.Context, in *SignOutRequest, opts ...grpc.CallOption) (*SignOutResponse, error) {
+	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
+	out := new(SignOutResponse)
+	err := c.cc.Invoke(ctx, AgentsService_SignOut_FullMethodName, in, out, cOpts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
 }
 
 func (c *agentsServiceClient) CreateAgent(ctx context.Context, in *CreateAgentRequest, opts ...grpc.CallOption) (*CreateAgentResponse, error) {
@@ -210,9 +329,29 @@ func (c *agentsServiceClient) GetTurnOutput(ctx context.Context, in *GetTurnOutp
 // for forward compatibility.
 //
 // AgentsService runs headless sessions of the Claude Code, Codex and Gemini
-// CLIs. All RPCs require a bearer service token. Errors carry only a status
-// code; why a turn failed is in the agent's error and its transcript.
+// CLIs. All RPCs require a bearer. Only the dedicated gateway bearer may
+// assert x-forge-operator (true) and x-forge-subscriber (stable subject ID).
+// Key and source operations require operator authority. Native sign-in
+// requires both assertions. Account-backed agents require their subscriber.
 type AgentsServiceServer interface {
+	// ListClients lists enabled clients and readiness for the selected scope.
+	ListClients(context.Context, *ListClientsRequest) (*ListClientsResponse, error)
+	// VerifyKey checks a candidate API key without saving it.
+	VerifyKey(context.Context, *VerifyKeyRequest) (*VerifyKeyResponse, error)
+	// SaveKey verifies and replaces the shared API key.
+	SaveKey(context.Context, *SaveKeyRequest) (*SaveKeyResponse, error)
+	// RemoveKey removes the saved API key.
+	RemoveKey(context.Context, *RemoveKeyRequest) (*RemoveKeyResponse, error)
+	// SelectKeySource sets the shared source for future agents to saved or environment.
+	SelectKeySource(context.Context, *SelectKeySourceRequest) (*SelectKeySourceResponse, error)
+	// StartSignIn starts native sign-in for the verified subscriber.
+	StartSignIn(context.Context, *StartSignInRequest) (*StartSignInResponse, error)
+	// GetSignIn reads native sign-in progress for the verified subscriber.
+	GetSignIn(context.Context, *GetSignInRequest) (*GetSignInResponse, error)
+	// CancelSignIn cancels the verified subscriber's pending sign-in.
+	CancelSignIn(context.Context, *CancelSignInRequest) (*CancelSignInResponse, error)
+	// SignOut signs the verified subscriber out of the selected client.
+	SignOut(context.Context, *SignOutRequest) (*SignOutResponse, error)
 	// CreateAgent prepares a workspace and records a new agent in state created.
 	// No client runs until the first message.
 	CreateAgent(context.Context, *CreateAgentRequest) (*CreateAgentResponse, error)
@@ -259,6 +398,33 @@ type AgentsServiceServer interface {
 // pointer dereference when methods are called.
 type UnimplementedAgentsServiceServer struct{}
 
+func (UnimplementedAgentsServiceServer) ListClients(context.Context, *ListClientsRequest) (*ListClientsResponse, error) {
+	return nil, status.Errorf(codes.Unimplemented, "method ListClients not implemented")
+}
+func (UnimplementedAgentsServiceServer) VerifyKey(context.Context, *VerifyKeyRequest) (*VerifyKeyResponse, error) {
+	return nil, status.Errorf(codes.Unimplemented, "method VerifyKey not implemented")
+}
+func (UnimplementedAgentsServiceServer) SaveKey(context.Context, *SaveKeyRequest) (*SaveKeyResponse, error) {
+	return nil, status.Errorf(codes.Unimplemented, "method SaveKey not implemented")
+}
+func (UnimplementedAgentsServiceServer) RemoveKey(context.Context, *RemoveKeyRequest) (*RemoveKeyResponse, error) {
+	return nil, status.Errorf(codes.Unimplemented, "method RemoveKey not implemented")
+}
+func (UnimplementedAgentsServiceServer) SelectKeySource(context.Context, *SelectKeySourceRequest) (*SelectKeySourceResponse, error) {
+	return nil, status.Errorf(codes.Unimplemented, "method SelectKeySource not implemented")
+}
+func (UnimplementedAgentsServiceServer) StartSignIn(context.Context, *StartSignInRequest) (*StartSignInResponse, error) {
+	return nil, status.Errorf(codes.Unimplemented, "method StartSignIn not implemented")
+}
+func (UnimplementedAgentsServiceServer) GetSignIn(context.Context, *GetSignInRequest) (*GetSignInResponse, error) {
+	return nil, status.Errorf(codes.Unimplemented, "method GetSignIn not implemented")
+}
+func (UnimplementedAgentsServiceServer) CancelSignIn(context.Context, *CancelSignInRequest) (*CancelSignInResponse, error) {
+	return nil, status.Errorf(codes.Unimplemented, "method CancelSignIn not implemented")
+}
+func (UnimplementedAgentsServiceServer) SignOut(context.Context, *SignOutRequest) (*SignOutResponse, error) {
+	return nil, status.Errorf(codes.Unimplemented, "method SignOut not implemented")
+}
 func (UnimplementedAgentsServiceServer) CreateAgent(context.Context, *CreateAgentRequest) (*CreateAgentResponse, error) {
 	return nil, status.Errorf(codes.Unimplemented, "method CreateAgent not implemented")
 }
@@ -311,6 +477,168 @@ func RegisterAgentsServiceServer(s grpc.ServiceRegistrar, srv AgentsServiceServe
 		t.testEmbeddedByValue()
 	}
 	s.RegisterService(&AgentsService_ServiceDesc, srv)
+}
+
+func _AgentsService_ListClients_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(ListClientsRequest)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(AgentsServiceServer).ListClients(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: AgentsService_ListClients_FullMethodName,
+	}
+	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
+		return srv.(AgentsServiceServer).ListClients(ctx, req.(*ListClientsRequest))
+	}
+	return interceptor(ctx, in, info, handler)
+}
+
+func _AgentsService_VerifyKey_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(VerifyKeyRequest)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(AgentsServiceServer).VerifyKey(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: AgentsService_VerifyKey_FullMethodName,
+	}
+	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
+		return srv.(AgentsServiceServer).VerifyKey(ctx, req.(*VerifyKeyRequest))
+	}
+	return interceptor(ctx, in, info, handler)
+}
+
+func _AgentsService_SaveKey_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(SaveKeyRequest)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(AgentsServiceServer).SaveKey(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: AgentsService_SaveKey_FullMethodName,
+	}
+	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
+		return srv.(AgentsServiceServer).SaveKey(ctx, req.(*SaveKeyRequest))
+	}
+	return interceptor(ctx, in, info, handler)
+}
+
+func _AgentsService_RemoveKey_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(RemoveKeyRequest)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(AgentsServiceServer).RemoveKey(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: AgentsService_RemoveKey_FullMethodName,
+	}
+	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
+		return srv.(AgentsServiceServer).RemoveKey(ctx, req.(*RemoveKeyRequest))
+	}
+	return interceptor(ctx, in, info, handler)
+}
+
+func _AgentsService_SelectKeySource_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(SelectKeySourceRequest)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(AgentsServiceServer).SelectKeySource(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: AgentsService_SelectKeySource_FullMethodName,
+	}
+	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
+		return srv.(AgentsServiceServer).SelectKeySource(ctx, req.(*SelectKeySourceRequest))
+	}
+	return interceptor(ctx, in, info, handler)
+}
+
+func _AgentsService_StartSignIn_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(StartSignInRequest)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(AgentsServiceServer).StartSignIn(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: AgentsService_StartSignIn_FullMethodName,
+	}
+	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
+		return srv.(AgentsServiceServer).StartSignIn(ctx, req.(*StartSignInRequest))
+	}
+	return interceptor(ctx, in, info, handler)
+}
+
+func _AgentsService_GetSignIn_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(GetSignInRequest)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(AgentsServiceServer).GetSignIn(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: AgentsService_GetSignIn_FullMethodName,
+	}
+	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
+		return srv.(AgentsServiceServer).GetSignIn(ctx, req.(*GetSignInRequest))
+	}
+	return interceptor(ctx, in, info, handler)
+}
+
+func _AgentsService_CancelSignIn_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(CancelSignInRequest)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(AgentsServiceServer).CancelSignIn(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: AgentsService_CancelSignIn_FullMethodName,
+	}
+	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
+		return srv.(AgentsServiceServer).CancelSignIn(ctx, req.(*CancelSignInRequest))
+	}
+	return interceptor(ctx, in, info, handler)
+}
+
+func _AgentsService_SignOut_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(SignOutRequest)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(AgentsServiceServer).SignOut(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: AgentsService_SignOut_FullMethodName,
+	}
+	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
+		return srv.(AgentsServiceServer).SignOut(ctx, req.(*SignOutRequest))
+	}
+	return interceptor(ctx, in, info, handler)
 }
 
 func _AgentsService_CreateAgent_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
@@ -511,6 +839,42 @@ var AgentsService_ServiceDesc = grpc.ServiceDesc{
 	ServiceName: "forge.agents.v1.AgentsService",
 	HandlerType: (*AgentsServiceServer)(nil),
 	Methods: []grpc.MethodDesc{
+		{
+			MethodName: "ListClients",
+			Handler:    _AgentsService_ListClients_Handler,
+		},
+		{
+			MethodName: "VerifyKey",
+			Handler:    _AgentsService_VerifyKey_Handler,
+		},
+		{
+			MethodName: "SaveKey",
+			Handler:    _AgentsService_SaveKey_Handler,
+		},
+		{
+			MethodName: "RemoveKey",
+			Handler:    _AgentsService_RemoveKey_Handler,
+		},
+		{
+			MethodName: "SelectKeySource",
+			Handler:    _AgentsService_SelectKeySource_Handler,
+		},
+		{
+			MethodName: "StartSignIn",
+			Handler:    _AgentsService_StartSignIn_Handler,
+		},
+		{
+			MethodName: "GetSignIn",
+			Handler:    _AgentsService_GetSignIn_Handler,
+		},
+		{
+			MethodName: "CancelSignIn",
+			Handler:    _AgentsService_CancelSignIn_Handler,
+		},
+		{
+			MethodName: "SignOut",
+			Handler:    _AgentsService_SignOut_Handler,
+		},
 		{
 			MethodName: "CreateAgent",
 			Handler:    _AgentsService_CreateAgent_Handler,

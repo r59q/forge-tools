@@ -70,7 +70,11 @@ func (r *Runtime) Bind(ctx context.Context, client string, source Source) (Bindi
 			return Binding{}, ErrUnsupported
 		}
 		b.Subscriber = caller(ctx).Subscriber
-	case Saved, Environment:
+	case Saved:
+		if c.Provider == nil {
+			return Binding{}, ErrUnsupported
+		}
+	case Environment:
 	default:
 		return Binding{}, ErrUnsupported
 	}
@@ -100,10 +104,17 @@ func (r *Runtime) VerifyKey(ctx context.Context, client, key string) error {
 	if c.Provider == nil {
 		return ErrUnsupported
 	}
-	if strings.TrimSpace(key) == "" || strings.ContainsAny(key, "\r\n\x00") {
+	if strings.TrimSpace(key) == "" {
+		return ErrMissingKey
+	}
+	if strings.ContainsAny(key, "\r\n\x00") {
 		return ErrUnavailable
 	}
-	if r.checkKey(ctx, client, Material{Source: Saved, Key: key}) != Ready {
+	state := r.checkKey(ctx, client, Material{Source: Saved, Key: key})
+	if err := ctx.Err(); err != nil {
+		return err
+	}
+	if state != Ready {
 		return ErrUnavailable
 	}
 	return nil
@@ -112,19 +123,26 @@ func (r *Runtime) VerifyKey(ctx context.Context, client, key string) error {
 // RemoveKey removes only the saved key. A previously selected saved source
 // stays selected until the caller explicitly chooses another source.
 func (r *Runtime) RemoveKey(ctx context.Context, client string) error {
-	return r.updateKey(ctx, client, func(config *keyConfig) { config.Key = "" })
+	return r.updateKey(ctx, client, func(config *keyConfig) error {
+		config.Key = ""
+		return nil
+	})
 }
 
 // SelectKeySource explicitly changes the default for future key-backed agents.
 // Existing agents remain bound to the source they were created with.
 func (r *Runtime) SelectKeySource(ctx context.Context, client string, source Source) error {
-	if source != Saved && source != Environment {
-		return ErrUnsupported
-	}
-	return r.updateKey(ctx, client, func(config *keyConfig) { config.Source = source })
+	return r.updateKey(ctx, client, func(config *keyConfig) error {
+		savedSupported := source == Saved && r.clients[client].Provider != nil
+		if source != Environment && !savedSupported {
+			return ErrUnsupported
+		}
+		config.Source = source
+		return nil
+	})
 }
 
-func (r *Runtime) updateKey(ctx context.Context, client string, change func(*keyConfig)) error {
+func (r *Runtime) updateKey(ctx context.Context, client string, change func(*keyConfig) error) error {
 	if !caller(ctx).Operator {
 		return ErrDenied
 	}
@@ -133,11 +151,16 @@ func (r *Runtime) updateKey(ctx context.Context, client string, change func(*key
 	}
 	r.keyMu.Lock()
 	defer r.keyMu.Unlock()
+	if err := ctx.Err(); err != nil {
+		return err
+	}
 	config, err := readConfig(r.dir(client))
 	if err != nil {
 		return err
 	}
-	change(&config)
+	if err := change(&config); err != nil {
+		return err
+	}
 	return writeConfig(r.dir(client), config)
 }
 
@@ -164,6 +187,26 @@ func (r *Runtime) SignIn(ctx context.Context, client string, action Action) (Pro
 		return Progress{}, safeError(err)
 	}
 	return progress, nil
+}
+
+// ListScope checks the effective shared key of every client, or the verified
+// subscriber's account on each client that supports native sign-in.
+func (r *Runtime) ListScope(ctx context.Context, source Source) ([]Status, error) {
+	switch source {
+	case "":
+		return r.List(ctx, nil), nil
+	case Account:
+		if caller(ctx).Subscriber == "" {
+			return nil, ErrDenied
+		}
+	default:
+		return nil, ErrUnsupported
+	}
+	sources := make(map[string]Source, len(r.clients))
+	for name := range r.clients {
+		sources[name] = Account
+	}
+	return r.List(ctx, sources), nil
 }
 
 // List checks each enabled client independently in name order. Omit a source

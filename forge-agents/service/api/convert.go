@@ -6,6 +6,7 @@ import (
 
 	"github.com/r59q/forge-tools/forge-agents/library/adapter"
 	"github.com/r59q/forge-tools/forge-agents/library/agent"
+	"github.com/r59q/forge-tools/forge-agents/library/credential"
 	"github.com/r59q/forge-tools/forge-agents/library/transcript"
 	"github.com/r59q/forge-tools/forge-agents/library/workspace"
 	pb "github.com/r59q/forge-tools/forge-agents/service/agentspb"
@@ -17,6 +18,7 @@ import (
 func specOf(req *pb.CreateAgentRequest) (agent.Spec, error) {
 	spec := agent.Spec{
 		Client: req.GetClient(),
+		Source: credential.Source(req.GetCredentialSource()),
 		Model:  req.GetModel(),
 		Effort: req.GetEffort(),
 		Workspace: workspace.Spec{
@@ -57,11 +59,16 @@ func agentPB(a agent.Agent) *pb.Agent {
 	for _, model := range a.AllowedModels {
 		policy.AllowedModels = append(policy.AllowedModels, &pb.ClientModel{Client: model.Client, Model: model.Name})
 	}
+	source := a.Credential.Source
+	if source == "" {
+		source = credential.Environment
+	}
 	return &pb.Agent{
-		Id:     a.ID,
-		Client: a.Client,
-		Model:  a.Model,
-		Effort: a.Effort,
+		CredentialSource: string(source),
+		Id:               a.ID,
+		Client:           a.Client,
+		Model:            a.Model,
+		Effort:           a.Effort,
 		Workspace: &pb.Workspace{
 			Kind:       string(a.Workspace.Kind),
 			Path:       a.Workspace.Path,

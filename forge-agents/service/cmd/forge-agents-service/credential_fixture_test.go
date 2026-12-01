@@ -55,6 +55,7 @@ func (p processProvider) Launch(ctx context.Context, m credential.Material) (cre
 func setupInstallation(t *testing.T) installation {
 	t.Helper()
 	e := newInstallation(t)
+	t.Setenv("GEMINI_API_KEY", "")
 	dir := t.TempDir()
 	tokenPath := filepath.Join(dir, "delegate")
 	if err := os.WriteFile(tokenPath, []byte(delegate), 0o600); err != nil {

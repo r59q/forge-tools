@@ -206,3 +206,47 @@ func TestPrivateDirectories(t *testing.T) {
 		t.Fatal(err)
 	}
 }
+
+func TestListScope(t *testing.T) {
+	r, err := credential.Open(filepath.Join(t.TempDir(), "private"), map[string]credential.Client{
+		"a": {KeyEnv: "A", Provider: provider{}, Account: true}, "b": {KeyEnv: "B"},
+	}, func(string) string { return good })
+	if err != nil {
+		t.Fatal(err)
+	}
+	ctx := t.Context()
+	if _, err := r.ListScope(ctx, credential.Account); !errors.Is(err, credential.ErrDenied) {
+		t.Fatal("account listing without subscriber", err)
+	}
+	if _, err := r.ListScope(ctx, "unknown"); !errors.Is(err, credential.ErrUnsupported) {
+		t.Fatal("unknown scope", err)
+	}
+	scoped := credential.WithCaller(ctx, credential.Caller{Subscriber: "alice"})
+	got, err := r.ListScope(scoped, credential.Account)
+	if err != nil || len(got) != 2 || got[0].Source != credential.Account || got[0].State != credential.Missing ||
+		got[1].CanSignIn || got[1].Source != "" {
+		t.Fatal(got, err)
+	}
+}
+
+func TestKeySetupRequirements(t *testing.T) {
+	r, err := credential.Open(filepath.Join(t.TempDir(), "private"), map[string]credential.Client{
+		"a": {KeyEnv: "A", Provider: provider{}}, "b": {KeyEnv: "B"},
+	}, func(string) string { return "" })
+	if err != nil {
+		t.Fatal(err)
+	}
+	ctx := credential.WithCaller(t.Context(), credential.Caller{Operator: true})
+	if err := r.VerifyKey(ctx, "a", " "); !errors.Is(err, credential.ErrMissingKey) {
+		t.Fatalf("missing candidate: %v", err)
+	}
+	if _, err := r.Bind(ctx, "b", credential.Saved); !errors.Is(err, credential.ErrUnsupported) {
+		t.Fatalf("unsupported selection: %v", err)
+	}
+	if err := r.SelectKeySource(ctx, "b", credential.Saved); !errors.Is(err, credential.ErrUnsupported) {
+		t.Fatalf("unsupported default: %v", err)
+	}
+	if err := r.SelectKeySource(t.Context(), "b", "unknown"); !errors.Is(err, credential.ErrDenied) {
+		t.Fatalf("unprivileged selection: %v", err)
+	}
+}

@@ -67,3 +67,9 @@ func (m *Manager) prepareLaunch(ctx, store context.Context, a Agent, prompt stri
 	mask := redact.FromEnv(launch.Env, launch.Secrets...)
 	return launch, m.recordMessage(store, a, mask.String(prompt))
 }
+
+// Credentials returns the setup runtime used to resolve this manager's turns.
+// It is nil for managers with caller-managed credentials.
+func (m *Manager) Credentials() *credential.Runtime {
+	return m.cfg.Credentials
+}

@@ -106,7 +106,18 @@ class ClientSetup {
     clearTimeout(this.timer);
     const previous = this.active?.progress;
     const ok = await this.run(async () => {
-      const progress = await this.api.native(client, subscriber, action);
+      let progress: SignInProgress;
+      try {
+        progress = await this.api.native(client, subscriber, action);
+      } catch (error) {
+        if (setupDenied(error)) this.active = undefined;
+        if (!(error instanceof SetupError && error.status === 501)) throw error;
+        this.active = undefined;
+        this.error.textContent = client === "codex"
+          ? "Device sign-in is unavailable. Check that device code login is enabled for your ChatGPT account or workspace, or use an API key."
+          : "Account sign-in is unavailable. Use an API key for this client.";
+        return;
+      }
       this.active = { client, progress };
       if (progress.phase !== "pending") await this.load();
     }, false, poll);
@@ -153,8 +164,9 @@ class ClientSetup {
       : button("Connect Forge subscriber", connectSubscriber);
     const next = button(onboarding ? "Continue to chat sign-in" : "Back to chats", back, "primary");
     const operator = button("Change operator token", changeOperator);
-    next.disabled = this.busy || pending || onboarding && !readyClients(this.shared, this.account).length;
-    operator.disabled = refresh.disabled = subscriberAction.disabled = this.busy || pending;
+    next.disabled = this.busy || onboarding && !readyClients(this.shared, this.account).length;
+    operator.disabled = subscriberAction.disabled = this.busy;
+    refresh.disabled = this.busy || pending;
     this.actions.replaceChildren(next, refresh, subscriberAction, operator);
   }
 }

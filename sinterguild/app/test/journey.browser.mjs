@@ -106,10 +106,10 @@ test("native sign-in handles denied access, cancellation, expiry and account bil
   await setUpRepositories(page);
 
   await connectSubscriber(page);
-  await completeNativeSignIn(page, chat);
   Object.assign(chat.setup.shared.codex, { source: "environment", state: "ready", deploymentKey: true });
   await page.getByRole("button", { name: "Refresh readiness" }).tap();
   await clientCard(page, "Codex").getByText("Shared · Ready · Deployment API key").waitFor();
+  await completeNativeSignIn(page, chat);
   await page.getByRole("button", { name: "Continue to chat sign-in" }).tap();
   await signIn(page, "Chat service token", "Open chats", chatToken);
   await startConversation(page, "Codex · Provider account", ["Codex · Deployment API key", "Codex · Provider account"]);
@@ -157,7 +157,7 @@ async function configureGemini(page) {
   assert.equal(await gemini.getByRole("button", { name: /provider sign-in/ }).count(), 0);
   await claude.getByText("Shared · Needs attention · Deployment API key").waitFor();
   await claude.getByText("Deployment API key configured", { exact: true }).waitFor();
-  await claude.getByText(/Provider account sign-in is unavailable.*Set up an API key/).waitFor();
+  await claude.getByText(/private terminal running Claude Code.*Set up an API key/).waitFor();
   await codex.getByText("Deployment API key not configured", { exact: true }).waitFor();
   assert.ok(await next.isDisabled());
   await assertPhoneLayout(page, key, verify, next);
@@ -207,7 +207,14 @@ async function completeNativeSignIn(page, chat) {
   const retry = codex.getByRole("button", { name: "Retry provider sign-in" });
   await codex.getByRole("button", { name: "Start provider sign-in" }).tap();
   await codex.getByText(instruction, { exact: true }).waitFor();
+  assert.ok(await page.getByRole("button", { name: "Continue to chat sign-in" }).isEnabled());
   assert.equal(await codex.locator(".native-instruction b").count(), 0);
+  await page.route("**/api/setup/v1/clients/codex/sign-in", route => route.fulfill({ status: 501 }), { times: 1 });
+  await codex.getByRole("button", { name: "Check sign-in" }).tap();
+  await page.getByRole("alert").getByText(/device code login.*use an API key/).waitFor();
+  assert.equal(await codex.getByText(instruction, { exact: true }).count(), 0);
+  assert.ok(await codex.getByRole("button", { name: "Save or replace API key" }).isEnabled());
+  await codex.getByRole("button", { name: "Start provider sign-in" }).tap();
   await codex.getByRole("button", { name: "Cancel sign-in" }).tap();
   await page.getByRole("status").getByText(/sign-in was cancelled/).waitFor();
   assert.equal(await codex.getByText(instruction, { exact: true }).count(), 0);

@@ -1,0 +1,21 @@
+/** Scope an operator bearer to the same-origin management gateway. */
+export function managementTransport(token: string): typeof fetch {
+  return (path, options) => {
+    const headers = new Headers(options?.headers);
+    headers.set("Authorization", `Bearer ${token}`);
+    return fetch("/api/management" + path, { ...options, headers, credentials: "omit", redirect: "error" });
+  };
+}
+
+/** Authenticate an operator and check whether any forge connections exist. */
+export async function listConnections(managementFetch: typeof fetch): Promise<unknown[] | undefined> {
+  const reply = await managementFetch("/v1/connections", { signal: AbortSignal.timeout(10_000) });
+  if (!reply.ok) {
+    await reply.body?.cancel();
+    if ([401, 403].includes(reply.status)) return;
+    throw new Error("Management unavailable");
+  }
+  const listing = await reply.json();
+  if (!Array.isArray(listing?.connections)) throw new Error("Invalid connection listing");
+  return listing.connections;
+}

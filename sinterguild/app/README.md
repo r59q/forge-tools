@@ -7,18 +7,21 @@ single mobile-friendly page.
 
 Follow the [full-stack setup](../../examples/fullstack/README.md#start) and
 open `http://127.0.0.1:8098/`. Sign in with the management operator token,
-add a forge connection, and confirm the repositories. Enter the chat service
-token to open chat. Choose **New chat**, select a repository, and send a
-message. The chosen agent client needs its API key configured in the stack.
+add a forge connection, and confirm the repositories. In **Set up agent
+clients**, verify the readiness and billing method for each client. Set up
+an API key or connect a Forge subscriber to use supported provider account
+sign-in. Once a client is ready, enter the chat service token. Choose **New
+chat**, select a ready client and billing method, and pick a repository.
 
 If you leave setup after adding a connection, sign in again to pick from
 the saved connections. You can add another connection from the picker or
 reload the repository list if it is unavailable or empty.
 
 The app saves the repository identities in local storage for this origin.
-Later visits go straight to chat sign-in. The chat token grants shared
-deployment-key access. Account-backed turns also require the subscriber
-credential. The repository selection only supplies choices for new chats.
+Later visits start at chat sign-in. Reopen **Set up agent clients** from
+sign-in or chat using the management operator token. The chat token grants
+shared access. Account-backed turns also require the subscriber credential.
+The repository selection only supplies choices for new chats.
 
 ## Build and test
 

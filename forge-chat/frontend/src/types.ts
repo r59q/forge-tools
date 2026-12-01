@@ -7,10 +7,22 @@ export interface SelectedRepository {
   path: string;
 }
 
-/** Configure how new chats choose their workspace. */
+/** The credential source used for billing an agent turn. */
+export type CredentialSource = "environment" | "saved" | "account";
+
+/** A client and credential method available for new chats. */
+export interface ChatClientChoice {
+  client: string;
+  label: string;
+  credentialSource: CredentialSource;
+}
+
+/** Configure how new chats choose their workspace and client. */
 export interface ChatOptions {
   /** Limit new workspaces to these forge repositories. Omit for manual workspace entry. */
   repositories?: readonly SelectedRepository[];
+  /** Ready client and credential pairs. Omit for the standalone client defaults. */
+  clients?: readonly ChatClientChoice[];
 }
 
 /** The conversation information returned by forge-agents. */
@@ -29,6 +41,7 @@ export interface Agent {
 /** The settings for a new conversation. An omitted workspace is a scratch directory. */
 export interface NewAgent {
   client: string;
+  credentialSource?: CredentialSource;
   model?: string;
   effort?: string;
   workspace?: { kind: "checkout"; repository: Repository };

@@ -23,7 +23,11 @@
     </form>
   </template>
   <template id="chat-layout">
-    <div class="app-actions"><button type="button">Sign out</button></div>
+    <div class="app-actions">
+      <button type="button" class="open-setup">Set up agent clients</button>
+      <button type="button" class="sign-out">Sign out</button>
+    </div>
+    <p class="chat-error readiness-error" role="status"></p>
     <div class="chat-host"></div>
   </template>
 </body>

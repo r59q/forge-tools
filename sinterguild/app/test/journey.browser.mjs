@@ -4,7 +4,10 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { test } from "node:test";
 import { chromium } from "playwright";
-import { agentId, chatToken, forgeToken, operatorToken, personal, reply, startFixture, target } from "./fixture.mjs";
+import {
+  agentId, apiKey, chatToken, forgeToken, instruction, operatorToken, personal, replacementKey, reply, startFixture,
+  subscriberToken, target,
+} from "./fixture.mjs";
 
 const phone = {
   viewport: { width: 320, height: 640 },
@@ -29,22 +32,20 @@ test("touch onboarding reaches a repository chat and restores the selection afte
     ["Work", "rejected-forge-token"], ["Work", forgeToken], ["Personal", forgeToken],
   ]);
   assert.ok(management.requests.every(({ headers }) => headers.authorization === `Bearer ${operatorToken}`));
+  await configureGemini(page);
 
   const chatLabel = "Chat service token";
   await signIn(page, chatLabel, "Open chats", operatorToken);
   await page.getByRole("alert").getByText("The service did not accept this token.").waitFor();
   assert.equal(await page.getByText("New chat", { exact: true }).count(), 0);
   await signIn(page, chatLabel, "Open chats", chatToken);
-  await startConversation(page);
-  assert.deepEqual(chat.creates.map(({ workspace }) => workspace), [
-    { kind: "checkout", repository: { source: target.sourceId, path: target.path } },
-  ]);
+  await startConversation(page, "Gemini CLI · Saved API key");
+  assertCreated(chat, "gemini", "saved");
   assert.deepEqual(chat.messages, ["How do I run the tests?"]);
   assert.equal(chat.streams.size, 1, "the reply arrived while the stream was open");
   const stream = chat.requests.find(({ url }) => url === `/v1/agents/${agentId}/stream?after=0`);
   assert.equal(stream?.headers.authorization, `Bearer ${chatToken}`);
-  assert.deepEqual(await page.evaluate(() => [Object.values(localStorage).map(value => JSON.parse(value)), sessionStorage.length]),
-    [[[personal, target]], 0]);
+  await assertStorage(page);
 
   const previousManagementRequests = management.requests.length;
   await context.close();
@@ -54,9 +55,19 @@ test("touch onboarding reaches a repository chat and restores the selection afte
   assert.equal(await reopened.getByLabel("Management operator token").count(), 0);
   assert.equal(await reopened.getByText("New chat", { exact: true }).count(), 0);
   await signIn(reopened, chatLabel, "Open chats", chatToken);
+  await rejectStaleChoice(reopened, chat);
+  await reopenSetup(reopened);
+  const gemini = clientCard(reopened, "Gemini CLI");
+  await gemini.getByText("Shared · Needs attention · Saved API key").waitFor();
+  await gemini.getByRole("button", { name: "Remove saved API key" }).tap();
+  await gemini.getByText("Shared · Needs setup · No credential method selected").waitFor();
+  await reopened.getByRole("button", { name: "Back to chats" }).tap();
   await reopened.getByText("New chat", { exact: true }).tap();
   await assertConversationChoices(reopened);
-  assert.equal(management.requests.length, previousManagementRequests);
+  assert.ok(await reopened.getByRole("button", { name: "Create chat", exact: true }).isDisabled());
+  await assertStorage(reopened);
+  assert.deepEqual(management.requests.slice(previousManagementRequests).map(({ method, url }) => [method, url]),
+    [["GET", "/v1/connections"], ["GET", "/v1/connections"]]);
   assert.equal(reopened.url(), `${url}/`);
 });
 
@@ -82,9 +93,132 @@ test("a saved connection survives an interrupted setup and repository listing ca
   await retry.tap();
   await repositoryRow(page, target).tap();
   await page.getByRole("button", { name: "Confirm selection" }).tap();
-  await page.getByLabel("Chat service token").waitFor();
+  await page.getByRole("heading", { name: "Set up agent clients" }).waitFor();
   assert.equal(management.attempts.length, 1);
 });
+
+test("native sign-in handles denied access, cancellation, expiry and account billing", { timeout: 35_000 }, async t => {
+  const { url, chat } = await startFixture(t);
+  const browser = await chromium.launch({ executablePath: phone.executablePath });
+  t.after(() => browser.close());
+  const page = await openEntry(await browser.newContext(phone), url);
+  await signIn(page, "Management operator token", "Begin setup", operatorToken);
+  await setUpRepositories(page);
+
+  await connectSubscriber(page);
+  await completeNativeSignIn(page, chat);
+  Object.assign(chat.setup.shared.codex, { source: "environment", state: "ready", deploymentKey: true });
+  await page.getByRole("button", { name: "Refresh readiness" }).tap();
+  await clientCard(page, "Codex").getByText("Shared · Ready · Deployment API key").waitFor();
+  await page.getByRole("button", { name: "Continue to chat sign-in" }).tap();
+  await signIn(page, "Chat service token", "Open chats", chatToken);
+  await startConversation(page, "Codex · Provider account", ["Codex · Deployment API key", "Codex · Provider account"]);
+  assertCreated(chat, "codex", "account");
+  await assertStorage(page);
+  const native = chat.requests.filter(({ url }) => url.includes("/sign-in"));
+  assert.ok(native.length >= 5);
+  assert.ok(native.every(({ headers }) => headers.authorization === `Bearer ${operatorToken}`
+    && headers["x-forge-subscriber-token"] === subscriberToken));
+  const agents = chat.requests.filter(({ url }) => url.startsWith("/v1/agents"));
+  assert.ok(agents.every(({ headers }) => headers.authorization === `Bearer ${chatToken}`
+    && headers["x-forge-subscriber-token"] === subscriberToken));
+  assert.ok(chat.requests.filter(({ url }) => url === "/v1/chat-metadata")
+    .every(({ headers }) => headers["x-forge-subscriber-token"] === undefined));
+  assert.ok(!(await page.locator(".transcript").innerText()).includes("FIXTURE-CODE"));
+});
+
+async function configureGemini(page) {
+  const gemini = clientCard(page, "Gemini CLI");
+  const claude = clientCard(page, "Claude Code");
+  const codex = clientCard(page, "Codex");
+  const key = gemini.getByLabel("Gemini CLI API key");
+  const verify = gemini.getByRole("button", { name: "Verify API key" });
+  const next = page.getByRole("button", { name: "Continue to chat sign-in" });
+  await gemini.getByText("Shared · Needs setup · No credential method selected").waitFor();
+  await claude.getByText("Shared · Needs attention · Deployment API key").waitFor();
+  await claude.getByText("Deployment API key configured", { exact: true }).waitFor();
+  await claude.getByText(/Provider account sign-in is unavailable.*Set up an API key/).waitFor();
+  await codex.getByText("Deployment API key not configured", { exact: true }).waitFor();
+  assert.ok(await next.isDisabled());
+  await assertPhoneLayout(page, key, verify, next);
+  await key.fill("rejected-fixture-key");
+  await verify.tap();
+  await page.getByRole("alert").getByText(/The API key was not accepted/).waitFor();
+  assert.equal(await key.inputValue(), "");
+  assert.equal(await page.getByText("rejected-fixture-key", { exact: true }).count(), 0);
+  await key.fill(apiKey);
+  await verify.tap();
+  await page.getByRole("status").getByText(/API key verified/).waitFor();
+  for (const value of [apiKey, replacementKey]) {
+    await key.fill(value);
+    await gemini.getByRole("button", { name: "Save or replace API key" }).tap();
+    await page.getByRole("status").getByText(/API key saved/).waitFor();
+    assert.equal(await key.inputValue(), "");
+  }
+  await gemini.getByText("Shared · Ready · Saved API key").waitFor();
+  await next.tap();
+}
+
+async function rejectStaleChoice(page, chat) {
+  const create = await newConversation(page);
+  chat.setup.shared.gemini.state = "needs_attention";
+  await create.tap();
+  await page.getByText(/billing method is no longer ready/).waitFor();
+  assert.equal(chat.creates.length, 1);
+}
+
+async function reopenSetup(page) {
+  await page.getByRole("button", { name: "Set up agent clients" }).tap();
+  await signIn(page, "Management operator token", "Open client setup", chatToken);
+  await page.getByRole("alert").getByText("The service did not accept this token.").waitFor();
+  await signIn(page, "Management operator token", "Open client setup", operatorToken);
+  await page.getByRole("heading", { name: "Set up agent clients" }).waitFor();
+}
+
+async function connectSubscriber(page) {
+  await page.getByRole("button", { name: "Connect Forge subscriber" }).tap();
+  await signIn(page, "Forge subscriber token", "Connect subscriber", "invalid-subscriber");
+  await page.getByRole("alert").getByText("The service did not accept this token.").waitFor();
+  await signIn(page, "Forge subscriber token", "Connect subscriber", subscriberToken);
+}
+
+async function completeNativeSignIn(page, chat) {
+  const codex = clientCard(page, "Codex");
+  const retry = codex.getByRole("button", { name: "Retry provider sign-in" });
+  await codex.getByRole("button", { name: "Start provider sign-in" }).tap();
+  await codex.getByText(instruction, { exact: true }).waitFor();
+  assert.equal(await codex.locator(".native-instruction b").count(), 0);
+  await codex.getByRole("button", { name: "Cancel sign-in" }).tap();
+  await page.getByRole("status").getByText(/sign-in was cancelled/).waitFor();
+  assert.equal(await codex.getByText(instruction, { exact: true }).count(), 0);
+  await retry.tap();
+  chat.setup.nextPhase = "expired";
+  await page.getByRole("status").getByText(/sign-in expired/).waitFor();
+  await retry.tap();
+  chat.setup.nextPhase = "denied";
+  await codex.getByRole("button", { name: "Check sign-in" }).tap();
+  await page.getByRole("status").getByText(/provider denied sign-in/).waitFor();
+  await retry.tap();
+  chat.setup.nextPhase = "completed";
+  await codex.getByRole("button", { name: "Check sign-in" }).tap();
+  await codex.getByText("Account · Ready · Provider account").waitFor();
+  assert.equal(await codex.getByText(instruction, { exact: true }).count(), 0);
+}
+
+function clientCard(page, name) {
+  return page.getByRole("region", { name, exact: true });
+}
+
+async function assertStorage(page) {
+  assert.deepEqual(await page.evaluate(() => [Object.values(localStorage).map(value => JSON.parse(value)), sessionStorage.length]),
+    [[[personal, target]], 0]);
+}
+
+function assertCreated(chat, client, credentialSource) {
+  assert.deepEqual(chat.creates.map(spec => [spec.client, spec.credentialSource, spec.workspace]), [
+    [client, credentialSource, { kind: "checkout", repository: { source: target.sourceId, path: target.path } }],
+  ]);
+}
 
 async function openEntry(context, url) {
   const page = context.pages()[0] ?? await context.newPage();
@@ -161,7 +295,7 @@ async function assertConversationChoices(page) {
   return repositories;
 }
 
-async function startConversation(page) {
+async function newConversation(page) {
   const newChat = page.getByText("New chat", { exact: true });
   await newChat.waitFor();
   await assertPhoneLayout(page, newChat);
@@ -171,8 +305,17 @@ async function startConversation(page) {
   await assertPhoneLayout(page, create);
   await repositories.getByText(`Connection ${target.sourceId}`, { exact: true }).tap();
   assert.ok(await repositories.getByRole("radio", { name: `${target.path} Connection ${target.sourceId}` }).isChecked());
-  await create.tap();
+  return create;
+}
 
+async function startConversation(page, billingChoice, choices = [billingChoice]) {
+  const create = await newConversation(page);
+  const client = page.getByRole("combobox", { name: "Client and billing method" });
+  assert.deepEqual(await client.locator("option").allTextContents(), choices);
+  await client.selectOption({ label: billingChoice });
+  assert.equal(await client.locator("option:checked").textContent(), billingChoice);
+  await assertPhoneLayout(page, client);
+  await create.tap();
   const message = page.getByRole("textbox", { name: "Message", exact: true });
   const send = page.getByRole("button", { name: "Send", exact: true });
   await message.waitFor();

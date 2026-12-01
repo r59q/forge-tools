@@ -32,7 +32,7 @@ export class ChatPanel {
       const agent = await provider.create(spec, signal);
       this.accept(agent);
       this.select(agent.id);
-    }), options.repositories);
+    }), options);
     this.sidebar = new Sidebar(create, id => this.select(id), () => {
       this.catalog.showArchived = !this.catalog.showArchived;
       this.renderCatalog();

@@ -1,0 +1,70 @@
+# Client setup and account turns
+
+SinterGuild sends these requests to Forge Chat. The public setup prefix is
+`/api/setup`. Chat operations keep their `/api/chat` prefix. Remove the
+prefix to get the Forge Chat and Forge Agents REST path.
+
+| Method and path | Request | Success response |
+| --- | --- | --- |
+| `GET /v1/clients` | Optional `?source=account` to check the caller's account | `{"clients":[...]}` |
+| `POST /v1/clients/{client}/key/verify` | `{"key":"…"}` | `{}` |
+| `PUT /v1/clients/{client}/key` | `{"key":"…"}` to verify and save or replace | `{}` |
+| `DELETE /v1/clients/{client}/key` | Empty | `{}` |
+| `PUT /v1/clients/{client}/source` | `{"source":"saved"}` or `{"source":"environment"}` | `{}` |
+| `POST /v1/clients/{client}/sign-in/start` | Empty | Progress |
+| `GET /v1/clients/{client}/sign-in` | Empty | Progress |
+| `POST /v1/clients/{client}/sign-in/cancel` | Empty | Progress |
+| `POST /v1/clients/{client}/sign-in/sign-out` | Empty | Progress |
+
+Clients are `claude`, `codex` and `gemini`. Each listing entry has `client`,
+`source` (environment, saved or account), `state` (ready, needs_setup or
+needs_attention), and boolean `deploymentKey`, `canSaveKey` and `canSignIn`.
+Progress has a `phase` (pending, completed, cancelled, expired or denied).
+Only pending progress may include the provider's approved `instruction` for
+the initiating subscriber. The Agents provider owns extraction of that field
+from CLI output. Display it as text. Status listings omit instructions.
+
+## Browser authorization
+
+Send the management operator bearer for setup. The status listing also
+accepts the chat bearer. Send the chat bearer for agent and metadata routes.
+Account status, native sign-in (including polling), and account-backed chat
+require an additional `X-Forge-Subscriber-Token` with the individual's
+credential. Keep both browser credentials in memory. An omitted subscriber
+credential leaves ordinary deployment-key chat available.
+
+Create an account-backed chat with `POST /api/chat/v1/agents` and
+`"credentialSource":"account"` alongside the usual creation fields.
+Send the subscriber credential again on later agent requests. A caller
+cannot supply the owner of the profile in a URL or request body.
+
+## Service authorization
+
+Configure Forge Chat with these read-only files (or the corresponding flags).
+
+| Environment | Flag | Contents |
+| --- | --- | --- |
+| `FORGE_CHAT_OPERATOR_TOKEN_FILE` | `--operator-token-file` | Same operator bearer as management |
+| `FORGE_CHAT_DELEGATION_TOKEN_FILE` | `--delegation-token-file` | Dedicated internal bearer shared only with Agents |
+| `FORGE_CHAT_SUBSCRIBERS_FILE` | `--subscribers-file` | JSON object mapping stable subscriber IDs to hex SHA-256 token digests |
+
+Use distinct operator, chat, ordinary Agents and delegation bearers.
+Provision an independent random 32-byte credential per subscriber, for
+example with `openssl rand -hex 32`. Hash the exact text without a trailing
+newline. IDs use 1–64 letters, numbers, underscores or hyphens. Keep the
+same ID when rotating its credential. Restart Forge Chat after changing
+the subscriber file. Setup and account access are optional in a key-only
+deployment. SinterGuild uses its existing chat URL.
+
+Forge Chat strips browser authority headers. Ordinary chat uses the existing
+Agents bearer. For operator or verified subscriber requests it sends the
+delegation bearer in `Authorization`, plus `X-Forge-Operator: true` only for
+operator setup and `X-Forge-Subscriber` only for a verified subscriber.
+The subscriber credential itself stops at Forge Chat. Agents must accept
+these assertions **only** with its dedicated delegation bearer, including
+on direct REST and gRPC calls. Resolve the profile from the verified subject
+and check the persisted binding on every billed continuation. Ignore caller
+identity in bodies, query parameters and gRPC gateway metadata overrides.
+
+The Agents API implementation belongs to issue #180, browser controls to
+#179 and Compose secret mounts and integrated verification to #184.

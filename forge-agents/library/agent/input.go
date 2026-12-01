@@ -28,7 +28,7 @@ func (m *Manager) binding(ctx context.Context, a Agent, l *live, mask redact.Red
 		Ask: func(call context.Context, question string) (string, error) {
 			reply, err := m.request(ctx, call, a, l, transcript.Event{
 				Kind: transcript.KindInputRequest, RequestKind: transcript.RequestQuestion, Text: mask.String(question),
-			})
+			}, mask)
 			return reply.text, err
 		},
 	}
@@ -37,8 +37,8 @@ func (m *Manager) binding(ctx context.Context, a Agent, l *live, mask redact.Red
 		b.Approve = func(call context.Context, tool string, input json.RawMessage) (mcp.Decision, error) {
 			reply, err := m.request(ctx, call, a, l, transcript.Event{
 				Kind: transcript.KindInputRequest, RequestKind: transcript.RequestPermission,
-				ToolName: tool, Input: mask.String(adapter.JSON(input)),
-			})
+				ToolName: mask.String(tool), Input: mask.String(adapter.JSON(input)),
+			}, mask)
 			return mcp.Decision{Allow: reply.allow, Message: reply.text}, err
 		}
 	}
@@ -47,11 +47,11 @@ func (m *Manager) binding(ctx context.Context, a Agent, l *live, mask redact.Red
 
 // request records an input request, puts the agent in waiting_input and
 // waits for the answer, the end of the turn, or the client giving up.
-func (m *Manager) request(turn, call context.Context, a Agent, l *live, e transcript.Event) (answer, error) {
+func (m *Manager) request(turn, call context.Context, a Agent, l *live, e transcript.Event, mask redact.Redactor) (answer, error) {
 	store := context.WithoutCancel(turn)
 	e.RequestID = newID(8)
 	ch := make(chan answer, 1)
-	if err := m.registerInput(store, a, l, e, ch); err != nil {
+	if err := m.registerInput(store, a, l, pendingInput{event: e, reply: ch, mask: mask}); err != nil {
 		return answer{}, err
 	}
 	defer m.settle(store, a.ID, l, e.RequestID)
@@ -68,23 +68,25 @@ func (m *Manager) request(turn, call context.Context, a Agent, l *live, e transc
 }
 
 type pendingInput struct {
+	mask  redact.Redactor
 	event transcript.Event
 	reply chan answer
 }
 
-func (m *Manager) registerInput(ctx context.Context, a Agent, l *live, e transcript.Event, ch chan answer) error {
+func (m *Manager) registerInput(ctx context.Context, a Agent, l *live, p pendingInput) error {
 	m.mu.Lock()
 	defer m.mu.Unlock()
 	if err := m.checkCaller(ctx, a.ID, l); err != nil {
 		return err
 	}
+	e := p.event
 	if err := m.append(ctx, a, e, false); err != nil {
 		if errors.Is(err, ErrTranscriptFull) {
 			l.cancel(errFull)
 		}
 		return err
 	}
-	l.pending[e.RequestID] = pendingInput{event: e, reply: ch}
+	l.pending[e.RequestID] = p
 	_, err := m.update(ctx, a.ID, func(s *Agent) error {
 		s.State = StateWaitingInput
 		return nil
@@ -129,6 +131,10 @@ func (m *Manager) Answer(ctx context.Context, id, requestID, text string, allow 
 		m.mu.Unlock()
 		return Agent{}, err
 	}
+	if err := a.Credential.Authorize(ctx); err != nil {
+		m.mu.Unlock()
+		return Agent{}, err
+	}
 	l := m.turns[id]
 	var pending pendingInput
 	if l != nil {
@@ -139,7 +145,8 @@ func (m *Manager) Answer(ctx context.Context, id, requestID, text string, allow 
 		return Agent{}, fmt.Errorf("%w: no pending input request %q", ErrNotFound, requestID)
 	}
 	delete(l.pending, requestID)
-	err = m.append(ctx, a, transcript.Event{Kind: transcript.KindInputAnswer, RequestID: requestID, Text: text, Allow: allow}, false)
+	err = m.append(ctx, a, transcript.Event{Kind: transcript.KindInputAnswer, RequestID: requestID,
+		Text: pending.mask.String(text), Allow: allow}, false)
 	if err != nil {
 		l.pending[requestID] = pending
 		m.mu.Unlock()

@@ -58,3 +58,13 @@ func TestLocalMissingBinary(t *testing.T) {
 		t.Fatalf("err = %v", err)
 	}
 }
+
+func TestLocalEmptyEnvironment(t *testing.T) {
+	t.Setenv("UNSELECTED_KEY", "synthetic-service-secret")
+	exit, err := (executor.Local{}).Run(t.Context(), executor.Command{
+		Path: "/bin/sh", Args: []string{"-c", `test -z "${UNSELECTED_KEY:-}"`},
+	}, func(io.Reader) {})
+	if err != nil || exit.Code != 0 {
+		t.Fatal("inherited process environment", err)
+	}
+}

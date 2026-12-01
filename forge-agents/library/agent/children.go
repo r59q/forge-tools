@@ -119,7 +119,7 @@ func (m *Manager) resumeParent(ctx context.Context, parent Agent) bool {
 	}
 	const intro = "Your child agents have finished. Review their results, summarize them, and continue the task.\n"
 	prompt := resultsPrompt(intro, results, m.cfg.Bounds.MaxEventBytes)
-	started, err := m.startTurn(ctx, parent, prompt)
+	started, err := m.startTurn(parent.continuation(ctx), parent, prompt)
 	if err == nil {
 		return false
 	}

@@ -15,6 +15,7 @@ import (
 	"time"
 
 	"github.com/r59q/forge-tools/forge-agents/library/adapter"
+	"github.com/r59q/forge-tools/forge-agents/library/credential"
 	"github.com/r59q/forge-tools/forge-agents/library/executor"
 	"github.com/r59q/forge-tools/forge-agents/library/mcp"
 	"github.com/r59q/forge-tools/forge-agents/library/redact"
@@ -44,6 +45,12 @@ func (m *Manager) startTurn(ctx context.Context, a Agent, text string) (Agent, e
 	if strings.TrimSpace(text) == "" || len(text) > m.cfg.Bounds.MaxEventBytes {
 		return Agent{}, fmt.Errorf("%w: a message needs 1 to %d bytes", ErrInvalid, m.cfg.Bounds.MaxEventBytes)
 	}
+	if err := a.Credential.Authorize(ctx); err != nil {
+		return Agent{}, err
+	}
+	if m.cfg.Credentials == nil && a.Credential != (credential.Binding{}) {
+		return Agent{}, credential.ErrUnavailable
+	}
 	if err := m.turnSlot(); err != nil {
 		return Agent{}, err
 	}
@@ -52,7 +59,7 @@ func (m *Manager) startTurn(ctx context.Context, a Agent, text string) (Agent, e
 		return Agent{}, err
 	}
 	a.Turns++
-	err = m.append(ctx, a, transcript.Event{Kind: transcript.KindMessage, Role: transcript.RoleUser, Text: text}, false)
+	err = m.admitMessage(ctx, a, text)
 	if errors.Is(err, ErrTranscriptFull) {
 		failed := m.failTurn(ctx, a, errFull.Error())
 		return failed, fmt.Errorf("%w: %w", ErrLimit, errFull)
@@ -155,11 +162,24 @@ func (m *Manager) finish(ctx context.Context, a Agent, o outcome) (Agent, error)
 // execute runs one client invocation. ctx ends the turn; store outlives
 // it for bookkeeping.
 func (m *Manager) execute(ctx, store context.Context, a Agent, prompt string, l *live) outcome {
-	client := m.cfg.Clients[a.Client]
+	client, ok := m.cfg.Clients[a.Client]
+	if !ok {
+		return outcome{status: transcript.StatusError, message: credential.ErrUnsupported.Error(), state: StateIdle}
+	}
+	launch, err := m.prepareLaunch(ctx, store, a, prompt)
+	if err != nil {
+		status, message := m.ending(ctx, err, executor.Exit{}, nil, false)
+		if errors.Is(err, ErrTranscriptFull) {
+			return outcome{status: transcript.StatusLimit, message: errFull.Error(), state: StateFailed}
+		}
+		return outcome{status: status, message: message, state: StateIdle}
+	}
 	runDir := filepath.Join(m.cfg.RunDir, a.ID+"-"+strconv.Itoa(a.Turns))
 	defer func() { _ = os.RemoveAll(runDir) }()
+	var mask redact.Redactor
 	token, unregister := m.tools.RegisterFor(func(token string) mcp.Binding {
-		return m.binding(ctx, a, l, redact.FromEnv(m.cfg.Env, token))
+		mask = redact.FromEnv(launch.Env, append(launch.Secrets, token)...)
+		return m.binding(ctx, a, l, mask)
 	})
 	defer unregister()
 	inv, err := client.Adapter.Command(adapter.Turn{
@@ -170,14 +190,22 @@ func (m *Manager) execute(ctx, store context.Context, a Agent, prompt string, l 
 		err = writeFiles(runDir, inv.Files)
 	}
 	if err != nil {
-		return outcome{status: transcript.StatusError, message: err.Error(), state: StateIdle}
+		return outcome{status: transcript.StatusError, message: mask.String(err.Error()), state: StateIdle}
 	}
-	env := slices.Concat(m.cfg.Env, inv.Env)
-	r := &reader{m: m, ctx: store, agent: a, stream: &adapter.Stream{}, redactor: redact.FromEnv(env, token)}
+	env := slices.Concat(launch.Env, inv.Env)
+	if r := m.cfg.Credentials; r != nil {
+		env = r.Environment(a.Client, m.cfg.Env, inv.Env, launch)
+	}
+	cmd := executor.Command{Path: client.Path, Args: slices.Concat(launch.Args, inv.Args), Dir: a.Workspace.Path,
+		Env: env, Stdin: []byte(prompt)}
+	r := &reader{m: m, ctx: store, agent: a, stream: &adapter.Stream{}, redactor: redact.FromEnv(env, append(launch.Secrets, token)...)}
+	return r.run(ctx, cmd, l)
+}
+
+func (r *reader) run(ctx context.Context, cmd executor.Command, l *live) outcome {
+	m, a := r.m, r.agent
 	r.raw.limit = m.cfg.Bounds.MaxOutputBytes
-	exit, err := m.cfg.Executor.Run(ctx, executor.Command{
-		Path: client.Path, Args: inv.Args, Dir: a.Workspace.Path, Env: env, Stdin: []byte(prompt),
-	}, func(out io.Reader) {
+	exit, err := m.cfg.Executor.Run(ctx, cmd, func(out io.Reader) {
 		if r.read(out) {
 			l.cancel(errFull)
 		}
@@ -185,9 +213,10 @@ func (m *Manager) execute(ctx, store context.Context, a Agent, prompt string, l 
 	r.flush()
 	stderr := r.redactor.Bytes(exit.Stderr)
 	output := Output{Stdout: r.raw.Bytes(), Stderr: stderr, Truncated: r.raw.truncated}
-	_ = m.cfg.Store.PutOutput(store, a.ID, a.Turns, output, m.cfg.Bounds.KeepOutputs)
-	o := outcome{session: r.stream.Session(), state: StateIdle, result: r.result}
+	_ = m.cfg.Store.PutOutput(context.WithoutCancel(ctx), a.ID, a.Turns, output, m.cfg.Bounds.KeepOutputs)
+	o := outcome{session: r.redactor.String(r.stream.Session()), state: StateIdle, result: r.result}
 	o.status, o.message = m.ending(ctx, err, exit, stderr, r.stream.HasResult())
+	o.message = r.redactor.String(o.message)
 	if o.status == transcript.StatusSuccess && r.result != nil {
 		o.status = r.result.Status
 		if o.status != transcript.StatusSuccess {
@@ -280,8 +309,7 @@ func (r *reader) read(out io.Reader) bool {
 }
 
 func (r *reader) line(line []byte, long bool) {
-	line = r.redactor.Bytes(line)
-	r.raw.write(line)
+	r.raw.write(r.redactor.Bytes(line))
 	r.raw.write([]byte("\n"))
 	if long {
 		r.emit(transcript.Event{Kind: transcript.KindError, Text: fmt.Sprintf(
@@ -301,6 +329,11 @@ func (r *reader) flush() {
 
 func (r *reader) emit(extra ...transcript.Event) {
 	for _, e := range append(r.stream.Take(), extra...) {
+		e.Text = r.redactor.String(e.Text)
+		e.Input = r.redactor.String(e.Input)
+		e.ToolName = r.redactor.String(e.ToolName)
+		e.ToolID = r.redactor.String(e.ToolID)
+		e.Status = r.redactor.String(e.Status)
 		if e.Usage != nil {
 			r.m.chargeUsage(r.ctx, r.agent.Root, *e.Usage)
 		}

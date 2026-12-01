@@ -42,8 +42,7 @@ COPY --from=build /out/forge-agents-service /usr/local/bin/forge-agents-service
 # because COPY of a directory's contents can create the destination as 0755.
 RUN install -d -m 0700 -o 65532 -g 65532 /agents-data
 VOLUME ["/agents-data"]
-# The CLIs keep their configuration and sessions under HOME, so it must be
-# writable by the service user.
+# Client processes receive their own private HOME under the data volume.
 ENV HOME=/home/agent \
     FORGE_AGENTS_DATA_DIR=/agents-data \
     FORGE_AGENTS_GRPC_LISTEN=0.0.0.0:9090 \

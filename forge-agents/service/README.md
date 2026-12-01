@@ -40,7 +40,7 @@ docker build -f forge-agents/service/Dockerfile -t forge-agents-service .
 The image is Node 24 on Alpine with Git, ripgrep and pinned versions of the
 three CLIs. It runs as user 65532, the same user as the forge-checkouts
 image, so agents can write in its worktrees. It keeps its data in the
-`/agents-data` volume, its CLI configuration in `HOME=/home/agent`, and
+`/agents-data` volume, including private CLI homes, and
 listens on 9090 (gRPC) and 8080 (REST).
 
 From the repository root, run the production Compose volume regression
@@ -107,12 +107,30 @@ set, are read at startup, and the service does not start without them.
 
 ### Client credentials
 
-Clients run with the service's environment, without variables whose names
-start with `FORGE_` or that hold the service tokens. Give them credentials
-the way each CLI reads them: `ANTHROPIC_API_KEY`, `OPENAI_API_KEY` or
-`GEMINI_API_KEY`, or a login stored under `HOME`. Values of variables whose
-names hold `KEY`, `TOKEN`, `SECRET`, `PASSWORD`, `CREDENTIAL` or `AUTH` are
-masked in transcripts, raw output and errors. Logs never hold them.
+The service passes the selected client's deployment key (`ANTHROPIC_API_KEY`,
+`OPENAI_API_KEY` or `GEMINI_API_KEY`), its scoped MCP settings, a private
+`HOME` and basic path, locale and timezone settings. The deployment key is
+read at each launch. Existing agent records use this source. Selecting an
+account requires an explicit binding to a verified subscriber.
+
+The private store is `<data-dir>/credentials/`. It holds saved key
+configuration (mode 0600), per-agent key homes and per-client, per-subscriber
+native profiles (directories mode 0700). Persist it across container
+recreation. Keep the volume and its backups restricted to the service owner.
+Use encrypted storage and backups where encryption at rest is required.
+Keep it outside repository worktrees, allowed workspace mounts and run
+directories. Mount the service volume only in Forge Agents.
+
+The local executor runs CLIs under the service UID. For mutually untrusted
+subscribers, use an executor with a separate filesystem and process sandbox
+per launch that exposes only the selected home, turn files and workspace.
+Owner-only file modes protect against other OS users. On upgrade, installations
+with native session history in a separately persisted CLI home may need to
+move each session's conversation history to its agent's key home before the
+first resumed turn. The path under `credentials/` is
+`<client hash>/session-<agent ID hash>/`. Both hashes are lowercase hex
+SHA-256 of the corresponding identifier bytes. Leave cached logins in the
+original home.
 
 ### Data directory
 

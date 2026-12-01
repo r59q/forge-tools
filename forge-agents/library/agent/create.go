@@ -53,6 +53,10 @@ func (m *Manager) reserveCreation(ctx context.Context, spec Spec, start *childSt
 	if err != nil {
 		return Agent{}, workspace.Workspace{}, err
 	}
+	a.Credential, err = m.bind(ctx, a, parent, spec.Source)
+	if err != nil {
+		return Agent{}, workspace.Workspace{}, err
+	}
 	agents, err := m.cfg.Store.List(ctx, Filter{})
 	if err != nil {
 		return Agent{}, workspace.Workspace{}, err

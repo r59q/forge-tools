@@ -73,6 +73,7 @@ ANTHROPIC_API_KEY=... /tmp/forge-agents-service --token-file service-token --cli
 | `--data-dir`                    | `FORGE_AGENTS_DATA_DIR`                    | `./agents-data`                                      |
 | `--clients`                     | `FORGE_AGENTS_CLIENTS`                     | `claude,codex,gemini`                                |
 | `--claude-path`                 | `FORGE_AGENTS_CLAUDE_PATH`                 | `claude`, looked up in `PATH`                        |
+| `--claude-assisted-login`       | `FORGE_AGENTS_CLAUDE_ASSISTED_LOGIN`       | `false`                                              |
 | `--codex-path`                  | `FORGE_AGENTS_CODEX_PATH`                  | `codex`                                              |
 | `--codex-device-auth`           | `FORGE_AGENTS_CODEX_DEVICE_AUTH`           | `false`                                              |
 | `--gemini-path`                 | `FORGE_AGENTS_GEMINI_PATH`                 | `gemini`                                             |
@@ -121,7 +122,7 @@ native profiles (directories mode 0700). Persist it across container
 recreation. Keep the volume and its backups restricted to the service owner.
 Use encrypted storage and backups where encryption at rest is required.
 Keep it outside repository worktrees, allowed workspace mounts and run
-directories. Mount the service volume only in Forge Agents.
+directories. Mount the full service volume only in Forge Agents.
 
 The local executor runs CLIs under the service UID. For mutually untrusted
 subscribers, use an executor with a separate filesystem and process sandbox
@@ -200,6 +201,58 @@ that source selected until an operator changes it.
 Native operations return a `phase` of `pending`, `completed`, `cancelled`,
 `expired` or `denied`. Only pending progress can include the provider's
 approved `instruction` for the subscriber. Display it as text.
+
+#### Claude setup
+
+Set `ANTHROPIC_API_KEY` or verify and save a key in operator setup. Agents
+checks the selected key with Anthropic's Models API before saving it and
+before each key turn. Allow Models read access and Messages access for turns.
+Key turns use Claude's bare mode, which skips cached OAuth and automatic
+discovery of project settings, hooks and CLAUDE.md. Use a customer-owned key
+billed to its owner. [Anthropic credential-use guidance](https://code.claude.com/docs/en/legal-and-compliance#authentication-and-credential-use).
+
+The default Compose service has no private login terminal. Offer API-key
+setup there. To enable assisted login, configure gateway delegation and
+set `FORGE_AGENTS_CLAUDE_ASSISTED_LOGIN=true` only where the operator can
+provide the subscriber a private terminal directly attached to Claude.
+Isolate each subscriber's turns from other subscribers' files and processes.
+With the shared-UID local executor, use a dedicated installation per trust
+boundary. [Pinned image verification](claude-auth-verification.md).
+
+1. The authorized subscriber starts Claude sign-in. The pending instruction
+   identifies an attempt such as `login-123456`. The operator verifies the
+   subscriber ID independently and selects that subscriber's subdirectory
+   on the Agents volume.
+2. Launch the same image attached to the subscriber's private terminal, with
+   only that attempt directory mounted. The example uses Docker volume
+   subpaths. Set `SUBSCRIBER` to the verified subject, `ATTEMPT` to the
+   pending profile name, `VOLUME` to the Agents volume and `IMAGE` to the
+   running image's immutable ID. Keep terminal recording disabled. Retain
+   Docker daemon access on the operator side.
+
+   ```sh
+   hash() { printf '%s' "$1" | sha256sum | cut -d' ' -f1; }
+   case "$ATTEMPT" in login-*) ;; *) exit 1 ;; esac
+   case "${ATTEMPT#login-}" in ''|*[!0-9]*) exit 1 ;; esac
+   subpath="credentials/$(hash claude)/account-$(hash "$SUBSCRIBER")/$ATTEMPT"
+   docker run --rm -it --log-driver none --user 65532:65532 \
+     --mount "type=volume,source=$VOLUME,target=/profile,volume-subpath=$subpath" \
+     -e CLAUDE_CONFIG_DIR=/profile --entrypoint /bin/sh "$IMAGE" \
+     -c 'claude auth login --claudeai || { touch /profile/login-failed; exit 1; }'
+   ```
+
+3. The subscriber follows Claude's browser prompt and enters any code
+   directly in Claude. SinterGuild only polls the sign-in endpoint. Agents
+   checks the CLI's exit code, selected auth method, configuration directory,
+   provider and reported login expiry. Readiness reflects the local login.
+   Anthropic checks account entitlement on the billed request. A native login activates
+   account billing for explicitly account-bound turns.
+4. Cancel or wait for the 15-minute setup window to expire to abandon an
+   attempt. Polling discards failed or expired profiles. A fresh start uses
+   a new directory. Completed logins survive a service restart. If a
+   completed login is lost or expires, retry sign-in. Retrying an unusable
+   login or signing out removes the old local profile, including its native
+   session history. Start a new chat after signing back in.
 
 #### Codex setup
 

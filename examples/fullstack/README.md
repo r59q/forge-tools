@@ -258,6 +258,8 @@ or new worktrees. See the [delegation tools](../../forge-agents/README.md#delega
 The example uses deployment keys. `GET /v1/clients` reports readiness for each
 enabled CLI. To configure gateway-authorized setup and account access, see
 the [Agents client setup contract](../../forge-agents/service/README.md#client-setup).
+Claude assisted login defaults off and requires a private subscriber terminal.
+[Claude operator setup](../../forge-agents/service/README.md#claude-setup).
 
 ```sh
 AUTH="Authorization: Bearer $FORGE_AGENTS_TOKEN"

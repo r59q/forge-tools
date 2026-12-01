@@ -56,15 +56,23 @@ test("touch onboarding reaches a repository chat and restores the selection afte
   assert.equal(await reopened.getByText("New chat", { exact: true }).count(), 0);
   await signIn(reopened, chatLabel, "Open chats", chatToken);
   await rejectStaleChoice(reopened, chat);
+  chat.setup.shared.gemini.deploymentKey = true;
   await reopenSetup(reopened);
   const gemini = clientCard(reopened, "Gemini CLI");
   await gemini.getByText("Shared · Needs attention · Saved API key").waitFor();
   await gemini.getByRole("button", { name: "Remove saved API key" }).tap();
-  await gemini.getByText("Shared · Needs setup · No credential method selected").waitFor();
+  await gemini.getByText("Shared · Needs setup · Saved API key").waitFor();
   await reopened.getByRole("button", { name: "Back to chats" }).tap();
   await reopened.getByText("New chat", { exact: true }).tap();
   await assertConversationChoices(reopened);
   assert.ok(await reopened.getByRole("button", { name: "Create chat", exact: true }).isDisabled());
+  await reopened.getByRole("button", { name: "Set up agent clients" }).tap();
+  await gemini.getByRole("button", { name: "Use deployment API key" }).tap();
+  await gemini.getByText("Shared · Ready · Deployment API key").waitFor();
+  await reopened.getByRole("button", { name: "Back to chats" }).tap();
+  await reopened.getByText("New chat", { exact: true }).tap();
+  assert.deepEqual(await reopened.getByLabel("Client and billing method").locator("option").allTextContents(),
+    ["Gemini CLI · Deployment API key"]);
   await assertStorage(reopened);
   assert.deepEqual(management.requests.slice(previousManagementRequests).map(({ method, url }) => [method, url]),
     [["GET", "/v1/connections"], ["GET", "/v1/connections"]]);
@@ -106,10 +114,10 @@ test("native sign-in handles denied access, cancellation, expiry and account bil
   await setUpRepositories(page);
 
   await connectSubscriber(page);
-  await completeNativeSignIn(page, chat);
   Object.assign(chat.setup.shared.codex, { source: "environment", state: "ready", deploymentKey: true });
   await page.getByRole("button", { name: "Refresh readiness" }).tap();
   await clientCard(page, "Codex").getByText("Shared · Ready · Deployment API key").waitFor();
+  await completeNativeSignIn(page, chat);
   await page.getByRole("button", { name: "Continue to chat sign-in" }).tap();
   await signIn(page, "Chat service token", "Open chats", chatToken);
   await startConversation(page, "Codex · Provider account", ["Codex · Deployment API key", "Codex · Provider account"]);
@@ -125,7 +133,25 @@ test("native sign-in handles denied access, cancellation, expiry and account bil
   assert.ok(chat.requests.filter(({ url }) => url === "/v1/chat-metadata")
     .every(({ headers }) => headers["x-forge-subscriber-token"] === undefined));
   assert.ok(!(await page.locator(".transcript").innerText()).includes("FIXTURE-CODE"));
+  await reopenAccountChat(page, chat);
 });
+
+async function reopenAccountChat(page, chat) {
+  const requests = chat.requests.length;
+  const mutations = chat.setup.mutations.length;
+  await page.reload();
+  await signIn(page, "Chat service token", "Open chats", chatToken);
+  await page.getByText("No active chats.").waitFor();
+  await connectSubscriber(page);
+  await page.getByRole("button", { name: /codex · fixture-/ }).tap();
+  await page.locator(".transcript").getByText(reply, { exact: true }).waitFor();
+  await page.getByRole("button", { name: "Disconnect Forge subscriber" }).tap();
+  await page.getByText("No active chats.").waitFor();
+  assert.equal(await page.locator(".transcript").count(), 0);
+  assert.equal(chat.setup.mutations.length, mutations);
+  assert.ok(chat.requests.slice(requests).every(({ headers }) => headers.authorization === `Bearer ${chatToken}`));
+  await assertStorage(page);
+}
 
 async function configureGemini(page) {
   const gemini = clientCard(page, "Gemini CLI");
@@ -134,12 +160,12 @@ async function configureGemini(page) {
   const key = gemini.getByLabel("Gemini CLI API key");
   const verify = gemini.getByRole("button", { name: "Verify API key" });
   const next = page.getByRole("button", { name: "Continue to chat sign-in" });
-  await gemini.getByText("Shared · Needs setup · No credential method selected").waitFor();
+  await gemini.getByText("Shared · Needs setup · Deployment API key").waitFor();
   await gemini.getByText("This deployment has no private Google sign-in channel. Set up an API key above.").waitFor();
   assert.equal(await gemini.getByRole("button", { name: /provider sign-in/ }).count(), 0);
   await claude.getByText("Shared · Needs attention · Deployment API key").waitFor();
   await claude.getByText("Deployment API key configured", { exact: true }).waitFor();
-  await claude.getByText(/Provider account sign-in is unavailable.*Set up an API key/).waitFor();
+  await claude.getByText(/private terminal running Claude Code.*Set up an API key/).waitFor();
   await codex.getByText("Deployment API key not configured", { exact: true }).waitFor();
   assert.ok(await next.isDisabled());
   await assertPhoneLayout(page, key, verify, next);
@@ -189,7 +215,14 @@ async function completeNativeSignIn(page, chat) {
   const retry = codex.getByRole("button", { name: "Retry provider sign-in" });
   await codex.getByRole("button", { name: "Start provider sign-in" }).tap();
   await codex.getByText(instruction, { exact: true }).waitFor();
+  assert.ok(await page.getByRole("button", { name: "Continue to chat sign-in" }).isEnabled());
   assert.equal(await codex.locator(".native-instruction b").count(), 0);
+  await page.route("**/api/setup/v1/clients/codex/sign-in", route => route.fulfill({ status: 501 }), { times: 1 });
+  await codex.getByRole("button", { name: "Check sign-in" }).tap();
+  await page.getByRole("alert").getByText(/device code login.*use an API key/).waitFor();
+  assert.equal(await codex.getByText(instruction, { exact: true }).count(), 0);
+  assert.ok(await codex.getByRole("button", { name: "Save or replace API key" }).isEnabled());
+  await codex.getByRole("button", { name: "Start provider sign-in" }).tap();
   await codex.getByRole("button", { name: "Cancel sign-in" }).tap();
   await page.getByRole("status").getByText(/sign-in was cancelled/).waitFor();
   assert.equal(await codex.getByText(instruction, { exact: true }).count(), 0);

@@ -54,7 +54,8 @@ export class SetupAPI {
     const headers = new Headers({ Authorization: `Bearer ${this.token}` });
     if (options.subscriber) headers.set("X-Forge-Subscriber-Token", options.subscriber);
     if (options.body) headers.set("Content-Type", "application/json");
-    const signals = [options.signal, this.signal, AbortSignal.timeout(10_000)].filter(signal => signal !== undefined);
+    // Allow time for the CLI's 20-second device prompt and the providers' 10-second readiness checks.
+    const signals = [options.signal, this.signal, AbortSignal.timeout(30_000)].filter(signal => signal !== undefined);
     const response = await fetch("/api/setup/v1/clients" + path, {
       method, headers, body: JSON.stringify(options.body), signal: AbortSignal.any(signals),
       cache: "no-store", credentials: "omit", redirect: "error",

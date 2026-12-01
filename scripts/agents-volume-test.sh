@@ -242,6 +242,12 @@ assert_private_volume "$(digest codex)" "$(digest alice)"
 assert_account_scope
 turn "$saved_agent" saved 2
 turn "$account_agent" account 2 "$alice"
+request DELETE "$clients/codex/key" 200 "$operator"
+request GET "$clients" 200 "$chat"
+assert_json 'any(.clients[]; .client == "codex" and .source == "saved" and .state == "needs_setup" and .deploymentKey)'
+request PUT "$clients/codex/source" 200 "$operator" "" '{"source":"environment"}'
+request GET "$clients" 200 "$chat"
+assert_json 'any(.clients[]; .client == "codex" and .source == "environment" and .state == "ready")'
 request POST "$agents" 200 "$chat" "" '{"client":"codex","credentialSource":"environment"}'
 assert_json '.credentialSource == "environment"'
 turn "$(jq -er .id "$work/body")" environment 1

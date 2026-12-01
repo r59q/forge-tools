@@ -107,9 +107,9 @@ single-quoted JSON object mapping stable subscriber IDs to the hex
 digests. The rollout initializes an empty registry. Recreate Forge Chat
 after a registry change. Retain the same ID when rotating a credential so
 the subscriber can reconnect to their existing account and chats.
-Use **Connect Forge subscriber** in setup or chat sign-in before selecting
-account billing. Reconnect the subscriber after a reload to continue an
-account chat. [Subscriber and delegation configuration](../../forge-chat/service/client-setup.md#service-authorization).
+After a reload, sign in to chat and choose **Connect Forge subscriber**
+to reopen account chats using the subscriber credential. **Disconnect
+Forge subscriber** returns to shared chats. [Subscriber and delegation configuration](../../forge-chat/service/client-setup.md#service-authorization).
 
 Compose supplies the management operator bearer to Forge Chat as a file
 and shares a generated `FORGE_AGENTS_DELEGATION_TOKEN` between Chat and Agents.

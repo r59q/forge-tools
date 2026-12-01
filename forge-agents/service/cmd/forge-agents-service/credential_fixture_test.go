@@ -20,6 +20,7 @@ func setupInstallation(t *testing.T) installation {
 	t.Helper()
 	e := newInstallation(t)
 	fakeAnthropic(t)
+	fakeGemini(t)
 	t.Setenv("GEMINI_API_KEY", "")
 	dir := t.TempDir()
 	tokenPath := filepath.Join(dir, "delegate")
@@ -27,15 +28,13 @@ func setupInstallation(t *testing.T) installation {
 		t.Fatal(err)
 	}
 	e.args = append(e.args, "--delegation-token-file="+tokenPath, "--clients=codex,claude,gemini", "--codex-device-auth=true", "--claude-assisted-login=true")
+	// The fake CLI checks the launch contract. The image probe reads the actual template.
+	e.args = append(e.args, "--gemini-settings-file=/etc/hosts")
 	for _, name := range []string{"codex", "claude", "gemini"} {
 		path := filepath.Join(dir, name)
-		data := []byte("#!/bin/sh\nexit 1\n")
-		if name != "gemini" {
-			var err error
-			data, err = os.ReadFile("testdata/" + name + "-credential.sh")
-			if err != nil {
-				t.Fatal(err)
-			}
+		data, err := os.ReadFile("testdata/" + name + "-credential.sh")
+		if err != nil {
+			t.Fatal(err)
 		}
 		if name == "codex" {
 			e.codexPath = path

@@ -1,0 +1,22 @@
+{
+  "security": {
+    "auth": {
+      "selectedType": "gemini-api-key",
+      "enforcedType": "gemini-api-key",
+      "useExternal": false
+    }
+  },
+  "advanced": {
+    "ignoreLocalEnv": true
+  },
+  "mcpServers": {
+    "forge-agents": {
+      "httpUrl": "${FORGE_AGENTS_GEMINI_MCP_URL}",
+      "headers": {
+        "Authorization": "Bearer ${FORGE_AGENTS_GEMINI_MCP_TOKEN}"
+      },
+      "timeout": "${FORGE_AGENTS_GEMINI_MCP_TIMEOUT}",
+      "trust": true
+    }
+  }
+}

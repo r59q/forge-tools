@@ -18,13 +18,18 @@ type registration struct {
 	setup   credential.Client
 }
 
+const defaultGeminiSettings = gemini.DefaultSettingsPath
+
 // registrations lists the deployment key and scoped MCP settings of each CLI.
 //
 //nolint:gochecknoglobals // a fixed table of supported clients.
 var registrations = map[string]registration{
 	claude.Name: {adapter: claude.Adapter{}, setup: credential.Client{KeyEnv: "ANTHROPIC_API_KEY", AdapterEnv: []string{"MCP_TOOL_TIMEOUT"}}},
 	codex.Name:  {adapter: codex.Adapter{}, setup: credential.Client{KeyEnv: "OPENAI_API_KEY", AdapterEnv: []string{codex.TokenEnv}}},
-	gemini.Name: {adapter: gemini.Adapter{}, setup: credential.Client{KeyEnv: "GEMINI_API_KEY", AdapterEnv: []string{gemini.SettingsEnv}}},
+	gemini.Name: {
+		adapter: gemini.Adapter{ManagedSettings: true},
+		setup:   credential.Client{KeyEnv: "GEMINI_API_KEY", AdapterEnv: []string{gemini.MCPURLEnv, gemini.MCPTokenEnv, gemini.MCPTimeoutEnv}},
+	},
 }
 
 func (s settings) clientVariable(name string) string {
@@ -50,6 +55,8 @@ func (s settings) credentials(ctx context.Context, dir string, resolved map[stri
 			setup.Provider = p
 			setup.Account = s.codexDeviceAuth && s.delegationFile != "" && p.SupportsDeviceAuth(ctx, dir)
 			closeProviders = p.Close
+		case gemini.Name:
+			setup.Provider = gemini.NewProvider(s.geminiSettings)
 		}
 		clients[name] = setup
 	}

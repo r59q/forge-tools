@@ -29,6 +29,7 @@ func (p *AgentProxy) setupRoutes(mux *http.ServeMux, chat forgeauth.Credentials)
 }
 
 func (p *AgentProxy) setup(w http.ResponseWriter, r *http.Request, chat forgeauth.Credentials) {
+	w.Header().Set("Cache-Control", "no-store")
 	list := r.URL.Path == clientsPath
 	if r.Method == http.MethodHead || r.URL.RawPath != "" || (!list && !supportedClient(r.PathValue("client"))) {
 		http.NotFound(w, r)

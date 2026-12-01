@@ -61,18 +61,26 @@ func setupInstallation(t *testing.T) installation {
 	if err := os.WriteFile(tokenPath, []byte(delegate), 0o600); err != nil {
 		t.Fatal(err)
 	}
-	e.args = append(e.args, "--delegation-token-file="+tokenPath, "--clients=codex,claude,gemini")
+	e.args = append(e.args, "--delegation-token-file="+tokenPath, "--clients=codex,claude,gemini", "--codex-device-auth=true")
 	script, err := os.ReadFile("testdata/credential-client.sh")
 	if err != nil {
 		t.Fatal(err)
 	}
 	for _, name := range []string{"codex", "claude", "gemini"} {
 		path := filepath.Join(dir, name)
-		if err := os.WriteFile(path, script, 0o700); err != nil {
+		data := script
+		if name == "codex" {
+			e.codexPath = path
+			data, err = os.ReadFile("testdata/codex-credential.sh")
+			if err != nil {
+				t.Fatal(err)
+			}
+		}
+		if err := os.WriteFile(path, data, 0o700); err != nil {
 			t.Fatal(err)
 		}
 		e.args = append(e.args, "--"+name+"-path="+path)
-		if name != "gemini" {
+		if name == "claude" {
 			original := registrations[name]
 			t.Cleanup(func() { registrations[name] = original })
 			reg := original
@@ -87,6 +95,9 @@ func setupInstallation(t *testing.T) installation {
 	t.Cleanup(func() {
 		log.SetOutput(previous)
 		checkPublic(t, logs.String())
+		if strings.Contains(logs.String(), "ABCD-EFGH") {
+			t.Fatal("log disclosed device code")
+		}
 	})
 	return e
 }
@@ -140,7 +151,8 @@ func (a actor) rest(t *testing.T, addr, method, path, body string, want int) str
 func checkPublic(t *testing.T, data string) {
 	t.Helper()
 	for _, secret := range []string{delegate, "synthetic-saved", "synthetic-replacement", "synthetic-invalid",
-		"synthetic-native-secret", "synthetic-private-diagnostic", "client-credential", "competing-client"} {
+		"synthetic-native-secret", "synthetic-native-refresh", "synthetic-native-id", "synthetic-private-diagnostic",
+		"client-credential", "competing-client", "synthetic-competing-"} {
 		if strings.Contains(data, secret) {
 			t.Fatal("response or log disclosed a synthetic credential or diagnostic")
 		}

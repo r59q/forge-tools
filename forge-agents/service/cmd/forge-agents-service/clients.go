@@ -1,6 +1,7 @@
 package main
 
 import (
+	"context"
 	"os"
 	"path/filepath"
 
@@ -34,17 +35,28 @@ func (s settings) clientVariable(name string) string {
 	return os.Getenv(name)
 }
 
-func (s settings) credentials(dir string, resolved map[string]agent.Client) (*credential.Runtime, error) {
+func (s settings) credentials(ctx context.Context, dir string, resolved map[string]agent.Client) (*credential.Runtime, func(), error) {
 	clients := make(map[string]credential.Client, len(resolved))
+	closeProviders := func() {}
 	for name, client := range resolved {
 		reg := registrations[name]
 		setup := reg.setup
-		if reg.provider != nil {
+		switch {
+		case name == codex.Name:
+			p := codex.NewProvider(ctx, client.Path, s.clientEnv())
+			setup.Provider = p
+			setup.Account = s.codexDeviceAuth && s.delegationFile != "" && p.SupportsDeviceAuth(ctx, dir)
+			closeProviders = p.Close
+		case reg.provider != nil:
 			setup.Provider = reg.provider(client.Path)
 		}
 		clients[name] = setup
 	}
-	return credential.Open(filepath.Join(dir, "credentials"), clients, s.clientVariable)
+	r, err := credential.Open(filepath.Join(dir, "credentials"), clients, s.clientVariable)
+	if err != nil {
+		closeProviders()
+	}
+	return r, closeProviders, err
 }
 
 func (s settings) clientEnv() []string {

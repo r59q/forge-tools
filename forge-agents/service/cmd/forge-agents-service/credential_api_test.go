@@ -7,6 +7,7 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+	"time"
 
 	pb "github.com/r59q/forge-tools/forge-agents/service/agentspb"
 	"google.golang.org/grpc/codes"
@@ -33,6 +34,23 @@ func expectProgress(t *testing.T, data, phase string) {
 	}
 	if phase == "pending" && progress.GetInstruction() == "" || phase != "pending" && progress.Instruction != nil {
 		t.Fatalf("unexpected instruction for %s", phase)
+	}
+}
+
+func waitSignIn(t *testing.T, who actor, addr, path, phase string) {
+	t.Helper()
+	deadline := time.Now().Add(5 * time.Second)
+	for {
+		data := who.rest(t, addr, "GET", path, "", 200)
+		var progress pb.SignInProgress
+		if err := protojson.Unmarshal([]byte(data), &progress); err != nil {
+			t.Fatal("invalid progress")
+		}
+		if progress.GetPhase() != "pending" || time.Now().After(deadline) {
+			expectProgress(t, data, phase)
+			return
+		}
+		time.Sleep(10 * time.Millisecond)
 	}
 }
 
@@ -79,9 +97,16 @@ func TestClientSetup(t *testing.T) {
 	_, err = c.VerifyKey(op.ctx(t), &pb.VerifyKeyRequest{Client: "claude", Key: "claude-synthetic-saved"})
 	wantCode(t, err, codes.OK)
 
-	expectProgress(t, alice.rest(t, h, "POST", login+"/start", "", 200), "pending")
+	pending := alice.rest(t, h, "POST", login+"/start", "", 200)
+	expectProgress(t, pending, "pending")
+	if !strings.Contains(pending, "https://auth.openai.com/codex/device") || !strings.Contains(pending, "ABCD-EFGH") {
+		t.Fatal("missing verified device instructions")
+	}
 	other := actor{bearer: delegate, operator: true, subject: "bob"}
 	expectProgress(t, other.rest(t, h, "GET", login, "", 200), "denied")
+	if list := alice.rest(t, h, "GET", "/v1/clients?source=account", "", 200); strings.Contains(list, "ABCD-EFGH") {
+		t.Fatal("account listing disclosed the device code")
+	}
 	expectProgress(t, alice.rest(t, h, "POST", login+"/cancel", "", 200), "cancelled")
 	expectProgress(t, alice.rest(t, h, "GET", login, "", 200), "cancelled")
 	expectProgress(t, alice.rest(t, h, "POST", "/v1/clients/claude/sign-in/start", "", 200), "pending")
@@ -105,9 +130,13 @@ func TestBoundTurnsAfterRestart(t *testing.T) {
 	alice := actor{bearer: delegate, subject: "alice"}
 	bob := actor{bearer: delegate, subject: "bob"}
 	op := actor{bearer: delegate, subject: "alice", operator: true}
-	_, err := c.StartSignIn(op.ctx(t), &pb.StartSignInRequest{Client: "codex"})
+	p, err := c.StartSignIn(op.ctx(t), &pb.StartSignInRequest{Client: "codex"})
 	wantCode(t, err, codes.OK)
-	expectProgress(t, op.rest(t, h, "GET", "/v1/clients/codex/sign-in", "", 200), "completed")
+	if p.GetProgress().GetPhase() != "pending" {
+		t.Fatal("device flow did not start")
+	}
+	e.deviceReply(t, "complete")
+	waitSignIn(t, op, h, "/v1/clients/codex/sign-in", "completed")
 	for _, scope := range []struct {
 		who   actor
 		state string
@@ -154,6 +183,15 @@ func TestBoundTurnsAfterRestart(t *testing.T) {
 	op.rest(t, h, "PUT", key, `{"key":"codex-synthetic-replacement"}`, 200)
 	op.rest(t, h, "PUT", "/v1/clients/codex/source", `{"source":"environment"}`, 200)
 	checkTurn(t, c, shared, saved.GetAgent().GetId(), "replacement")
+	expectProgress(t, op.rest(t, h, "POST", "/v1/clients/codex/sign-in/sign-out", "", 200), "cancelled")
+	r, err := c.ListClients(alice.ctx(t), &pb.ListClientsRequest{Source: "account"})
+	if err != nil || r.GetClients()[1].GetState() != "needs_setup" {
+		t.Fatal("local sign-out retained account readiness")
+	}
+	stopped := turn(t, c, alice.ctx(t), account.GetId(), "continue")
+	if stopped.GetError() == "" {
+		t.Fatal("account turn fell back to the shared key after sign-out")
+	}
 }
 
 func checkTurn(t *testing.T, c pb.AgentsServiceClient, who actor, id, label string) {
@@ -165,11 +203,15 @@ func checkTurn(t *testing.T, c pb.AgentsServiceClient, who actor, id, label stri
 	}
 	raw, err := c.GetTurnOutput(ctx, &pb.GetTurnOutputRequest{Id: id, Turn: a.GetTurns()})
 	wantCode(t, err, codes.OK)
-	checkPublic(t, string(raw.GetOutput().GetStderr())+string(raw.GetOutput().GetStdout()))
+	output := string(raw.GetOutput().GetStderr()) + string(raw.GetOutput().GetStdout())
+	checkPublic(t, output)
+	if strings.Contains(output, "ABCD-EFGH") {
+		t.Fatal("turn output disclosed device code")
+	}
 	page, err := c.ListEvents(ctx, &pb.ListEventsRequest{Id: id})
 	wantCode(t, err, codes.OK)
 	data, err := json.Marshal(page.GetEvents())
-	if err != nil || !strings.Contains(string(data), label+" [redacted]") {
+	if err != nil || !strings.Contains(string(data), label+" [redacted]") || strings.Contains(string(data), "ABCD-EFGH") {
 		t.Fatal("CLI did not use selected billing source")
 	}
 	checkPublic(t, string(data))

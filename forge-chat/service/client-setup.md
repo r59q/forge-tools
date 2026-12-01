@@ -24,6 +24,21 @@ Only pending progress may include the provider's approved `instruction` for
 the initiating subscriber. The Agents provider owns extraction of that field
 from CLI output. Display it as text. Status listings omit instructions.
 
+### Codex setup text
+
+When `canSignIn` is true, offer **Sign in with ChatGPT**. Tell subscribers
+to enable device code login in ChatGPT security settings or ask their
+workspace admin. Show the pending instructions to the initiating
+subscriber and clear them when the flow ends. If a code expires,
+offer to start again. If sign-in is denied, suggest checking the account
+or workspace setting before retrying.
+
+When `canSignIn` is false or the sign-in endpoint returns 501, show
+“ChatGPT device sign-in is unavailable. Use an OpenAI API key for Codex.”
+Offer **Set up API key** when `canSaveKey` is true. Saving a key selects
+shared API billing for future chats that use the default source. An
+account-backed chat explicitly selects `account`.
+
 ## Browser authorization
 
 Send the management operator bearer for setup. The status listing also

@@ -46,7 +46,8 @@ const (
 // and limit settings.
 type settings struct {
 	servicekit.Settings
-	dataDirectory string
+	dataDirectory  string
+	delegationFile string
 
 	// clients maps each enabled client to its binary, a path or a name
 	// looked up in PATH.
@@ -76,6 +77,7 @@ func parse(args []string, getenv func(string) string, help io.Writer) (settings,
 	var s settings
 	f := flags{paths: map[string]*string{}}
 	extra := func(fs *flag.FlagSet, env servicekit.Env) {
+		fs.StringVar(&s.delegationFile, "delegation-token-file", env("DELEGATION_TOKEN_FILE", ""), "trusted gateway bearer file")
 		fs.StringVar(&s.dataDirectory, "data-dir", env("DATA_DIR", "./agents-data"), "durable agent data directory")
 		fs.StringVar(&f.clients, "clients", env("CLIENTS", "claude,codex,gemini"), "comma-separated clients to offer")
 		for _, name := range []string{"claude", "codex", "gemini"} {
@@ -230,7 +232,7 @@ func openData(ctx context.Context, dir string) (*store.SQLite, error) {
 }
 
 func run(ctx context.Context, s settings, ready func(grpcAddr, httpAddr net.Addr)) (err error) {
-	token, err := servicekit.BearerToken(ctx, "service", s.TokenFile, s.TokenEnv)
+	apiConfig, err := s.apiConfig(ctx)
 	if err != nil {
 		return err
 	}
@@ -265,7 +267,7 @@ func run(ctx context.Context, s settings, ready func(grpcAddr, httpAddr net.Addr
 	}
 	workspaces.ScratchDir = filepath.Join(absolute, scratchDir)
 
-	credentials, err := s.credentials(absolute)
+	credentials, err := s.credentials(absolute, clients)
 	if err != nil {
 		return err
 	}
@@ -286,11 +288,12 @@ func run(ctx context.Context, s settings, ready func(grpcAddr, httpAddr net.Addr
 	// Ends running turns before storage closes.
 	defer func() { _ = manager.Close() }() //nolint:contextcheck // runs after ctx ends
 
-	return serve(ctx, s, manager, token, ready)
+	apiConfig.Manager = manager
+	return serve(ctx, s, apiConfig, ready)
 }
 
-func serve(ctx context.Context, s settings, m *agent.Manager, token servicekit.Token, ready func(grpcAddr, httpAddr net.Addr)) error {
-	service, err := api.New(api.Config{Manager: m, Token: token, Timeout: s.Timeout, StreamTimeout: s.streamTimeout})
+func serve(ctx context.Context, s settings, cfg api.Config, ready func(grpcAddr, httpAddr net.Addr)) error {
+	service, err := api.New(cfg)
 	if err != nil {
 		return errors.New("cannot initialize API")
 	}

@@ -2,9 +2,11 @@ import { ChatPanel } from "./panel.js";
 import type { ChatOptions, ChatProvider } from "./types.js";
 
 export { ChatRequestError, httpChat } from "./provider.js";
+export { billingMethod } from "./credentials.js";
 export type { HTTPOptions } from "./provider.js";
 export type {
-  Agent, ChatMetadata, ChatOptions, ChatProvider, InputAnswer, IslandPosition, MetadataPatch, NewAgent,
+  Agent, ChatClientChoice, ChatMetadata, ChatOptions, ChatProvider, CredentialSource, InputAnswer,
+  IslandPosition, MetadataPatch, NewAgent,
   Repository, SelectedRepository, TranscriptEvent,
 } from "./types.js";
 

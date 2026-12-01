@@ -11,6 +11,8 @@ export class ChatRequestError extends Error {
 export interface HTTPOptions {
   baseURL?: string;
   token: () => string;
+  /** Optional subscriber proof for agent requests, including transcript streams. */
+  subscriberToken?: () => string;
 }
 
 /** Create a data source for forge-chat's REST and NDJSON API. */
@@ -18,6 +20,8 @@ export function httpChat(options: HTTPOptions): ChatProvider {
   const request = async (path: string, signal: AbortSignal, method = "GET", body?: unknown): Promise<Response> => {
     const base = (options.baseURL ?? "").replace(/\/$/, "");
     const headers = new Headers({ Authorization: `Bearer ${options.token()}` });
+    const subscriber = path.startsWith("/v1/agents") && options.subscriberToken?.();
+    if (subscriber) headers.set("X-Forge-Subscriber-Token", subscriber);
     if (body !== undefined) headers.set("Content-Type", "application/json");
     const response = await fetch(base + path, { method, headers, signal, body: JSON.stringify(body), redirect: "error" });
     if (!response.ok) {

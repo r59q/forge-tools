@@ -20,7 +20,9 @@ reload the repository list if it is unavailable or empty.
 The app saves the repository identities in local storage for this origin.
 Later visits start at chat sign-in. Reopen **Set up agent clients** from
 sign-in or chat using the management operator token. The chat token grants
-shared access. Account-backed turns also require the subscriber credential.
+shared access. To resume an account chat, sign in to chat, choose **Connect
+Forge subscriber** and enter your subscriber credential. **Disconnect Forge
+subscriber** returns to shared chats.
 The repository selection only supplies choices for new chats.
 
 ## Build and test

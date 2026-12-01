@@ -125,7 +125,25 @@ test("native sign-in handles denied access, cancellation, expiry and account bil
   assert.ok(chat.requests.filter(({ url }) => url === "/v1/chat-metadata")
     .every(({ headers }) => headers["x-forge-subscriber-token"] === undefined));
   assert.ok(!(await page.locator(".transcript").innerText()).includes("FIXTURE-CODE"));
+  await reopenAccountChat(page, chat);
 });
+
+async function reopenAccountChat(page, chat) {
+  const requests = chat.requests.length;
+  const mutations = chat.setup.mutations.length;
+  await page.reload();
+  await signIn(page, "Chat service token", "Open chats", chatToken);
+  await page.getByText("No active chats.").waitFor();
+  await connectSubscriber(page);
+  await page.getByRole("button", { name: /codex · fixture-/ }).tap();
+  await page.locator(".transcript").getByText(reply, { exact: true }).waitFor();
+  await page.getByRole("button", { name: "Disconnect Forge subscriber" }).tap();
+  await page.getByText("No active chats.").waitFor();
+  assert.equal(await page.locator(".transcript").count(), 0);
+  assert.equal(chat.setup.mutations.length, mutations);
+  assert.ok(chat.requests.slice(requests).every(({ headers }) => headers.authorization === `Bearer ${chatToken}`));
+  await assertStorage(page);
+}
 
 async function configureGemini(page) {
   const gemini = clientCard(page, "Gemini CLI");

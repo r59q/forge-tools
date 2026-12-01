@@ -281,8 +281,8 @@ mapping stable subscriber IDs to SHA-256 hex digests of the credentials.
 Hash the exact text with `printf '%s' "$subscriber_token" | sha256sum`.
 The default registry is empty. Force-recreate Forge Chat to load changes.
 Keep the ID when rotating a subscriber credential. In SinterGuild, select
-**Connect Forge subscriber** in setup or at chat sign-in to use the account.
-Reconnect after a page reload to continue an account chat.
+**Connect Forge subscriber** in setup for provider sign-in. On a return
+visit, sign in to chat and reconnect the subscriber to continue an account chat.
 [Subscriber and delegation configuration](../../forge-chat/service/client-setup.md#service-authorization).
 
 Container recreation keeps saved keys, the shared source selection, chat

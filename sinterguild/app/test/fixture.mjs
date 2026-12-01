@@ -81,7 +81,9 @@ function chatFixture() {
   const setup = setupFixture();
   const service = fixtureServer(chatToken, async (req, res) => {
     if (req.url === "/v1/chat-metadata") return send(res, 200, { chats: [] });
-    if (req.url === "/v1/agents" && req.method === "GET") return send(res, 200, { agents });
+    if (req.url === "/v1/agents" && req.method === "GET") {
+      return send(res, 200, { agents: agents.filter(agent => agent.credentialSource !== "account" || subscriber(req)) });
+    }
     if (req.url === "/v1/agents" && req.method === "POST") {
       const spec = await readJSON(req);
       if (spec.credentialSource === "account" && !subscriber(req)) return send(res, 403, {});

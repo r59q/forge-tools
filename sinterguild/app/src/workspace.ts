@@ -46,13 +46,14 @@ export class Workspace {
   /** Open operator setup for the existing repository selection. */
   setup(onboarding = false): void {
     this.clearView();
-    if (!this.operator) {
+    const operator = this.operator;
+    if (!operator) {
       this.operatorSignIn(onboarding);
       return;
     }
     this.leave = mountClientSetup(this.root, {
-      operator: this.operator, subscriber: this.subscriber, onboarding,
-      connectSubscriber: () => this.subscriberSignIn(onboarding),
+      operator, subscriber: this.subscriber, onboarding,
+      connectSubscriber: () => this.subscriberSignIn(operator, () => this.setup(onboarding), "Back to client setup"),
       disconnectSubscriber: () => {
         this.subscriber = undefined;
         this.setup(onboarding);
@@ -77,19 +78,17 @@ export class Workspace {
     });
   }
 
-  private subscriberSignIn(onboarding: boolean): void {
-    const operator = this.operator;
-    if (!operator) return;
+  private subscriberSignIn(bearer: string, back: () => void, backLabel: string): void {
     this.clearView();
     mountSignIn(this.root, {
       label: "Forge subscriber token",
       description: "Use the subscriber credential issued by your Forge Chat administrator.",
       action: "Connect subscriber",
-      alternate: { label: "Back to client setup", open: () => this.setup(onboarding) },
+      alternate: { label: backLabel, open: back },
       open: async token => {
-        if (!await acceptAccess(() => new SetupAPI(operator).listing(token))) return false;
+        if (!await acceptAccess(() => new SetupAPI(bearer).listing(token))) return false;
         this.subscriber = token;
-        this.setup(onboarding);
+        back();
         return true;
       },
     });
@@ -121,6 +120,7 @@ export class Workspace {
         "Some client readiness checks failed. Open client setup to check access and refresh.";
     }
     layout.querySelector(".open-setup")!.addEventListener("click", () => this.setup());
+    this.subscriberAction(layout, token);
     layout.querySelector(".sign-out")!.addEventListener("click", () => {
       this.chatToken = this.operator = this.subscriber = undefined;
       this.signIn();
@@ -129,6 +129,19 @@ export class Workspace {
       repositories: this.repositories, clients: readyClients(shared ?? [], account ?? []),
     });
     this.root.replaceChildren(layout);
+  }
+
+  private subscriberAction(layout: DocumentFragment, token: string): void {
+    const button = layout.querySelector<HTMLButtonElement>(".subscriber")!;
+    button.textContent = this.subscriber ? "Disconnect Forge subscriber" : "Connect Forge subscriber";
+    button.addEventListener("click", () => {
+      if (this.subscriber) {
+        this.subscriber = undefined;
+        this.resumeChats();
+      } else {
+        this.subscriberSignIn(token, () => this.resumeChats(), "Back to chats");
+      }
+    });
   }
 
   private clearView(): void {

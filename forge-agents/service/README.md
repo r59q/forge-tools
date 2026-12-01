@@ -77,6 +77,7 @@ ANTHROPIC_API_KEY=... /tmp/forge-agents-service --token-file service-token --cli
 | `--codex-path`                  | `FORGE_AGENTS_CODEX_PATH`                  | `codex`                                              |
 | `--codex-device-auth`           | `FORGE_AGENTS_CODEX_DEVICE_AUTH`           | `false`                                              |
 | `--gemini-path`                 | `FORGE_AGENTS_GEMINI_PATH`                 | `gemini`                                             |
+| `--gemini-settings-file`        | `FORGE_AGENTS_GEMINI_SETTINGS_FILE`        | `/etc/forge-agents/gemini.json`                        |
 | `--path-roots`                  | `FORGE_AGENTS_PATH_ROOTS`                  | none: path workspaces are refused                    |
 | `--max-agents`                  | `FORGE_AGENTS_MAX_AGENTS`                  | `100`                                                |
 | `--max-running`                 | `FORGE_AGENTS_MAX_RUNNING`                 | `4`                                                  |
@@ -272,6 +273,30 @@ Keep the Agents data volume to retain subscriber logins across restarts.
 Pending sign-ins end on restart. Sign-out removes the local login.
 See [OpenAI's headless sign-in guide](https://learn.chatgpt.com/docs/auth#login-on-headless-devices)
 and the [pinned CLI verification](codex-auth-verification.md).
+
+#### Gemini setup
+
+In SinterGuild operator setup, choose **Gemini CLI**, enter a Gemini
+Developer API key from Google AI Studio, and choose **Verify API key**
+or **Save or replace API key**. Saving selects shared API billing for
+future agents using the default source. An operator can explicitly
+select the deployment key when `GEMINI_API_KEY` is configured.
+Verification and turns require outbound HTTPS to
+`generativelanguage.googleapis.com`. Verification lists models without
+generating content. [Gemini API documentation](https://ai.google.dev/api/models).
+
+Google sign-in is unavailable through this deployment. The browser
+callback is on the CLI's loopback interface and the CLI's manual code
+flow requires a private interactive terminal. Gemini reports key setup
+support and returns HTTP 501 for native sign-in operations.
+[Pinned image verification](gemini-auth-verification.md).
+
+The image installs the [system settings template](gemini-settings.json).
+For a bare binary installation, install that template at the configured
+absolute path. Use a symlink-free path with root ownership and root-only
+write access on the file and its parents. The CLI resolves the scoped MCP
+URL, bearer and timeout from the turn environment. Each key-backed agent has a private
+Gemini home under the Agents data directory, outside its worktree.
 
 ### Agents
 

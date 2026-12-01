@@ -135,6 +135,8 @@ async function configureGemini(page) {
   const verify = gemini.getByRole("button", { name: "Verify API key" });
   const next = page.getByRole("button", { name: "Continue to chat sign-in" });
   await gemini.getByText("Shared · Needs setup · No credential method selected").waitFor();
+  await gemini.getByText("This deployment has no private Google sign-in channel. Set up an API key above.").waitFor();
+  assert.equal(await gemini.getByRole("button", { name: /provider sign-in/ }).count(), 0);
   await claude.getByText("Shared · Needs attention · Deployment API key").waitFor();
   await claude.getByText("Deployment API key configured", { exact: true }).waitFor();
   await claude.getByText(/Provider account sign-in is unavailable.*Set up an API key/).waitFor();

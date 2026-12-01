@@ -71,6 +71,20 @@ same command-line tools installed.
 node --test deploy/prod/*.test.mjs deploy/vault/*.test.mjs
 ```
 
+## Gemini in Forge Agents
+
+With [operator setup enabled](../../forge-chat/service/client-setup.md#service-authorization),
+operators can verify and save a Gemini Developer API key in SinterGuild.
+The existing `GEMINI_API_KEY` deployment source is also available for
+centrally managed keys. Allow Agents direct outbound HTTPS to
+`generativelanguage.googleapis.com` for key verification and turns.
+The browser reaches setup through the existing SinterGuild HTTPS route.
+
+Google sign-in needs a browser-local callback tunnel or a private terminal
+for the CLI's manual flow. This topology provides neither. Use shared
+Gemini API billing and keep the Agents data volume private.
+[Gemini setup and verification](../../forge-agents/service/README.md#gemini-setup).
+
 ## Recover the Forge Agents volume
 
 The Agents service runs as UID/GID `65532:65532` and requires a private

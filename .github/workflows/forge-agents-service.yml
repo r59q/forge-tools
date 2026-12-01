@@ -13,6 +13,7 @@ on:
       - forge-core/servicekit/**
       - deploy/prod/compose.yaml
       - scripts/agents-volume-test.sh
+      - scripts/testdata/agents-deployment/**
       - .dockerignore
       - .github/workflows/forge-agents-service.yml
       - buf.yaml
@@ -29,6 +30,7 @@ on:
       - forge-core/servicekit/**
       - deploy/prod/compose.yaml
       - scripts/agents-volume-test.sh
+      - scripts/testdata/agents-deployment/**
       - .dockerignore
       - .github/workflows/forge-agents-service.yml
       - buf.yaml
@@ -69,7 +71,13 @@ jobs:
       - run: docker build -f forge-agents/service/Dockerfile -t forge-agents-volume-test .
       - name: Verify the pinned Claude credential modes
         run: docker run --rm -i --network none --entrypoint node forge-agents-volume-test < forge-agents/service/testdata/claude-image.cjs
-      - run: bash scripts/agents-volume-test.sh forge-agents-volume-test
+      - name: Verify the pinned Gemini key mode
+        run: docker run --rm -i --network none --entrypoint node forge-agents-volume-test < forge-agents/service/testdata/gemini-image.cjs
+      - name: Verify setup and persistence through the production proxy
+        run: |
+          docker build -f forge-chat/service/Dockerfile -t forge-chat-volume-test .
+          docker build -f sinterguild/app/Dockerfile -t sinterguild-volume-test .
+          bash scripts/agents-volume-test.sh forge-agents-volume-test forge-chat-volume-test sinterguild-volume-test
 
   deploy:
     if: github.event_name != 'pull_request' && github.ref == 'refs/heads/master'

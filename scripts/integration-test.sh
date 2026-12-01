@@ -65,6 +65,18 @@ curl -fsS -H "Authorization: Bearer $chat_token" "$chat_metadata" >/dev/null || 
 [ "$(curl -sS -o /dev/null -w '%{http_code}' -H "Authorization: Bearer $token" "$chat_metadata")" = 401 ] ||
   fail "SinterGuild accepted a management token for chat"
 
+# Check setup through SinterGuild without touching any configured provider key.
+setup_clients="$sinterguild_url/api/setup/v1/clients"
+api "$setup_clients" |
+  jq -e 'any(.clients[]; .client == "codex" and .canSaveKey)
+    and any(.clients[]; .client == "claude" and .canSaveKey)
+    and any(.clients[]; .client == "gemini" and .canSaveKey and (.canSignIn | not))' >/dev/null ||
+  fail "SinterGuild operator setup"
+[ "$(curl -sS -o /dev/null -w '%{http_code}' -H "Authorization: Bearer $chat_token" \
+  -H "Origin: $sinterguild_url" -X PUT -d '{}' "$setup_clients/codex/key")" = 401 ] ||
+  fail "SinterGuild accepted a chat token for setup"
+echo "ok: SinterGuild operator setup and chat authorization"
+
 # The reactor uses its configured webhook source and RabbitMQ, independent of forge state.
 FORGE_REACTOR_TEST_TOKEN=$(sed -n 's/^FORGE_REACTOR_TOKEN=//p' "$env_file") \
   FORGE_REACTOR_TEST_WEBHOOK_SECRET=$(sed -n 's/^FORGE_REACTOR_WEBHOOK_SECRET=//p' "$env_file") \

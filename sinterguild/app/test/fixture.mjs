@@ -116,14 +116,14 @@ function chatFixture() {
 
 function setupFixture() {
   const shared = {
-    gemini: { client: "gemini", source: "", state: "needs_setup", deploymentKey: false, canSaveKey: true, canSignIn: false },
+    gemini: { client: "gemini", source: "environment", state: "needs_setup", deploymentKey: false, canSaveKey: true, canSignIn: false },
     claude: {
       client: "claude", source: "environment", state: "needs_attention", deploymentKey: true, canSaveKey: true, canSignIn: false,
     },
-    codex: { client: "codex", source: "", state: "needs_setup", deploymentKey: false, canSaveKey: true, canSignIn: true },
+    codex: { client: "codex", source: "environment", state: "needs_setup", deploymentKey: false, canSaveKey: true, canSignIn: true },
   };
   const account = { ...shared.codex, source: "account" };
-  const setup = { shared, account, phase: "cancelled", nextPhase: "pending", mutations: [], handle };
+  const setup = { shared, account, saved: new Set(), phase: "cancelled", nextPhase: "pending", mutations: [], handle };
   async function handle(req, res) {
     const operator = req.headers.authorization === `Bearer ${operatorToken}`;
     const listing = req.url === "/v1/clients" || req.url === "/v1/clients?source=account";
@@ -140,7 +140,7 @@ function setupFixture() {
     if (route === "key") return keyFixture(setup, req, res, status);
     if (route === "source") {
       const { source } = await readJSON(req);
-      updateStatus(status, source);
+      selectSource(setup, status, source);
       return send(res, 200, {});
     }
     return send(res, 404, {});
@@ -159,12 +159,16 @@ function requiresSubscriber(req, agent) {
 async function keyFixture(setup, req, res, status) {
   setup.mutations.push([req.method, req.url]);
   if (req.method === "DELETE") {
-    updateStatus(status, status.deploymentKey ? "environment" : "");
+    setup.saved.delete(status.client);
+    if (status.source === "saved") status.state = "needs_setup";
     return send(res, 200, {});
   }
   const { key } = await readJSON(req);
   if (![apiKey, replacementKey].includes(key)) return send(res, 422, { message: key });
-  if (req.method === "PUT") updateStatus(status, "saved");
+  if (req.method === "PUT") {
+    setup.saved.add(status.client);
+    selectSource(setup, status, "saved");
+  }
   return send(res, 200, {});
 }
 
@@ -179,8 +183,9 @@ async function nativeFixture(setup, req, res, name, action) {
   return send(res, 200, { phase: setup.phase, instruction });
 }
 
-function updateStatus(status, source) {
-  Object.assign(status, { source, state: source ? "ready" : "needs_setup" });
+function selectSource(setup, status, source) {
+  const available = source === "saved" ? setup.saved.has(status.client) : status.deploymentKey;
+  Object.assign(status, { source, state: available ? "ready" : "needs_setup" });
 }
 
 function event(seq, role, text) {

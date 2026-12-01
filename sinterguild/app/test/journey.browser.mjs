@@ -56,15 +56,23 @@ test("touch onboarding reaches a repository chat and restores the selection afte
   assert.equal(await reopened.getByText("New chat", { exact: true }).count(), 0);
   await signIn(reopened, chatLabel, "Open chats", chatToken);
   await rejectStaleChoice(reopened, chat);
+  chat.setup.shared.gemini.deploymentKey = true;
   await reopenSetup(reopened);
   const gemini = clientCard(reopened, "Gemini CLI");
   await gemini.getByText("Shared · Needs attention · Saved API key").waitFor();
   await gemini.getByRole("button", { name: "Remove saved API key" }).tap();
-  await gemini.getByText("Shared · Needs setup · No credential method selected").waitFor();
+  await gemini.getByText("Shared · Needs setup · Saved API key").waitFor();
   await reopened.getByRole("button", { name: "Back to chats" }).tap();
   await reopened.getByText("New chat", { exact: true }).tap();
   await assertConversationChoices(reopened);
   assert.ok(await reopened.getByRole("button", { name: "Create chat", exact: true }).isDisabled());
+  await reopened.getByRole("button", { name: "Set up agent clients" }).tap();
+  await gemini.getByRole("button", { name: "Use deployment API key" }).tap();
+  await gemini.getByText("Shared · Ready · Deployment API key").waitFor();
+  await reopened.getByRole("button", { name: "Back to chats" }).tap();
+  await reopened.getByText("New chat", { exact: true }).tap();
+  assert.deepEqual(await reopened.getByLabel("Client and billing method").locator("option").allTextContents(),
+    ["Gemini CLI · Deployment API key"]);
   await assertStorage(reopened);
   assert.deepEqual(management.requests.slice(previousManagementRequests).map(({ method, url }) => [method, url]),
     [["GET", "/v1/connections"], ["GET", "/v1/connections"]]);
@@ -152,7 +160,7 @@ async function configureGemini(page) {
   const key = gemini.getByLabel("Gemini CLI API key");
   const verify = gemini.getByRole("button", { name: "Verify API key" });
   const next = page.getByRole("button", { name: "Continue to chat sign-in" });
-  await gemini.getByText("Shared · Needs setup · No credential method selected").waitFor();
+  await gemini.getByText("Shared · Needs setup · Deployment API key").waitFor();
   await gemini.getByText("This deployment has no private Google sign-in channel. Set up an API key above.").waitFor();
   assert.equal(await gemini.getByRole("button", { name: /provider sign-in/ }).count(), 0);
   await claude.getByText("Shared · Needs attention · Deployment API key").waitFor();

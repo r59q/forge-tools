@@ -49,3 +49,14 @@ func TestFlowRejectsInvalidProfile(t *testing.T) {
 		t.Fatal("accepted invalid profile")
 	}
 }
+
+func TestNativeTokensCannotBeVerifiedAsKeys(t *testing.T) {
+	// No HTTP client is installed: rejected inputs must not reach a transport.
+	var p Provider
+	for _, key := range []string{"sk-ant-oat01-synthetic", " sk-ant-ort01-synthetic"} {
+		state, err := p.Check(t.Context(), credential.Material{Source: credential.Saved, Key: key})
+		if state != credential.Attention || err == nil {
+			t.Fatal("accepted a native token in key setup")
+		}
+	}
+}

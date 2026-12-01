@@ -52,6 +52,10 @@ func (p *Provider) checkKey(ctx context.Context, key string) (credential.State, 
 	if key == "" {
 		return credential.Missing, nil
 	}
+	// A native token pasted into key setup must never be sent as an API key.
+	if strings.HasPrefix(strings.TrimSpace(key), "sk-ant-oat") || strings.HasPrefix(strings.TrimSpace(key), "sk-ant-ort") {
+		return credential.Attention, credential.ErrUnavailable
+	}
 	if strings.ContainsAny(key, "\r\n\x00") {
 		return credential.Attention, credential.ErrUnavailable
 	}

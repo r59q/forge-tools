@@ -109,11 +109,7 @@ func TestClientSetup(t *testing.T) {
 	}
 	expectProgress(t, alice.rest(t, h, "POST", login+"/cancel", "", 200), "cancelled")
 	expectProgress(t, alice.rest(t, h, "GET", login, "", 200), "cancelled")
-	expectProgress(t, alice.rest(t, h, "POST", "/v1/clients/claude/sign-in/start", "", 200), "pending")
-	expired, err := c.GetSignIn(alice.ctx(t), &pb.GetSignInRequest{Client: "claude"})
-	if err != nil || expired.GetProgress().GetPhase() != "expired" || expired.GetProgress().Instruction != nil {
-		t.Fatal("expected expired flow without an instruction")
-	}
+
 	expectProgress(t, alice.rest(t, h, "POST", login+"/sign-out", "", 200), "cancelled")
 	op.rest(t, h, "DELETE", key, "", 200)
 	r, err := c.ListClients(ordinary, &pb.ListClientsRequest{})

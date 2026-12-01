@@ -32,8 +32,10 @@ make MCP calls.
 ## Use
 
 ```go
+const claudePath = "/usr/local/bin/claude"
+neutralEnv := []string{"PATH=" + os.Getenv("PATH")}
 keys, err := credential.Open("/var/lib/agents/credentials", map[string]credential.Client{
-	"claude": {KeyEnv: "ANTHROPIC_API_KEY", AdapterEnv: []string{"MCP_TOOL_TIMEOUT"}},
+	"claude": {KeyEnv: "ANTHROPIC_API_KEY", Provider: claude.NewProvider(claudePath, neutralEnv), AdapterEnv: []string{"MCP_TOOL_TIMEOUT"}},
 }, os.Getenv)
 if err != nil {
 	return err
@@ -41,10 +43,10 @@ if err != nil {
 m, err := agent.Open(ctx, agent.Config{
 	Credentials: keys,
 	Store:       agent.NewMemoryStore(),
-	Clients:     map[string]agent.Client{"claude": {Adapter: claude.Adapter{}, Path: "/usr/local/bin/claude"}},
+	Clients:     map[string]agent.Client{"claude": {Adapter: claude.Adapter{}, Path: claudePath}},
 	Executor:    executor.Local{},
 	Workspaces:  workspace.Local{ScratchDir: "/var/lib/agents/scratch"},
-	Env:         []string{"PATH=" + os.Getenv("PATH")},
+	Env:         neutralEnv,
 	RunDir:      "/var/lib/agents/run",
 })
 a, err := m.Create(ctx, agent.Spec{Client: "claude", Policy: adapter.Policy{Mode: adapter.ModeEdit}})

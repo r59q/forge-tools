@@ -106,7 +106,7 @@ func (p *Provider) SignIn(ctx context.Context, home string, action credential.Ac
 		}
 	case credential.Start, credential.Poll:
 		if f.Phase == credential.Pending || f.Phase == credential.Completed {
-			return p.observe(ctx, home, f)
+			return p.observe(ctx, home, f, action)
 		}
 		if action == credential.Start {
 			return begin(home)
@@ -117,7 +117,7 @@ func (p *Provider) SignIn(ctx context.Context, home string, action credential.Ac
 	return f.progress(), nil
 }
 
-func (p *Provider) observe(ctx context.Context, home string, f flow) (credential.Progress, error) {
+func (p *Provider) observe(ctx context.Context, home string, f flow, action credential.Action) (credential.Progress, error) {
 	if f.Phase == credential.Pending {
 		if !time.Now().Before(f.Deadline) {
 			return f.end(home, credential.Expired)
@@ -129,16 +129,25 @@ func (p *Provider) observe(ctx context.Context, home string, f flow) (credential
 			return credential.Progress{}, credential.ErrStorage
 		}
 	}
-	state, _ := p.status(ctx, home, f.config(home))
+	state, err := p.status(ctx, home, f.config(home))
 	if err := ctx.Err(); err != nil {
 		return credential.Progress{}, err
 	}
+	if err != nil {
+		return credential.Progress{}, err
+	}
 	if f.Phase == credential.Completed {
-		if state != credential.Ready {
-			// A failed probe must preserve the CLI's history until explicit sign-out.
+		if state == credential.Ready {
+			return f.progress(), nil
+		}
+		if action == credential.Poll {
 			return credential.Progress{Phase: credential.Denied}, nil
 		}
-		return f.progress(), nil
+		// Subscriber requested a new login after Claude confirmed the old one is unusable.
+		if _, err := f.end(home, credential.Denied); err != nil {
+			return credential.Progress{}, err
+		}
+		return begin(home)
 	}
 	switch {
 	case !time.Now().Before(f.Deadline):

@@ -49,11 +49,11 @@ func (p *Provider) status(ctx context.Context, home, config string) (credential.
 	if exit == 1 && !s.LoggedIn && s.AuthMethod == "none" {
 		return credential.Missing, nil
 	}
-	if exit != 0 || !s.LoggedIn || s.AuthMethod != "claude.ai" || s.APIKeySource != "" {
+	if exit != 0 || !s.LoggedIn {
 		return credential.Attention, credential.ErrUnavailable
 	}
-	if s.LoginExpiresAt != nil && !time.Now().Before(*s.LoginExpiresAt) {
-		return credential.Attention, credential.ErrUnavailable
+	if s.AuthMethod != "claude.ai" || s.APIKeySource != "" || s.LoginExpiresAt != nil && !time.Now().Before(*s.LoginExpiresAt) {
+		return credential.Attention, nil
 	}
 	return credential.Ready, nil
 }

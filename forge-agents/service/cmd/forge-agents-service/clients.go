@@ -14,9 +14,8 @@ import (
 )
 
 type registration struct {
-	adapter  adapter.Adapter
-	setup    credential.Client
-	provider func(path string) credential.Provider
+	adapter adapter.Adapter
+	setup   credential.Client
 }
 
 // registrations lists the deployment key and scoped MCP settings of each CLI.
@@ -41,14 +40,16 @@ func (s settings) credentials(ctx context.Context, dir string, resolved map[stri
 	for name, client := range resolved {
 		reg := registrations[name]
 		setup := reg.setup
-		switch {
-		case name == codex.Name:
+		switch name {
+		case claude.Name:
+			p := claude.NewProvider(client.Path, s.clientEnv())
+			setup.Provider = p
+			setup.Account = s.claudeAssistedLogin && s.delegationFile != "" && p.SupportsLogin(ctx, dir)
+		case codex.Name:
 			p := codex.NewProvider(ctx, client.Path, s.clientEnv())
 			setup.Provider = p
 			setup.Account = s.codexDeviceAuth && s.delegationFile != "" && p.SupportsDeviceAuth(ctx, dir)
 			closeProviders = p.Close
-		case reg.provider != nil:
-			setup.Provider = reg.provider(client.Path)
 		}
 		clients[name] = setup
 	}

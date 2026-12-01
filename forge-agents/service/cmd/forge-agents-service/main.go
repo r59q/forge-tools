@@ -46,9 +46,10 @@ const (
 // and limit settings.
 type settings struct {
 	servicekit.Settings
-	dataDirectory   string
-	delegationFile  string
-	codexDeviceAuth bool
+	dataDirectory       string
+	delegationFile      string
+	codexDeviceAuth     bool
+	claudeAssistedLogin bool
 
 	// clients maps each enabled client to its binary, a path or a name
 	// looked up in PATH.
@@ -68,7 +69,7 @@ type settings struct {
 type flags struct {
 	tree                                                treeFlags
 	clients, roots                                      string
-	codexDeviceAuth                                     string
+	codexDeviceAuth, claudeAssistedLogin                string
 	paths                                               map[string]*string
 	maxAgents, maxRunning, maxEvents, turnTimeout       string
 	streamTimeout                                       string
@@ -82,6 +83,8 @@ func parse(args []string, getenv func(string) string, help io.Writer) (settings,
 		fs.StringVar(&s.delegationFile, "delegation-token-file", env("DELEGATION_TOKEN_FILE", ""), "trusted gateway bearer file")
 		fs.StringVar(&s.dataDirectory, "data-dir", env("DATA_DIR", "./agents-data"), "durable agent data directory")
 		fs.StringVar(&f.clients, "clients", env("CLIENTS", "claude,codex,gemini"), "comma-separated clients to offer")
+		fs.StringVar(&f.claudeAssistedLogin, "claude-assisted-login", env("CLAUDE_ASSISTED_LOGIN", "false"),
+			"enable private terminal login for Claude")
 		fs.StringVar(&f.codexDeviceAuth, "codex-device-auth", env("CODEX_DEVICE_AUTH", "false"), "enable Codex device sign-in")
 		for _, name := range []string{"claude", "codex", "gemini"} {
 			f.paths[name] = fs.String(name+"-path", env(strings.ToUpper(name)+"_PATH", name), name+" binary, a path or a name in PATH")
@@ -123,6 +126,9 @@ func (s *settings) finish(f flags) error {
 		return errors.New("invalid startup settings")
 	}
 	var err error
+	if s.claudeAssistedLogin, err = strconv.ParseBool(f.claudeAssistedLogin); err != nil {
+		return errors.New("invalid claude-assisted-login")
+	}
 	if s.codexDeviceAuth, err = strconv.ParseBool(f.codexDeviceAuth); err != nil {
 		return errors.New("invalid codex-device-auth")
 	}

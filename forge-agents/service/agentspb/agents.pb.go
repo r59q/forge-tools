@@ -2204,8 +2204,9 @@ func (x *SignInProgress) GetInstruction() string {
 
 // ListClientsRequest lists enabled clients and readiness for the selected scope.
 type ListClientsRequest struct {
-	state         protoimpl.MessageState `protogen:"open.v1"`
-	Source        string                 `protobuf:"bytes,1,opt,name=source,proto3" json:"source,omitempty"`
+	state protoimpl.MessageState `protogen:"open.v1"`
+	// Omit for the shared key or set to account for subscriber readiness.
+	Source        string `protobuf:"bytes,1,opt,name=source,proto3" json:"source,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -2689,7 +2690,7 @@ func (x *StartSignInRequest) GetClient() string {
 	return ""
 }
 
-// StartSignInResponse carries public status.
+// StartSignInResponse carries progress for the initiating subscriber.
 type StartSignInResponse struct {
 	state         protoimpl.MessageState `protogen:"open.v1"`
 	Progress      *SignInProgress        `protobuf:"bytes,1,opt,name=progress,proto3" json:"progress,omitempty"`
@@ -2779,7 +2780,7 @@ func (x *GetSignInRequest) GetClient() string {
 	return ""
 }
 
-// GetSignInResponse carries public status.
+// GetSignInResponse carries progress for the initiating subscriber.
 type GetSignInResponse struct {
 	state         protoimpl.MessageState `protogen:"open.v1"`
 	Progress      *SignInProgress        `protobuf:"bytes,1,opt,name=progress,proto3" json:"progress,omitempty"`
@@ -2824,7 +2825,7 @@ func (x *GetSignInResponse) GetProgress() *SignInProgress {
 	return nil
 }
 
-// CancelSignInRequest cancels the verified subscriber’s pending sign-in.
+// CancelSignInRequest cancels the verified subscriber's pending sign-in.
 type CancelSignInRequest struct {
 	state         protoimpl.MessageState `protogen:"open.v1"`
 	Client        string                 `protobuf:"bytes,1,opt,name=client,proto3" json:"client,omitempty"`
@@ -2869,7 +2870,7 @@ func (x *CancelSignInRequest) GetClient() string {
 	return ""
 }
 
-// CancelSignInResponse carries public status.
+// CancelSignInResponse carries progress for the initiating subscriber.
 type CancelSignInResponse struct {
 	state         protoimpl.MessageState `protogen:"open.v1"`
 	Progress      *SignInProgress        `protobuf:"bytes,1,opt,name=progress,proto3" json:"progress,omitempty"`
@@ -2959,7 +2960,7 @@ func (x *SignOutRequest) GetClient() string {
 	return ""
 }
 
-// SignOutResponse carries public status.
+// SignOutResponse carries progress for the initiating subscriber.
 type SignOutResponse struct {
 	state         protoimpl.MessageState `protogen:"open.v1"`
 	Progress      *SignInProgress        `protobuf:"bytes,1,opt,name=progress,proto3" json:"progress,omitempty"`

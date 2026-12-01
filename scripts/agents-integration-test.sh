@@ -24,8 +24,11 @@ until api "$url" >/dev/null 2>&1; do
   sleep 2
 done
 
-created=$(api "$url" -d '{"client":"codex"}')
+api "${url%/agents}/clients" |
+  jq -e 'any(.clients[]; .client == "codex" and (.deploymentKey | type == "boolean"))' >/dev/null
+created=$(api "$url" -d '{"client":"codex","credentialSource":"environment"}')
 root=$(echo "$created" | jq -er .id)
+echo "$created" | jq -e '.credentialSource == "environment"' >/dev/null
 created=$(jq -n --arg root "$root" '{parent:$root,workspace:{kind:"shared"}}' | api "$url" -d @-)
 child=$(echo "$created" | jq -er .id)
 api "$url?root=$root&parent=$root&depth=1" |

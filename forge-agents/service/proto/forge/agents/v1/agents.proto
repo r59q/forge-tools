@@ -8,8 +8,10 @@ import "google/protobuf/timestamp.proto";
 option go_package = "github.com/r59q/forge-tools/forge-agents/service/agentspb";
 
 // AgentsService runs headless sessions of the Claude Code, Codex and Gemini
-// CLIs. All RPCs require a bearer service token. Errors carry only a status
-// code; why a turn failed is in the agent's error and its transcript.
+// CLIs. All RPCs require a bearer. Only the dedicated gateway bearer may
+// assert x-forge-operator (true) and x-forge-subscriber (stable subject ID).
+// Key and source operations require operator authority. Native sign-in
+// requires both assertions. Account-backed agents require their subscriber.
 service AgentsService {
   // ListClients lists enabled clients and readiness for the selected scope.
   rpc ListClients(ListClientsRequest) returns (ListClientsResponse) {
@@ -55,7 +57,7 @@ service AgentsService {
       response_body: "progress"
     };
   }
-  // CancelSignIn cancels the verified subscriber’s pending sign-in.
+  // CancelSignIn cancels the verified subscriber's pending sign-in.
   rpc CancelSignIn(CancelSignInRequest) returns (CancelSignInResponse) {
     option (google.api.http) = {
       post: "/v1/clients/{client}/sign-in/cancel"
@@ -421,6 +423,7 @@ message SignInProgress {
 
 // ListClientsRequest lists enabled clients and readiness for the selected scope.
 message ListClientsRequest {
+  // Omit for the shared key or set to account for subscriber readiness.
   string source = 1;
 }
 // ListClientsResponse carries public status.
@@ -463,7 +466,7 @@ message SelectKeySourceResponse {}
 message StartSignInRequest {
   string client = 1;
 }
-// StartSignInResponse carries public status.
+// StartSignInResponse carries progress for the initiating subscriber.
 message StartSignInResponse {
   SignInProgress progress = 1;
 }
@@ -472,16 +475,16 @@ message StartSignInResponse {
 message GetSignInRequest {
   string client = 1;
 }
-// GetSignInResponse carries public status.
+// GetSignInResponse carries progress for the initiating subscriber.
 message GetSignInResponse {
   SignInProgress progress = 1;
 }
 
-// CancelSignInRequest cancels the verified subscriber’s pending sign-in.
+// CancelSignInRequest cancels the verified subscriber's pending sign-in.
 message CancelSignInRequest {
   string client = 1;
 }
-// CancelSignInResponse carries public status.
+// CancelSignInResponse carries progress for the initiating subscriber.
 message CancelSignInResponse {
   SignInProgress progress = 1;
 }
@@ -490,7 +493,7 @@ message CancelSignInResponse {
 message SignOutRequest {
   string client = 1;
 }
-// SignOutResponse carries public status.
+// SignOutResponse carries progress for the initiating subscriber.
 message SignOutResponse {
   SignInProgress progress = 1;
 }

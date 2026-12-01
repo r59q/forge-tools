@@ -46,8 +46,10 @@ const (
 // For semantics around ctx use and closing/ending streaming RPCs, please refer to https://pkg.go.dev/google.golang.org/grpc/?tab=doc#ClientConn.NewStream.
 //
 // AgentsService runs headless sessions of the Claude Code, Codex and Gemini
-// CLIs. All RPCs require a bearer service token. Errors carry only a status
-// code; why a turn failed is in the agent's error and its transcript.
+// CLIs. All RPCs require a bearer. Only the dedicated gateway bearer may
+// assert x-forge-operator (true) and x-forge-subscriber (stable subject ID).
+// Key and source operations require operator authority. Native sign-in
+// requires both assertions. Account-backed agents require their subscriber.
 type AgentsServiceClient interface {
 	// ListClients lists enabled clients and readiness for the selected scope.
 	ListClients(ctx context.Context, in *ListClientsRequest, opts ...grpc.CallOption) (*ListClientsResponse, error)
@@ -63,7 +65,7 @@ type AgentsServiceClient interface {
 	StartSignIn(ctx context.Context, in *StartSignInRequest, opts ...grpc.CallOption) (*StartSignInResponse, error)
 	// GetSignIn reads native sign-in progress for the verified subscriber.
 	GetSignIn(ctx context.Context, in *GetSignInRequest, opts ...grpc.CallOption) (*GetSignInResponse, error)
-	// CancelSignIn cancels the verified subscriber’s pending sign-in.
+	// CancelSignIn cancels the verified subscriber's pending sign-in.
 	CancelSignIn(ctx context.Context, in *CancelSignInRequest, opts ...grpc.CallOption) (*CancelSignInResponse, error)
 	// SignOut signs the verified subscriber out of the selected client.
 	SignOut(ctx context.Context, in *SignOutRequest, opts ...grpc.CallOption) (*SignOutResponse, error)
@@ -327,8 +329,10 @@ func (c *agentsServiceClient) GetTurnOutput(ctx context.Context, in *GetTurnOutp
 // for forward compatibility.
 //
 // AgentsService runs headless sessions of the Claude Code, Codex and Gemini
-// CLIs. All RPCs require a bearer service token. Errors carry only a status
-// code; why a turn failed is in the agent's error and its transcript.
+// CLIs. All RPCs require a bearer. Only the dedicated gateway bearer may
+// assert x-forge-operator (true) and x-forge-subscriber (stable subject ID).
+// Key and source operations require operator authority. Native sign-in
+// requires both assertions. Account-backed agents require their subscriber.
 type AgentsServiceServer interface {
 	// ListClients lists enabled clients and readiness for the selected scope.
 	ListClients(context.Context, *ListClientsRequest) (*ListClientsResponse, error)
@@ -344,7 +348,7 @@ type AgentsServiceServer interface {
 	StartSignIn(context.Context, *StartSignInRequest) (*StartSignInResponse, error)
 	// GetSignIn reads native sign-in progress for the verified subscriber.
 	GetSignIn(context.Context, *GetSignInRequest) (*GetSignInResponse, error)
-	// CancelSignIn cancels the verified subscriber’s pending sign-in.
+	// CancelSignIn cancels the verified subscriber's pending sign-in.
 	CancelSignIn(context.Context, *CancelSignInRequest) (*CancelSignInResponse, error)
 	// SignOut signs the verified subscriber out of the selected client.
 	SignOut(context.Context, *SignOutRequest) (*SignOutResponse, error)

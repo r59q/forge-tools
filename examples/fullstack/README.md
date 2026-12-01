@@ -255,6 +255,10 @@ forge credentials; deleting an agent keeps its worktree unless
 Agents can start child sessions in scratch directories, shared workspaces
 or new worktrees. See the [delegation tools](../../forge-agents/README.md#delegating-work).
 
+The example uses deployment keys. `GET /v1/clients` reports readiness for each
+enabled CLI. To configure gateway-authorized setup and account access, see
+the [Agents client setup contract](../../forge-agents/service/README.md#client-setup).
+
 ```sh
 AUTH="Authorization: Bearer $FORGE_AGENTS_TOKEN"
 curl -fsS -H "$AUTH" http://127.0.0.1:8096/v1/agents -d '{"client": "claude",

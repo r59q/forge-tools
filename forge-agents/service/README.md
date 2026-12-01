@@ -68,6 +68,7 @@ ANTHROPIC_API_KEY=... /tmp/forge-agents-service --token-file service-token --cli
 | `--http-listen`                 | `FORGE_AGENTS_HTTP_LISTEN`                 | `127.0.0.1:8096`                                     |
 | `--token-file`                  | `FORGE_AGENTS_TOKEN_FILE`                  | none                                                 |
 | `--token-env`                   | `FORGE_AGENTS_TOKEN_ENV`                   | `FORGE_AGENTS_TOKEN` when no source is set           |
+| `--delegation-token-file`       | `FORGE_AGENTS_DELEGATION_TOKEN_FILE`       | none (shared-key chat only)                          |
 | `--request-timeout`             | `FORGE_AGENTS_REQUEST_TIMEOUT`             | `30s`                                                |
 | `--data-dir`                    | `FORGE_AGENTS_DATA_DIR`                    | `./agents-data`                                      |
 | `--clients`                     | `FORGE_AGENTS_CLIENTS`                     | `claude,codex,gemini`                                |
@@ -155,9 +156,58 @@ worktree then cannot find the repository, though the files are there.
 
 ## API
 
-Every request requires `Authorization: Bearer <service token>` (gRPC
-metadata for gRPC). REST bodies and query parameters use the proto's JSON
-names.
+Every request requires a bearer in `Authorization` (gRPC metadata for
+gRPC). The ordinary service bearer grants shared-key chat and shared client
+readiness. REST bodies and query parameters use the proto's JSON names.
+
+### Client setup
+
+Configure the same dedicated delegation bearer file in Forge Chat and
+Forge Agents to enable operator setup and account-backed chat. The gateway
+verifies browser credentials. Agents accepts the following assertions only
+with the delegation bearer, including on direct REST and gRPC requests.
+
+| Assertion | Authority |
+| --- | --- |
+| `X-Forge-Operator: true` | Verify, save or remove a key, select the shared source, or manage native sign-in |
+| `X-Forge-Subscriber: <id>` | Check this subscriber's account readiness and access their account-backed agents |
+
+Use one value per assertion. A subscriber ID has 1–64 ASCII letters,
+digits, underscores or hyphens. Native sign-in, including polling, requires
+both assertions. Browser subscriber proofs terminate at Forge Chat.
+See the [gateway and UI contract](../../forge-chat/service/client-setup.md).
+
+| RPC | REST endpoint | Request or result |
+| --- | --- | --- |
+| `ListClients` | `GET /v1/clients` | Optional `?source=account`. Returns `{"clients":[...]}` |
+| `VerifyKey` | `POST /v1/clients/{client}/key/verify` | `{"key":"…"}` checks a candidate |
+| `SaveKey` | `PUT /v1/clients/{client}/key` | `{"key":"…"}` verifies and replaces the shared key |
+| `RemoveKey` | `DELETE /v1/clients/{client}/key` | Removes the saved key |
+| `SelectKeySource` | `PUT /v1/clients/{client}/source` | `{"source":"saved"}` or `{"source":"environment"}` |
+| `StartSignIn` | `POST /v1/clients/{client}/sign-in/start` | Starts a native flow |
+| `GetSignIn` | `GET /v1/clients/{client}/sign-in` | Polls the native flow |
+| `CancelSignIn` | `POST /v1/clients/{client}/sign-in/cancel` | Cancels the pending flow |
+| `SignOut` | `POST /v1/clients/{client}/sign-in/sign-out` | Ends the native login |
+
+The listing contains one entry per enabled CLI. Each reports its `client`,
+selected `source`, `state` (`ready`, `needs_setup` or `needs_attention`),
+and booleans `deploymentKey` (present), `canSaveKey` and `canSignIn`.
+Clients without a setup provider support deployment keys only. Key and
+source operations return `{}`. Saving selects the saved key. Removal leaves
+that source selected until an operator changes it.
+
+Native operations return a `phase` of `pending`, `completed`, `cancelled`,
+`expired` or `denied`. Only pending progress can include the provider's
+approved `instruction` for the subscriber. Display it as text.
+
+### Agents
+
+Set `credentialSource` in `CreateAgent` to `environment`, `saved` or
+`account`. Omit it to use the configured shared key. The selected source
+is returned on the agent and persists across restarts. Each later turn uses
+the current credential for that source. An account requires the same
+verified subscriber to list or read the agent, stream events, answer input,
+or start and manage turns. Children inherit their parent's binding.
 
 | RPC             | REST endpoint                                      |
 | --------------- | -------------------------------------------------- |
@@ -205,10 +255,12 @@ Errors carry only a status code; why a turn failed is in the agent's
 
 | Code                  | HTTP | When                                                                                              |
 | --------------------- | ---- | ------------------------------------------------------------------------------------------------- |
-| `INVALID_ARGUMENT`    | 400  | An invalid request, client, policy, workspace or limit                                            |
+| `INVALID_ARGUMENT`    | 400  | An invalid request, missing candidate key, client, policy, workspace or limit                     |
 | `UNAUTHENTICATED`     | 401  | A missing or wrong service token                                                                  |
+| `PERMISSION_DENIED`   | 403  | Missing operator authority, invalid assertions, or a missing or mismatched subscriber             |
+| `UNIMPLEMENTED`       | 501  | The client or source does not support this setup operation                                        |
 | `NOT_FOUND`           | 404  | An unknown agent, turn output, repository, reference or checkout                                  |
-| `FAILED_PRECONDITION` | 400  | A call the agent state forbids, a disabled workspace kind, or a dirty checkout                    |
+| `FAILED_PRECONDITION` | 400  | Key verification failed, the agent state forbids the call, a workspace kind is disabled, or a checkout is dirty |
 | `RESOURCE_EXHAUSTED`  | 429  | Too many agents or running turns, a full transcript, a request over 1 MiB, a repository too large |
 | `UNAVAILABLE`         | 503  | forge-checkouts or storage failing                                                                |
 | `CANCELLED`           | 499  | The caller cancelled                                                                              |

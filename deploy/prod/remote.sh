@@ -67,12 +67,14 @@ initialize_env() (
 )
 
 http_get() {
-  curl --disable --silent --show-error --noproxy '*' --max-time 5 "$@"
+  local timeout=$1
+  shift
+  curl --disable --silent --show-error --noproxy '*' --max-time "$timeout" "$@"
 }
 
 home_page() {
   local response
-  response=$(http_get --header "Host: $sinter_hostname_primary" --write-out '\n%{http_code}' \
+  response=$(http_get 5 --header "Host: $sinter_hostname_primary" --write-out '\n%{http_code}' \
     http://127.0.0.1:7385/) || return 1
   [[ ${response##*$'\n'} == 200 && $response == *'<title>SinterGuild</title>'* ]]
 }
@@ -81,14 +83,14 @@ gateway_status() {
   local status
   # Pass the bearer header on stdin to keep it out of curl's arguments.
   status=$(printf 'Authorization: Bearer %s\n' "$2" |
-    http_get --header @- --header "Host: $sinter_hostname_primary" \
+    http_get "${3:-5}" --header @- --header "Host: $sinter_hostname_primary" \
       --output /dev/null --write-out '%{http_code}' "http://127.0.0.1:7385$1") || return 1
   [[ $status == 200 ]]
 }
 
 reactor_status() {
   local status
-  status=$(http_get --header "Host: $sinter_hostname_reactor" \
+  status=$(http_get 5 --header "Host: $sinter_hostname_reactor" \
     --output /dev/null --write-out '%{http_code}' http://127.0.0.1:7395/v1/subscriptions) || return 1
   [[ $status == 401 ]]
 }
@@ -97,7 +99,8 @@ probe_routes() {
   home_page || return 16
   gateway_status /api/management/v1/connections "$1" || return 17
   gateway_status /api/chat/v1/chat-metadata "$2" || return 18
-  gateway_status /api/setup/v1/clients "$1" || return 26
+  # Agents can spend ten seconds checking provider readiness before replying.
+  gateway_status /api/setup/v1/clients "$1" 15 || return 26
   reactor_status || return 19
 }
 

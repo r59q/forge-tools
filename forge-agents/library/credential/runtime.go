@@ -8,6 +8,7 @@ import (
 	"slices"
 	"strings"
 	"sync"
+	"time"
 )
 
 // Runtime owns the configured clients and their private setup directories.
@@ -209,22 +210,33 @@ func (r *Runtime) ListScope(ctx context.Context, source Source) ([]Status, error
 	return r.List(ctx, sources), nil
 }
 
-// List checks each enabled client independently in name order. Omit a source
+// List checks enabled clients concurrently and returns results in name order. Omit a source
 // to inspect its effective shared key. Account checks require a subscriber.
 func (r *Runtime) List(ctx context.Context, sources map[string]Source) []Status {
-	statuses := make([]Status, 0, len(r.clients))
-	for _, name := range slices.Sorted(maps.Keys(r.clients)) {
-		c := r.clients[name]
-		s := Status{Client: name, DeploymentKey: r.getenv(c.KeyEnv) != "", CanSaveKey: c.Provider != nil,
-			CanSignIn: c.Account && c.Provider != nil, State: Attention}
-		b, err := r.Bind(ctx, name, sources[name])
-		if err == nil {
-			s.Source = b.Source
-			s.State = r.state(ctx, name, b)
-		}
-		statuses = append(statuses, s)
+	// Bound CLI status checks as well as HTTPS probes inside the service request deadline.
+	ctx, cancel := context.WithTimeout(ctx, 10*time.Second)
+	defer cancel()
+	statuses := make([]Status, len(r.clients))
+	var checks sync.WaitGroup
+	for i, name := range slices.Sorted(maps.Keys(r.clients)) {
+		checks.Go(func() {
+			statuses[i] = r.status(ctx, name, sources[name])
+		})
 	}
+	checks.Wait()
 	return statuses
+}
+
+func (r *Runtime) status(ctx context.Context, name string, source Source) Status {
+	c := r.clients[name]
+	s := Status{Client: name, DeploymentKey: r.getenv(c.KeyEnv) != "", CanSaveKey: c.Provider != nil,
+		CanSignIn: c.Account && c.Provider != nil, State: Attention}
+	b, err := r.Bind(ctx, name, source)
+	if err == nil {
+		s.Source = b.Source
+		s.State = r.state(ctx, name, b)
+	}
+	return s
 }
 
 func (r *Runtime) state(ctx context.Context, client string, b Binding) State {

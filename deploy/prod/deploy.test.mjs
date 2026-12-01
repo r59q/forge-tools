@@ -87,7 +87,9 @@ esac
 `, { mode: 0o700 })
   writeFileSync(join(bin, "curl"), `#!/usr/bin/env bash
 route=\${@: -1}
-[[ " $* " == *" --noproxy * "* && " $* " == *" --max-time 5 "* ]] || exit 1
+timeout=5
+[[ $route != */api/setup/v1/clients ]] || timeout=15
+[[ " $* " == *" --noproxy * "* && " $* " == *" --max-time $timeout "* ]] || exit 1
 printf '%s\n' "$route" >> "$HOME/requests"
 case "$route" in
   http://127.0.0.1:7385/)

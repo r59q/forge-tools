@@ -9,11 +9,48 @@ import (
 	"slices"
 	"strings"
 	"testing"
+	"testing/synctest"
+	"time"
 
 	"github.com/r59q/forge-tools/forge-agents/library/credential"
 )
 
 const good = "synthetic-good"
+
+type delayedProvider struct {
+	provider
+	delay time.Duration
+}
+
+func (p delayedProvider) Check(ctx context.Context, _ credential.Material) (credential.State, error) {
+	select {
+	case <-ctx.Done():
+		return credential.Attention, ctx.Err()
+	case <-time.After(p.delay):
+		return credential.Ready, nil
+	}
+}
+
+func TestSlowProviderDoesNotHideReadyClient(t *testing.T) {
+	r, err := credential.Open(filepath.Join(t.TempDir(), "private"), map[string]credential.Client{
+		"a": {KeyEnv: "A", Provider: delayedProvider{delay: time.Minute}},
+		"b": {KeyEnv: "B", Provider: delayedProvider{delay: time.Second}},
+	}, func(string) string { return good })
+	if err != nil {
+		t.Fatal(err)
+	}
+	synctest.Test(t, func(t *testing.T) {
+		start := time.Now()
+		status := r.List(t.Context(), nil)
+		if len(status) != 2 || status[0].Client != "a" || status[0].State != credential.Attention ||
+			status[1].Client != "b" || status[1].State != credential.Ready {
+			t.Fatal(status)
+		}
+		if elapsed := time.Since(start); elapsed >= 15*time.Second {
+			t.Fatalf("readiness exceeded the setup probe deadline: %s", elapsed)
+		}
+	})
+}
 
 type provider struct{}
 

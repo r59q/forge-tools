@@ -1,0 +1,79 @@
+import { clientStatuses } from "./client-status.js";
+import type { Client, ClientStatus } from "./client-status.js";
+
+/** An HTTP failure from the setup service. Response details are kept out of the UI. */
+export class SetupError extends Error {
+  constructor(readonly status: number) {
+    super(`Setup request failed (${status})`);
+  }
+}
+
+/** Safe provider-native sign-in progress for the current subscriber. */
+export interface SignInProgress {
+  phase: "pending" | "completed" | "cancelled" | "expired" | "denied";
+  instruction?: string;
+}
+
+/** Call the same-origin, write-only client setup API. */
+export class SetupAPI {
+  constructor(private readonly token: string, private readonly signal?: AbortSignal) {}
+
+  /** Read shared readiness or, with subscriber proof, account readiness. */
+  async listing(subscriber?: string, signal?: AbortSignal): Promise<ClientStatus[]> {
+    const path = subscriber ? "?source=account" : "";
+    const response = await this.request(path, "GET", { subscriber, signal });
+    return clientStatuses(await response.json());
+  }
+
+  /** Verify, save or remove an API key without returning credential material. */
+  async key(client: Client, action: "verify" | "save" | "remove", key?: string): Promise<void> {
+    const routes = { verify: ["/key/verify", "POST"], save: ["/key", "PUT"], remove: ["/key", "DELETE"] } as const;
+    const [path, method] = routes[action];
+    const response = await this.request(`/${client}${path}`, method, { body: key === undefined ? undefined : { key } });
+    await response.body?.cancel();
+  }
+
+  /** Set the effective shared credential method. */
+  async source(client: Client, source: "saved" | "environment"): Promise<void> {
+    const response = await this.request(`/${client}/source`, "PUT", { body: { source } });
+    await response.body?.cancel();
+  }
+
+  /** Advance the provider flow or read its current progress. */
+  async native(client: Client, subscriber: string, action?: "start" | "cancel" | "sign-out"): Promise<SignInProgress> {
+    const suffix = action ? `/${action}` : "";
+    const response = await this.request(`/${client}/sign-in${suffix}`, action ? "POST" : "GET", { subscriber });
+    const { phase, instruction } = await response.json() as SignInProgress;
+    if (!["pending", "completed", "cancelled", "expired", "denied"].includes(phase)) {
+      throw new Error("Invalid sign-in progress");
+    }
+    return phase === "pending" && typeof instruction === "string" ? { phase, instruction } : { phase };
+  }
+
+  private async request(path: string, method: string, options: RequestOptions): Promise<Response> {
+    const headers = new Headers({ Authorization: `Bearer ${this.token}` });
+    if (options.subscriber) headers.set("X-Forge-Subscriber-Token", options.subscriber);
+    if (options.body) headers.set("Content-Type", "application/json");
+    const signals = [options.signal, this.signal, AbortSignal.timeout(10_000)].filter(signal => signal !== undefined);
+    const response = await fetch("/api/setup/v1/clients" + path, {
+      method, headers, body: JSON.stringify(options.body), signal: AbortSignal.any(signals),
+      cache: "no-store", credentials: "omit", redirect: "error",
+    });
+    if (!response.ok) {
+      await response.body?.cancel();
+      throw new SetupError(response.status);
+    }
+    return response;
+  }
+}
+
+interface RequestOptions {
+  subscriber?: string;
+  body?: { key: string } | { source: string };
+  signal?: AbortSignal;
+}
+
+/** Report whether setup rejected the caller's authority. */
+export function setupDenied(error: unknown): boolean {
+  return error instanceof SetupError && [401, 403].includes(error.status);
+}

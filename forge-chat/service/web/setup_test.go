@@ -51,6 +51,9 @@ func checkResponse(t *testing.T, h http.Handler, r *http.Request, status int) st
 	if w.Code != status {
 		t.Errorf("%s %s returned %d, want %d", r.Method, r.URL.Path, w.Code, status)
 	}
+	if strings.Contains(r.URL.Path, "/sign-in") && w.Code == http.StatusOK && w.Header().Get("Cache-Control") != "no-store" {
+		t.Fatal("sign-in response can be cached")
+	}
 	for _, secret := range []string{privateOutput, aliceToken, bobToken, delegateToken, "fixture-api-key"} {
 		if strings.Contains(w.Body.String(), secret) || strings.Contains(fmt.Sprint(w.Header()), secret) {
 			t.Fatal("response contained private data")

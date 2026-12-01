@@ -106,6 +106,12 @@ func (s clientStatus) valid() bool {
 // the projected JSON reaches the caller, including when Agents sends headers early.
 func (p *AgentProxy) forwardSetup(w http.ResponseWriter, out *http.Request) {
 	path := out.URL.Path
+	// Only key verification, key storage and shared-source selection take browser data.
+	if out.Method != http.MethodPut && !strings.HasSuffix(path, "/key/verify") {
+		out.Body = nil
+		out.ContentLength = 0
+		out.TransferEncoding = nil
+	}
 	upstream := httputil.ProxyRequest{Out: out}
 	upstream.SetURL(p.target)
 	out.RequestURI = ""

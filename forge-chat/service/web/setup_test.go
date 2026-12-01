@@ -71,6 +71,10 @@ func TestDirectSetupChecksEachMutationAndOnlyReturnsPublicFields(t *testing.T) {
 		w.Header().Set("X-Private", privateOutput)
 		switch {
 		case strings.Contains(r.URL.Path, "/sign-in"):
+			body, err := io.ReadAll(r.Body)
+			if err != nil || len(body) != 0 {
+				t.Error("unexpected native sign-in payload")
+			}
 			_, _ = fmt.Fprintf(w, `{"phase":"pending","instruction":"Open the provider verification page","stdout":%q,"session":%q}`, privateOutput, aliceToken)
 		case strings.HasSuffix(r.URL.Path, "/v1/clients"):
 			_, _ = fmt.Fprintf(w, `{"clients":[{"client":"codex","source":"account","state":"ready","canSignIn":true,"key":%q}],"instruction":%q}`, privateOutput, privateOutput)
@@ -83,7 +87,7 @@ func TestDirectSetupChecksEachMutationAndOnlyReturnsPublicFields(t *testing.T) {
 	for _, tc := range []struct{ method, suffix, body string }{
 		{"POST", "key/verify", `{"key":"fixture-api-key"}`}, {"PUT", "key", `{"key":"fixture-api-key"}`},
 		{"DELETE", "key", ""}, {"PUT", "source", `{"source":"saved"}`},
-		{"POST", "sign-in/start", "{}"}, {"GET", "sign-in", ""}, {"POST", "sign-in/cancel", "{}"}, {"POST", "sign-in/sign-out", "{}"},
+		{"POST", "sign-in/start", `{"subscriber":"bob","session":"untrusted"}`}, {"GET", "sign-in", ""}, {"POST", "sign-in/cancel", "{}"}, {"POST", "sign-in/sign-out", "{}"},
 	} {
 		path := "/v1/clients/codex/" + tc.suffix
 		before := calls

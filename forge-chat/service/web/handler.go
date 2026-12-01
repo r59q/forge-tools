@@ -15,6 +15,7 @@ func Handler(assets fs.FS, metadata http.Handler, agents *AgentProxy, token forg
 	routes.Handle("GET /v1/chat-metadata", authorize(token, metadata))
 	routes.Handle("PATCH /v1/chat-metadata/{id}", authorize(token, metadata))
 	agents.routes(routes, token)
+	agents.setupRoutes(routes, token)
 	routes.HandleFunc("GET /{$}", func(w http.ResponseWriter, r *http.Request) {
 		asset(w, r, assets, files, "index.html")
 	})
@@ -23,7 +24,7 @@ func Handler(assets fs.FS, metadata http.Handler, agents *AgentProxy, token forg
 			asset(w, r, assets, files, dir+"/"+r.PathValue("file"))
 		})
 	}
-	return servicekit.Secure(routes)
+	return servicekit.Secure(http.NewCrossOriginProtection().Handler(routes))
 }
 
 func asset(w http.ResponseWriter, r *http.Request, assets fs.FS, files http.Handler, name string) {

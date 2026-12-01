@@ -32,8 +32,11 @@ http://127.0.0.1:8097/. Both tokens support file sources and are read on use.
 | `--request-timeout` | `FORGE_CHAT_REQUEST_TIMEOUT` | `30s` |
 | `--stream-timeout` | `FORGE_CHAT_STREAM_TIMEOUT` | `11m` |
 
-The token grants access to all chats in this deployment. Run one service
-instance per metadata directory. Use HTTPS when serving beyond loopback.
+The chat token covers deployment-key chats and shared display metadata.
+Account-backed turns also require the owner's subscriber credential. See
+[client setup and account turns](client-setup.md) for the operator and
+subscriber settings, browser API and trusted Agents hop. Run one instance
+per metadata directory. Use HTTPS when serving beyond loopback.
 
 Build the container from the repository root with
 `docker build -f forge-chat/service/Dockerfile -t forge-chat-service .`.
@@ -41,7 +44,7 @@ It serves HTTP on 8080, gRPC on 9090, and stores metadata in `/chat-data`.
 
 ## API
 
-All API routes require the chat token. Go and REST metadata clients use
+Chat and metadata routes require the chat token. Go and REST metadata clients use
 [the same protobuf definition](proto/forge/chat/v1/chat.proto).
 
 | Route | Purpose |

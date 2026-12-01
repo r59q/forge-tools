@@ -30,7 +30,7 @@ const (
 	upstreamToken = "agents-test-token"
 )
 
-func handler(t *testing.T, upstream string) (http.Handler, *api.Metadata) {
+func handler(t *testing.T, upstream string, configure ...func(*web.AgentProxy)) (http.Handler, *api.Metadata) {
 	t.Helper()
 	target, err := url.Parse(upstream)
 	if err != nil {
@@ -49,6 +49,9 @@ func handler(t *testing.T, upstream string) (http.Handler, *api.Metadata) {
 		t.Fatal(err)
 	}
 	proxy := web.NewAgentProxy(target, forgeauth.StaticToken(upstreamToken), time.Second, 3*time.Second)
+	for _, setup := range configure {
+		setup(proxy)
+	}
 	return web.Handler(fstest.MapFS{
 		"index.html":  {Data: []byte("<p>forge-chat</p>")},
 		"src/main.js": {Data: []byte("export {};")},

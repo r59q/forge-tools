@@ -74,6 +74,7 @@ ANTHROPIC_API_KEY=... /tmp/forge-agents-service --token-file service-token --cli
 | `--clients`                     | `FORGE_AGENTS_CLIENTS`                     | `claude,codex,gemini`                                |
 | `--claude-path`                 | `FORGE_AGENTS_CLAUDE_PATH`                 | `claude`, looked up in `PATH`                        |
 | `--codex-path`                  | `FORGE_AGENTS_CODEX_PATH`                  | `codex`                                              |
+| `--codex-device-auth`           | `FORGE_AGENTS_CODEX_DEVICE_AUTH`           | `false`                                              |
 | `--gemini-path`                 | `FORGE_AGENTS_GEMINI_PATH`                 | `gemini`                                             |
 | `--path-roots`                  | `FORGE_AGENTS_PATH_ROOTS`                  | none: path workspaces are refused                    |
 | `--max-agents`                  | `FORGE_AGENTS_MAX_AGENTS`                  | `100`                                                |
@@ -199,6 +200,25 @@ that source selected until an operator changes it.
 Native operations return a `phase` of `pending`, `completed`, `cancelled`,
 `expired` or `denied`. Only pending progress can include the provider's
 approved `instruction` for the subscriber. Display it as text.
+
+#### Codex setup
+
+Set `OPENAI_API_KEY` for deployment-key billing or verify and save a key
+through operator setup. Codex key verification calls OpenAI's Models API
+with the selected key, so restricted keys need Models read access as well
+as permission to run Codex turns. Failed verification leaves the previous
+saved key active. Codex exec receives the selected key as `CODEX_API_KEY`
+and uses an in-memory auth store.
+[OpenAI Models API](https://developers.openai.com/api/reference/resources/models/methods/list).
+
+To offer ChatGPT billing, configure gateway delegation and set
+`FORGE_AGENTS_CODEX_DEVICE_AUTH=true`. The installed CLI must support
+`codex login --device-auth`. Subscribers must enable device code login in
+ChatGPT security settings or have their workspace admin enable it.
+Keep the Agents data volume to retain subscriber logins across restarts.
+Pending sign-ins end on restart. Sign-out removes the local login.
+See [OpenAI's headless sign-in guide](https://learn.chatgpt.com/docs/auth#login-on-headless-devices)
+and the [pinned CLI verification](codex-auth-verification.md).
 
 ### Agents
 

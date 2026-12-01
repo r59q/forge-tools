@@ -31,7 +31,9 @@ const fakeCodex = `#!/bin/sh
 cat >/dev/null
 set -eu
 test "$OPENAI_API_KEY" = client-credential
-test -z "${ANTHROPIC_API_KEY:-}${CODEX_HOME:-}${FORGE_AGENTS_TOKEN:-}${FORGE_AGENTS_CHECKOUTS_TOKEN:-}"
+test "$CODEX_API_KEY" = "$OPENAI_API_KEY"
+test "$CODEX_HOME" = "$HOME"
+test -z "${ANTHROPIC_API_KEY:-}${FORGE_AGENTS_TOKEN:-}${FORGE_AGENTS_CHECKOUTS_TOKEN:-}"
 case "$HOME" in */credentials/*/session-*) ;; *) exit 1 ;; esac
 case " $* " in *" resume "*) test -f "$HOME/thread-1" ;; esac
 : > "$HOME/thread-1"
@@ -169,12 +171,14 @@ func (f *fakeCheckouts) RemoveCheckout(ctx context.Context, r *checkoutspb.Remov
 // forge-checkouts and the settings of this service.
 type installation struct {
 	dataDir   string
+	codexPath string
 	checkouts *fakeCheckouts
 	args      []string
 }
 
 func newInstallation(t *testing.T) installation {
 	t.Helper()
+	fakeOpenAI(t)
 	bin := t.TempDir()
 	if err := os.WriteFile(filepath.Join(bin, "codex"), []byte(fakeCodex), 0o700); err != nil { //nolint:gosec // an executable test script.
 		t.Fatal(err)
@@ -198,6 +202,8 @@ func newInstallation(t *testing.T) installation {
 	t.Setenv("OPENAI_API_KEY", "client-credential")
 	t.Setenv("ANTHROPIC_API_KEY", "competing-client")
 	t.Setenv("CODEX_HOME", "/unselected/profile")
+	t.Setenv("CODEX_API_KEY", "synthetic-competing-codex-key")
+	t.Setenv("CODEX_ACCESS_TOKEN", "synthetic-competing-access-token")
 
 	dataDir := filepath.Join(t.TempDir(), "agents")
 	return installation{

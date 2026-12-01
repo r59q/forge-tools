@@ -46,8 +46,9 @@ const (
 // and limit settings.
 type settings struct {
 	servicekit.Settings
-	dataDirectory  string
-	delegationFile string
+	dataDirectory   string
+	delegationFile  string
+	codexDeviceAuth bool
 
 	// clients maps each enabled client to its binary, a path or a name
 	// looked up in PATH.
@@ -67,6 +68,7 @@ type settings struct {
 type flags struct {
 	tree                                                treeFlags
 	clients, roots                                      string
+	codexDeviceAuth                                     string
 	paths                                               map[string]*string
 	maxAgents, maxRunning, maxEvents, turnTimeout       string
 	streamTimeout                                       string
@@ -80,6 +82,7 @@ func parse(args []string, getenv func(string) string, help io.Writer) (settings,
 		fs.StringVar(&s.delegationFile, "delegation-token-file", env("DELEGATION_TOKEN_FILE", ""), "trusted gateway bearer file")
 		fs.StringVar(&s.dataDirectory, "data-dir", env("DATA_DIR", "./agents-data"), "durable agent data directory")
 		fs.StringVar(&f.clients, "clients", env("CLIENTS", "claude,codex,gemini"), "comma-separated clients to offer")
+		fs.StringVar(&f.codexDeviceAuth, "codex-device-auth", env("CODEX_DEVICE_AUTH", "false"), "enable Codex device sign-in")
 		for _, name := range []string{"claude", "codex", "gemini"} {
 			f.paths[name] = fs.String(name+"-path", env(strings.ToUpper(name)+"_PATH", name), name+" binary, a path or a name in PATH")
 		}
@@ -120,6 +123,9 @@ func (s *settings) finish(f flags) error {
 		return errors.New("invalid startup settings")
 	}
 	var err error
+	if s.codexDeviceAuth, err = strconv.ParseBool(f.codexDeviceAuth); err != nil {
+		return errors.New("invalid codex-device-auth")
+	}
 	if s.clients, err = clientsOf(f.clients, f.paths); err != nil {
 		return err
 	}
@@ -267,10 +273,11 @@ func run(ctx context.Context, s settings, ready func(grpcAddr, httpAddr net.Addr
 	}
 	workspaces.ScratchDir = filepath.Join(absolute, scratchDir)
 
-	credentials, err := s.credentials(absolute, clients)
+	credentials, closeCredentials, err := s.credentials(ctx, absolute, clients)
 	if err != nil {
 		return err
 	}
+	defer closeCredentials()
 	manager, err := agent.Open(ctx, agent.Config{
 		Store:       data,
 		Clients:     clients,

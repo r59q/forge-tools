@@ -57,6 +57,13 @@ func verify(t *testing.T, r *Registry, token, want string) {
 	}
 }
 
+func rejectedInvite(t *testing.T, r *Registry, invite string) {
+	t.Helper()
+	if token, err := r.Redeem(t.Context(), invite); !errors.Is(err, ErrInvite) || token != "" {
+		t.Fatal("invalid invite redeemed")
+	}
+}
+
 func checkPrivate(t *testing.T, dir string, secrets ...string) {
 	t.Helper()
 	entries, err := os.ReadDir(dir)
@@ -112,21 +119,24 @@ func TestEnrollmentAcrossRestarts(t *testing.T) {
 		t.Fatal("expected a separate subscriber token")
 	}
 	checkSecret(t, token)
-	for range 2 {
+	checkEnrolled := func(r *Registry) {
 		verify(t, r, legacyToken, "existing")
 		verify(t, r, token, "new")
 		verify(t, r, invite, "")
 		issueConflict(r, "new")
 		for _, invalid := range []string{invite, token, legacyToken, "unknown"} {
-			if got, err := r.Redeem(t.Context(), invalid); got != "" || !errors.Is(err, ErrInvite) {
-				t.Fatal("invalid redemption succeeded")
-			}
+			rejectedInvite(t, r, invalid)
 		}
 		checkPrivate(t, dir, invite, token, legacyToken)
-		if err := r.Close(); err != nil {
-			t.Fatal(err)
-		}
-		r = openRegistry(t, dir, legacy)
+	}
+	checkEnrolled(r)
+	if err := r.Close(); err != nil {
+		t.Fatal(err)
+	}
+	r = openRegistry(t, dir, legacy)
+	checkEnrolled(r)
+	if err := r.Close(); err != nil {
+		t.Fatal(err)
 	}
 	// Neither a legacy ID nor a legacy digest may shadow the enrolled account.
 	for _, mapping := range []string{
@@ -137,30 +147,30 @@ func TestEnrollmentAcrossRestarts(t *testing.T) {
 			t.Fatal("conflicting legacy configuration accepted")
 		}
 	}
-	verify(t, r, token, "new")
+	verify(t, openRegistry(t, dir, legacy), token, "new")
 }
 
 func TestExpiredInviteCanBeReissued(t *testing.T) {
 	dir := t.TempDir()
 	r := openRegistry(t, dir, "{}")
 	old, _ := issue(t, r, "alice")
+	issue(t, r, "retired")
 	if _, err := r.db.ExecContext(t.Context(), "UPDATE subscribers SET expires = unixepoch()"); err != nil {
 		t.Fatal(err)
 	}
+	rejectedInvite(t, r, old)
 	if err := r.Close(); err != nil {
 		t.Fatal(err)
 	}
-	r = openRegistry(t, dir, "{}")
-	if token, err := r.Redeem(t.Context(), old); !errors.Is(err, ErrInvite) || token != "" {
-		t.Fatal("expired invite redeemed after restart")
-	}
+	const legacyToken = "legacy fixture"
+	r = openRegistry(t, dir, fmt.Sprintf(`{"retired":"%x"}`, sha256.Sum256([]byte(legacyToken))))
+	verify(t, r, legacyToken, "retired")
+	rejectedInvite(t, r, old)
 	fresh, _ := issue(t, r, "alice")
 	if fresh == old {
 		t.Fatal("expired invite reused")
 	}
-	if token, err := r.Redeem(t.Context(), old); !errors.Is(err, ErrInvite) || token != "" {
-		t.Fatal("old invite redeemed after reissue")
-	}
+	rejectedInvite(t, r, old)
 	token, err := r.Redeem(t.Context(), fresh)
 	if err != nil {
 		t.Fatal(err)

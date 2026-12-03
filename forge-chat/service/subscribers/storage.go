@@ -57,7 +57,8 @@ func (r *Registry) initialize(ctx context.Context) error {
 	// holds the subscriber token digest and has no expiry.
 	_, err := r.db.ExecContext(ctx, `CREATE TABLE IF NOT EXISTS subscribers (
 		id TEXT PRIMARY KEY, digest BLOB NOT NULL UNIQUE, expires INTEGER
-	) STRICT`)
+	) STRICT;
+	DELETE FROM subscribers WHERE expires <= unixepoch();`)
 	if err != nil {
 		return ErrStorage
 	}

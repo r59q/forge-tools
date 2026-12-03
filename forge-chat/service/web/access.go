@@ -1,14 +1,11 @@
 package web
 
 import (
-	"crypto/sha256"
-	"encoding/hex"
-	"encoding/json"
-	"errors"
+	"context"
 	"io"
 	"net/http"
 
-	"github.com/r59q/forge-tools/forge-chat/service/store"
+	"github.com/r59q/forge-tools/forge-chat/service/subscribers"
 	"github.com/r59q/forge-tools/forge-core/forgeapi/forgeauth"
 	"github.com/r59q/forge-tools/forge-core/servicekit"
 	"google.golang.org/grpc/metadata"
@@ -24,42 +21,28 @@ const (
 type Delegation struct {
 	Operator    forgeauth.Credentials
 	Token       forgeauth.Credentials
-	subscribers map[[sha256.Size]byte]string
+	Subscribers *subscribers.Registry
 }
 
 // LoadSubscribers reads stable subject IDs and SHA-256 token digests from JSON at startup.
 func (d *Delegation) LoadSubscribers(r io.Reader) error {
-	var records map[string]string
-	dec := json.NewDecoder(r)
-	if dec.Decode(&records) != nil || records == nil || dec.Decode(new(any)) != io.EOF {
-		return errors.New("invalid subscriber registry")
+	registry, err := subscribers.ReadLegacy(r)
+	if err != nil {
+		return err
 	}
-	subjects := make(map[[sha256.Size]byte]string, len(records))
-	for id, digest := range records {
-		b, err := hex.DecodeString(digest)
-		if !store.ValidID(id) || err != nil || len(b) != sha256.Size {
-			return errors.New("invalid subscriber record")
-		}
-		key := [sha256.Size]byte(b)
-		if subjects[key] != "" {
-			return errors.New("subscriber credential must be unique")
-		}
-		subjects[key] = id
-	}
-	d.subscribers = subjects
+	d.Subscribers = registry
 	return nil
 }
 
-func (d *Delegation) subscriber(h http.Header) (string, bool) {
+func (d *Delegation) subscriber(ctx context.Context, h http.Header) (string, bool) {
 	values := h.Values(proofHeader)
 	if len(values) == 0 {
 		return "", true
 	}
-	if len(values) != 1 || values[0] == "" {
+	if len(values) != 1 || d.Subscribers == nil {
 		return "", false
 	}
-	id := d.subscribers[sha256.Sum256([]byte(values[0]))]
-	return id, id != ""
+	return d.Subscribers.Verify(ctx, values[0])
 }
 
 func authorized(r *http.Request, token forgeauth.Credentials) bool {

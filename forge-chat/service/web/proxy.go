@@ -76,7 +76,7 @@ func (p *AgentProxy) serve(w http.ResponseWriter, r *http.Request, mode access) 
 	ctx, cancel := context.WithTimeout(r.Context(), timeout)
 	defer cancel()
 
-	subject, valid := p.Delegation.subscriber(r.Header)
+	subject, valid := p.Delegation.subscriber(ctx, r.Header)
 	if !valid || mode.needsSubscriber && subject == "" {
 		http.Error(w, "Subscriber credential required", http.StatusForbidden)
 		return

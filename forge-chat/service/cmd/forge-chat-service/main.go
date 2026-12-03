@@ -33,7 +33,7 @@ func parse(args []string, getenv func(string) string, help io.Writer) (settings,
 	extra := func(flags *flag.FlagSet, env servicekit.Env) {
 		s.access.flags(flags, env)
 		flags.StringVar(&s.assets, "assets", env("ASSETS", "../frontend/dist/web"), "directory of prebuilt app assets")
-		flags.StringVar(&s.data, "data-dir", env("DATA_DIR", "./chat-data"), "directory for chat metadata")
+		flags.StringVar(&s.data, "data-dir", env("DATA_DIR", "./chat-data"), "directory for chat metadata and subscriber enrollments")
 		flags.StringVar(&upstream, "agents-url", env("AGENTS_URL", "http://127.0.0.1:8096"), "forge-agents REST base URL")
 		flags.StringVar(&s.agentsTokenFile, "agents-token-file", env("AGENTS_TOKEN_FILE", ""), "file containing the upstream bearer token")
 		flags.StringVar(&s.agentsTokenEnv, "agents-token-env", env("AGENTS_TOKEN_ENV", ""), "name of the upstream token variable")
@@ -95,9 +95,12 @@ func run(ctx context.Context, s settings) (err error) {
 		return err
 	}
 	proxy := web.NewAgentProxy(s.agentsURL, upstream, s.Timeout, s.streamTimeout)
-	proxy.Delegation, err = s.access.load(ctx)
+	proxy.Delegation, err = s.access.load(ctx, s.data)
 	if err != nil {
 		return err
+	}
+	if registry := proxy.Delegation.Subscribers; registry != nil {
+		defer func() { err = errors.Join(err, registry.Close()) }()
 	}
 	return (servicekit.Server{
 		GRPCAddress:  s.GRPCAddress,

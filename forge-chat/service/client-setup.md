@@ -88,12 +88,22 @@ Configure Forge Chat with these read-only files (or the corresponding flags).
 | `FORGE_CHAT_SUBSCRIBERS_FILE` | `--subscribers-file` | JSON object mapping stable subscriber IDs to hex SHA-256 token digests |
 
 Use distinct operator, chat, ordinary Agents and delegation bearers.
-Provision an independent random 32-byte credential per subscriber, for
-example with `openssl rand -hex 32`. Hash the exact text without a trailing
+For the optional legacy file, provision an independent random 32-byte
+credential per subscriber, for example with `openssl rand -hex 32`.
+Hash the exact text without a trailing
 newline. IDs use 1–64 letters, numbers, underscores or hyphens. Keep the
 same ID when rotating its credential. Restart Forge Chat after changing
-the subscriber file. Setup and account access are optional in a key-only
-deployment. SinterGuild uses its existing chat URL.
+the subscriber file.
+
+With delegation enabled, Forge Chat also stores enrollments in an owner-only
+`subscribers.db` under `FORGE_CHAT_DATA_DIR`. A service-local invite reserves
+one ID for ten minutes. Redeeming it once issues a separate subscriber token
+that works immediately. An expired invite can be reissued for the same ID.
+Forge Chat refuses to start if a legacy ID or digest overlaps an enrolled
+account or an unexpired invite.
+
+Setup and account access are optional in a key-only deployment. SinterGuild
+uses its existing chat URL.
 
 Forge Chat strips browser authority headers. Ordinary chat uses the existing
 Agents bearer. For operator or verified subscriber requests it sends the

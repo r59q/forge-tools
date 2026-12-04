@@ -24,12 +24,15 @@ shared access. The repository selection only supplies choices for new chats.
 
 ## Forge subscriber access
 
-After invite enrollment is deployed, operators can select **Create subscriber
-invite** in **Set up agent clients**, enter a stable subscriber ID, and copy
-the invite code for private delivery. A recipient opens **Connect Forge
-subscriber** from chat or client setup and selects **Redeem invite**. Each
-code can be used once. Save the issued subscriber token privately before
-continuing. The app returns to the originating screen connected.
+In **Set up agent clients**, the management operator selects **Create
+subscriber invite**, enters a stable subscriber ID, and copies the code for
+private delivery. The code expires after ten minutes and can be used once.
+
+On a fresh browser, choose **Sign in to chat** and enter the chat service
+token. From chat or client setup, open **Connect Forge subscriber** and
+select **Redeem invite**. Enter the code, save the issued subscriber token
+privately, and continue to connect this session. Repository selection is
+required only when starting a new repository chat.
 
 After reloading, sign in again and enter the saved token under **Connect
 Forge subscriber**. Existing subscribers can enter their legacy token there

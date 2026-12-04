@@ -35,7 +35,7 @@ export function mountInviteCreation(root: HTMLElement, operator: string, back: (
     send: (id, signal) => createSubscriberInvite(operator, id, signal),
     result: {
       heading: "Subscriber invite created",
-      hint: "Share this single-use code privately with the subscriber.",
+      hint: "Share this code privately with the subscriber. It expires in 10 minutes and can be used once.",
       label: "Invite code",
       copy: "Copy invite code",
       action: "Back to client setup",

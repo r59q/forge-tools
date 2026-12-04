@@ -21,15 +21,21 @@ export class Workspace {
     private readonly root: HTMLElement,
     private readonly repositories: readonly RepositoryIdentity[],
     private operator?: string,
+    private readonly repositorySetup?: () => void,
   ) {}
 
   /** Open the chat bearer prompt with a link to client setup. */
   signIn(): void {
     this.clearView();
+    const alternates = [{ label: "Set up agent clients", open: () => this.setup() }];
+    if (this.repositorySetup) alternates.push({ label: "Back to repository setup", open: this.repositorySetup });
     mountSignIn(this.root, {
       label: "Chat service token",
+      description: this.repositorySetup
+        ? "Connect a subscriber or open existing chats. To create a repository chat, complete repository setup first."
+        : undefined,
       action: "Open chats",
-      alternates: [{ label: "Set up agent clients", open: () => this.setup() }],
+      alternates,
       open: async token => {
         try {
           await httpChat({ baseURL: "/api/chat", token: () => token }).metadata(AbortSignal.timeout(10_000));

@@ -4,6 +4,7 @@ import type { RepositoryIdentity } from "../../connection/src/repository-picker.
 import { mountClientSetup } from "./client-setup.js";
 import { readyClients } from "./client-status.js";
 import type { ClientStatus } from "./client-status.js";
+import { mountInviteCreation, mountInviteRedemption } from "./invite-view.js";
 import { listConnections, managementTransport } from "./management.js";
 import { SetupAPI, setupDenied } from "./setup-api.js";
 import { mountSignIn } from "./sign-in.js";
@@ -28,7 +29,7 @@ export class Workspace {
     mountSignIn(this.root, {
       label: "Chat service token",
       action: "Open chats",
-      alternate: { label: "Set up agent clients", open: () => this.setup() },
+      alternates: [{ label: "Set up agent clients", open: () => this.setup() }],
       open: async token => {
         try {
           await httpChat({ baseURL: "/api/chat", token: () => token }).metadata(AbortSignal.timeout(10_000));
@@ -51,9 +52,14 @@ export class Workspace {
       this.operatorSignIn(onboarding);
       return;
     }
+    const backToSetup = () => this.setup(onboarding);
     this.leave = mountClientSetup(this.root, {
       operator, subscriber: this.subscriber, onboarding,
-      connectSubscriber: () => this.subscriberSignIn(operator, () => this.setup(onboarding), "Back to client setup"),
+      createInvite: () => {
+        this.clearView();
+        this.leave = mountInviteCreation(this.root, operator, backToSetup);
+      },
+      connectSubscriber: () => this.subscriberSignIn(operator, "setup", backToSetup),
       disconnectSubscriber: () => {
         this.subscriber = undefined;
         this.setup(onboarding);
@@ -68,7 +74,7 @@ export class Workspace {
     mountSignIn(this.root, {
       label: "Management operator token",
       action: "Open client setup",
-      alternate: { label: "Back", open: () => this.operator ? this.setup(onboarding) : this.resumeChats() },
+      alternates: [{ label: "Back", open: () => this.operator ? this.setup(onboarding) : this.resumeChats() }],
       open: async token => {
         if (!await listConnections(managementTransport(token))) return false;
         this.operator = token;
@@ -78,17 +84,27 @@ export class Workspace {
     });
   }
 
-  private subscriberSignIn(bearer: string, back: () => void, backLabel: string): void {
+  private subscriberSignIn(bearer: string, origin: "chat" | "setup", back: () => void): void {
     this.clearView();
+    const connect = (token: string) => {
+      this.subscriber = token;
+      back();
+    };
+    const redeem = () => {
+      this.leave = mountInviteRedemption(this.root, bearer, origin, connect, () => this.subscriberSignIn(bearer, origin, back));
+    };
     mountSignIn(this.root, {
+      heading: "Connect Forge subscriber",
       label: "Forge subscriber token",
-      description: "Use the subscriber credential issued by your Forge Chat administrator.",
+      description: "Enter your saved subscriber token or redeem an invite from your operator.",
       action: "Connect subscriber",
-      alternate: { label: backLabel, open: back },
+      alternates: [
+        { label: "Redeem invite", open: redeem },
+        { label: origin === "setup" ? "Back to client setup" : "Back to chats", open: back },
+      ],
       open: async token => {
         if (!await acceptAccess(() => new SetupAPI(bearer).listing(token))) return false;
-        this.subscriber = token;
-        back();
+        connect(token);
         return true;
       },
     });
@@ -139,7 +155,7 @@ export class Workspace {
         this.subscriber = undefined;
         this.resumeChats();
       } else {
-        this.subscriberSignIn(token, () => this.resumeChats(), "Back to chats");
+        this.subscriberSignIn(token, "chat", () => this.resumeChats());
       }
     });
   }

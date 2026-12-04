@@ -2,6 +2,8 @@
   padding: clamp(1rem, 5vw, 2rem);
 }
 
+.forge-chat-app .sign-in .copy-status:empty { display: none; }
+
 .forge-chat-app :is(.sign-in input, .sign-in button, .app-actions button, .client-setup input, .client-setup button) {
   min-height: 44px;
 }

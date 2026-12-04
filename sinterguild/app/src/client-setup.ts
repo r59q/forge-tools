@@ -9,6 +9,7 @@ interface SetupOptions {
   operator: string;
   subscriber?: string;
   onboarding: boolean;
+  createInvite: () => void;
   connectSubscriber: () => void;
   disconnectSubscriber: () => void;
   changeOperator: () => void;
@@ -157,17 +158,18 @@ class ClientSetup {
   }
 
   private renderActions(pending: boolean): void {
-    const { subscriber, onboarding, back, connectSubscriber, disconnectSubscriber, changeOperator } = this.options;
+    const { subscriber, onboarding, back, createInvite, connectSubscriber, disconnectSubscriber, changeOperator } = this.options;
     const refresh = button("Refresh readiness", () => void this.refresh());
     const subscriberAction = subscriber
       ? button("Disconnect Forge subscriber", disconnectSubscriber)
       : button("Connect Forge subscriber", connectSubscriber);
     const next = button(onboarding ? "Continue to chat sign-in" : "Back to chats", back, "primary");
+    const invite = button("Create subscriber invite", createInvite);
     const operator = button("Change operator token", changeOperator);
     next.disabled = this.busy || onboarding && !readyClients(this.shared, this.account).length;
-    operator.disabled = subscriberAction.disabled = this.busy;
+    invite.disabled = operator.disabled = subscriberAction.disabled = this.busy;
     refresh.disabled = this.busy || pending;
-    this.actions.replaceChildren(next, refresh, subscriberAction, operator);
+    this.actions.replaceChildren(next, refresh, subscriberAction, invite, operator);
   }
 }
 

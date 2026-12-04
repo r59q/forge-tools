@@ -18,6 +18,12 @@ const setupRoutes = {
   PUT: new RegExp(`^${client}/(?:key|source)$`),
   DELETE: new RegExp(`^${client}/key$`),
 };
+const invites = "/v1/subscriber-invites";
+const redeemInvite = `${invites}/redeem`;
+const chatPrefixes = [
+  ["/api/chat/", chatRoutes, [redeemInvite]],
+  ["/api/setup/", setupRoutes, [invites, redeemInvite]],
+];
 const types = {
   css: "text/css; charset=utf-8",
   html: "text/html; charset=utf-8",
@@ -49,9 +55,12 @@ async function dispatch(req, res, management, chat) {
     const path = pathname.slice("/api/management".length);
     return forward(req, res, new URL(path + search, management));
   }
-  for (const [prefix, routes] of [["/api/chat/", chatRoutes], ["/api/setup/", setupRoutes]]) {
+  for (const [prefix, routes, enrollment] of chatPrefixes) {
     if (!pathname.startsWith(prefix)) continue;
     const path = pathname.slice(prefix.length - 1);
+    if (method === "POST" && !search && enrollment.includes(path)) {
+      return forward(req, res, new URL(path, chat));
+    }
     if (Object.hasOwn(routes, method) && routes[method].test(path)) {
       return forward(req, res, new URL(path + search, chat), !path.startsWith("/v1/chat-metadata"));
     }

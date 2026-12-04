@@ -4,8 +4,10 @@ import (
 	"context"
 	"errors"
 	"flag"
+	"io"
 	"os"
 
+	"github.com/r59q/forge-tools/forge-chat/service/subscribers"
 	"github.com/r59q/forge-tools/forge-chat/service/web"
 	"github.com/r59q/forge-tools/forge-core/servicekit"
 )
@@ -20,7 +22,7 @@ func (f *delegationFiles) flags(flags *flag.FlagSet, env servicekit.Env) {
 	flags.StringVar(&f.subscribers, "subscribers-file", env("SUBSCRIBERS_FILE", ""), "subscriber IDs and token digests JSON file")
 }
 
-func (f delegationFiles) load(ctx context.Context) (web.Delegation, error) {
+func (f delegationFiles) load(ctx context.Context, dataDir string) (web.Delegation, error) {
 	var d web.Delegation
 	if f == (delegationFiles{}) {
 		return d, nil
@@ -39,14 +41,15 @@ func (f delegationFiles) load(ctx context.Context) (web.Delegation, error) {
 			return d, err
 		}
 	}
+	var legacy io.Reader
 	if f.subscribers != "" {
 		file, err := os.Open(f.subscribers)
 		if err != nil {
 			return d, errors.New("cannot open subscriber registry")
 		}
 		defer func() { _ = file.Close() }()
-		err = d.LoadSubscribers(file)
-		return d, err
+		legacy = file
 	}
-	return d, nil
+	d.Subscribers, err = subscribers.Open(ctx, dataDir, legacy)
+	return d, err
 }

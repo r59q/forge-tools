@@ -6,8 +6,9 @@ import { test } from "node:test";
 import { chromium } from "playwright";
 import {
   agentId, apiKey, chatToken, forgeToken, instruction, operatorToken, personal, replacementKey, reply, startFixture,
-  subscriberToken, target,
+  target,
 } from "./fixture.mjs";
+import { assertEnrollment, assertPrivate, createInvite, observeURLs, redeemInvite, rejectUsedInvite } from "./journey-enrollment.mjs";
 
 const phone = {
   viewport: { width: 320, height: 640 },
@@ -15,6 +16,7 @@ const phone = {
   hasTouch: true,
   executablePath: process.env.CHROMIUM_EXECUTABLE,
 };
+const clipboard = { ...phone, permissions: ["clipboard-read", "clipboard-write"] };
 
 test("touch onboarding reaches a repository chat and restores the selection after reopening", { timeout: 35_000 }, async t => {
   const { url, management, chat } = await startFixture(t);
@@ -105,15 +107,19 @@ test("a saved connection survives an interrupted setup and repository listing ca
   assert.equal(management.attempts.length, 1);
 });
 
-test("native sign-in handles denied access, cancellation, expiry and account billing", { timeout: 35_000 }, async t => {
+test("a setup invite connects Codex sign-in and account billing", { timeout: 35_000 }, async t => {
   const { url, chat } = await startFixture(t);
   const browser = await chromium.launch({ executablePath: phone.executablePath });
   t.after(() => browser.close());
-  const page = await openEntry(await browser.newContext(phone), url);
+  const page = await openEntry(await browser.newContext(clipboard), url);
+  const urls = observeURLs(page);
   await signIn(page, "Management operator token", "Begin setup", operatorToken);
   await setUpRepositories(page);
 
-  await connectSubscriber(page);
+  const subscriberId = "setup-recipient";
+  const inviteCode = await createInvite(page, subscriberId);
+  const token = await redeemInvite(page, inviteCode, "setup");
+  assert.equal(token, "fixture-subscriber-setup-recipient");
   Object.assign(chat.setup.shared.codex, { source: "environment", state: "ready", deploymentKey: true });
   await page.getByRole("button", { name: "Refresh readiness" }).tap();
   await clientCard(page, "Codex").getByText("Shared · Ready · Deployment API key").waitFor();
@@ -126,25 +132,78 @@ test("native sign-in handles denied access, cancellation, expiry and account bil
   const native = chat.requests.filter(({ url }) => url.includes("/sign-in"));
   assert.ok(native.length >= 5);
   assert.ok(native.every(({ headers }) => headers.authorization === `Bearer ${operatorToken}`
-    && headers["x-forge-subscriber-token"] === subscriberToken));
+    && headers["x-forge-subscriber-token"] === token));
   const agents = chat.requests.filter(({ url }) => url.startsWith("/v1/agents"));
   assert.ok(agents.every(({ headers }) => headers.authorization === `Bearer ${chatToken}`
-    && headers["x-forge-subscriber-token"] === subscriberToken));
+    && headers["x-forge-subscriber-token"] === token));
   assert.ok(chat.requests.filter(({ url }) => url === "/v1/chat-metadata")
     .every(({ headers }) => headers["x-forge-subscriber-token"] === undefined));
   assert.ok(!(await page.locator(".transcript").innerText()).includes("FIXTURE-CODE"));
-  await reopenAccountChat(page, chat);
+  await reloadChats(page);
+  await page.getByRole("button", { name: "Connect Forge subscriber" }).tap();
+  await reopenAccountChat(page, chat, token);
+  assertEnrollment(chat, subscriberId, inviteCode, "setup");
+  await assertPrivate(page, urls, inviteCode, token, forgeToken);
 });
 
-async function reopenAccountChat(page, chat) {
-  const requests = chat.requests.length;
-  const mutations = chat.setup.mutations.length;
+test("a chat recipient can redeem a copied invite and reconnect with the saved token", { timeout: 35_000 }, async t => {
+  const { url, management, chat } = await startFixture(t);
+  const browser = await chromium.launch({ executablePath: phone.executablePath });
+  t.after(() => browser.close());
+  const operator = await openEntry(await browser.newContext(clipboard), url);
+  const operatorURLs = observeURLs(operator);
+  await signIn(operator, "Management operator token", "Begin setup", operatorToken);
+  await setUpRepositories(operator);
+  const { origins } = await operator.context().storageState();
+  const page = await openEntry(await browser.newContext({ ...clipboard, storageState: { origins, cookies: [] } }), url);
+  const urls = observeURLs(page);
+  const subscriberId = "chat-recipient";
+  const expectedToken = "fixture-subscriber-chat-recipient";
+  // Give the chat recipient a ready provider account without running provider sign-in.
+  chat.setup.readySubscribers.add(expectedToken);
+  const inviteCode = await createInvite(operator, subscriberId);
+  const recipientRequests = chat.requests.length;
+  await signIn(page, "Chat service token", "Open chats", chatToken);
+  const token = await redeemInvite(page, inviteCode, "chat");
+  assert.equal(token, expectedToken);
+  await startConversation(page, "Codex · Provider account");
+  assertCreated(chat, "codex", "account");
+  await assertChatCannotOpenSetup(page);
+  const denied = management.requests.at(-1);
+  assert.equal(denied?.url, "/v1/connections");
+  assert.equal(denied?.headers.authorization, `Bearer ${chatToken}`);
+  assert.equal(chat.setup.mutations.length, 0);
+  const beforeReload = chat.requests.length;
+  await reloadChats(page);
+  assert.ok(chat.requests.slice(beforeReload).every(({ headers }) => headers["x-forge-subscriber-token"] === undefined));
+  await rejectUsedInvite(page, inviteCode, token);
+  assert.equal(await page.getByLabel("Forge subscriber token").inputValue(), "");
+  await reopenAccountChat(page, chat, token);
+  assertEnrollment(chat, subscriberId, inviteCode, "chat", 1);
+  assert.ok(chat.requests.slice(recipientRequests).every(({ headers }) => headers.authorization === `Bearer ${chatToken}`));
+  const create = chat.requests.find(({ method, url }) => method === "POST" && url === "/v1/agents");
+  assert.equal(create?.headers["x-forge-subscriber-token"], token);
+  await assertPrivate(operator, operatorURLs, inviteCode, token, forgeToken);
+  await assertPrivate(page, urls, inviteCode, token, forgeToken);
+});
+
+async function reloadChats(page) {
   await page.reload();
   await signIn(page, "Chat service token", "Open chats", chatToken);
   await page.getByText("No active chats.").waitFor();
-  await connectSubscriber(page);
+  await page.getByRole("button", { name: "Connect Forge subscriber" }).waitFor();
+}
+
+async function reopenAccountChat(page, chat, token) {
+  const requests = chat.requests.length;
+  const mutations = chat.setup.mutations.length;
+  await signIn(page, "Forge subscriber token", "Connect subscriber", "invalid-subscriber");
+  await page.getByRole("alert").getByText("The service did not accept this token.").waitFor();
+  await signIn(page, "Forge subscriber token", "Connect subscriber", token);
   await page.getByRole("button", { name: /codex · fixture-/ }).tap();
   await page.locator(".transcript").getByText(reply, { exact: true }).waitFor();
+  const stream = chat.requests.slice(requests).find(({ url }) => url === `/v1/agents/${agentId}/stream?after=0`);
+  assert.equal(stream?.headers["x-forge-subscriber-token"], token);
   await page.getByRole("button", { name: "Disconnect Forge subscriber" }).tap();
   await page.getByText("No active chats.").waitFor();
   assert.equal(await page.locator(".transcript").count(), 0);
@@ -196,18 +255,15 @@ async function rejectStaleChoice(page, chat) {
 }
 
 async function reopenSetup(page) {
-  await page.getByRole("button", { name: "Set up agent clients" }).tap();
-  await signIn(page, "Management operator token", "Open client setup", chatToken);
-  await page.getByRole("alert").getByText("The service did not accept this token.").waitFor();
+  await assertChatCannotOpenSetup(page);
   await signIn(page, "Management operator token", "Open client setup", operatorToken);
   await page.getByRole("heading", { name: "Set up agent clients" }).waitFor();
 }
 
-async function connectSubscriber(page) {
-  await page.getByRole("button", { name: "Connect Forge subscriber" }).tap();
-  await signIn(page, "Forge subscriber token", "Connect subscriber", "invalid-subscriber");
+async function assertChatCannotOpenSetup(page) {
+  await page.getByRole("button", { name: "Set up agent clients" }).tap();
+  await signIn(page, "Management operator token", "Open client setup", chatToken);
   await page.getByRole("alert").getByText("The service did not accept this token.").waitFor();
-  await signIn(page, "Forge subscriber token", "Connect subscriber", subscriberToken);
 }
 
 async function completeNativeSignIn(page, chat) {

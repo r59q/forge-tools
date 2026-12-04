@@ -2,7 +2,9 @@
 
 SinterGuild sends these requests to Forge Chat. The public setup prefix is
 `/api/setup`. Chat operations keep their `/api/chat` prefix. Remove the
-prefix to get the Forge Chat and Forge Agents REST path.
+prefix to get the Forge Chat REST path. Chat forwards provider setup to
+Forge Agents on the same REST paths. Chat verifies subscriber proofs locally
+and handles invites in its own registry.
 
 | Method and path | Request | Success response |
 | --- | --- | --- |
@@ -77,6 +79,38 @@ Create an account-backed chat with `POST /api/chat/v1/agents` and
 Send the subscriber credential again on later agent requests. A caller
 cannot supply the owner of the profile in a URL or request body.
 
+## Subscriber enrollment
+
+| Browser POST path | Browser bearer | JSON request | JSON response |
+| --- | --- | --- | --- |
+| `/api/setup/v1/subscriber-invites` | Management operator | `{"subscriberId":"…"}` | `{"inviteCode":"…"}` |
+| `/api/setup/v1/subscriber-invites/redeem` | Management operator | `{"inviteCode":"…"}` | `{"subscriberToken":"…"}` |
+| `/api/chat/v1/subscriber-invites/redeem` | Chat | `{"inviteCode":"…"}` | `{"subscriberToken":"…"}` |
+
+Each POST takes exactly one nonempty string field. Creation requires the
+management operator bearer. Forge Chat accepts either bearer on its
+redemption route. Redemption needs no subscriber proof and always takes
+the stable ID from the invite. Both routes require same-origin browser
+requests and reject query strings.
+
+An invite reserves the ID for ten minutes. IDs are case-sensitive and use
+1–64 ASCII letters, numbers, underscores or hyphens. A legacy or enrolled
+ID, or one with an outstanding invite, returns `409 Conflict`. After expiry
+the operator can issue a fresh code for the same ID. Each invite can be
+redeemed once. The issued token works immediately as `X-Forge-Subscriber-Token`.
+
+Missing or invalid bearer authority returns `401 Unauthorized`. Cross-origin
+posts return `403 Forbidden`. Malformed bodies, invalid IDs, query strings,
+and unknown, expired or used codes return `400 Bad Request`. An unavailable
+registry returns `503 Service Unavailable`.
+
+Both successful responses use `200 OK` and `Cache-Control: no-store`. Copy
+the invite and share it privately with the intended subscriber. Save the
+subscriber token securely when it is returned. A used invite cannot recover
+the token. During enrollment, send secrets only in request and response bodies.
+Keep them out of URLs and logs. Forge Chat returns them only in successful
+enrollment responses and keeps them out of requests to Forge Agents.
+
 ## Service authorization
 
 Configure Forge Chat with these read-only files (or the corresponding flags).
@@ -95,12 +129,10 @@ newline. IDs use 1–64 letters, numbers, underscores or hyphens. Keep the
 same ID when rotating its credential. Restart Forge Chat after changing
 the subscriber file.
 
-With delegation enabled, Forge Chat also stores enrollments in an owner-only
-`subscribers.db` under `FORGE_CHAT_DATA_DIR`. A service-local invite reserves
-one ID for ten minutes. Redeeming it once issues a separate subscriber token
-that works immediately. An expired invite can be reissued for the same ID.
-Forge Chat refuses to start if a legacy ID or digest overlaps an enrolled
-account or an unexpired invite.
+With delegation enabled, Forge Chat stores invite and subscriber token digests
+in an owner-only `subscribers.db` under `FORGE_CHAT_DATA_DIR`. Forge Chat
+refuses to start if a legacy ID or digest overlaps an enrolled account or an
+unexpired invite.
 
 Setup and account access are optional in a key-only deployment. SinterGuild
 uses its existing chat URL.

@@ -77,6 +77,21 @@ api "$setup_clients" |
   fail "SinterGuild accepted a chat token for setup"
 echo "ok: SinterGuild operator setup and chat authorization"
 
+# Exercise enrollment authorization without issuing an invite or contacting a provider.
+setup_invites="$sinterguild_url/api/setup/v1/subscriber-invites"
+chat_redeem="$sinterguild_url/api/chat/v1/subscriber-invites/redeem"
+invalid_subscriber='{"subscriberId":"invalid/id"}'
+[ "$(curl -sS -o /dev/null -w '%{http_code}' -H "Authorization: Bearer $chat_token" \
+  -H "Origin: $sinterguild_url" -H 'Content-Type: application/json' -d "$invalid_subscriber" "$setup_invites")" = 401 ] ||
+  fail "SinterGuild accepted chat authority for invite creation"
+[ "$(curl -sS -o /dev/null -w '%{http_code}' -H "Authorization: Bearer $token" \
+  -H "Origin: $sinterguild_url" -H 'Content-Type: application/json' -d "$invalid_subscriber" "$setup_invites")" = 400 ] ||
+  fail "SinterGuild operator invite validation"
+[ "$(curl -sS -o /dev/null -w '%{http_code}' -H "Authorization: Bearer $chat_token" \
+  -H "Origin: $sinterguild_url" -H 'Content-Type: application/json' -d '{}' "$chat_redeem")" = 400 ] ||
+  fail "SinterGuild chat redemption validation"
+echo "ok: SinterGuild subscriber enrollment authorization"
+
 # The reactor uses its configured webhook source and RabbitMQ, independent of forge state.
 FORGE_REACTOR_TEST_TOKEN=$(sed -n 's/^FORGE_REACTOR_TOKEN=//p' "$env_file") \
   FORGE_REACTOR_TEST_WEBHOOK_SECRET=$(sed -n 's/^FORGE_REACTOR_WEBHOOK_SECRET=//p' "$env_file") \

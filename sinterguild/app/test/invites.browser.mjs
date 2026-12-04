@@ -1,0 +1,166 @@
+import assert from "node:assert/strict";
+import { test } from "node:test";
+import { chromium } from "playwright";
+import { repositorySelectionKey } from "../dist/web/sinterguild/connection/src/repository-selection.js";
+import { chatToken, operatorToken, startFixture, subscriberToken, target } from "./fixture.mjs";
+
+const subscriberId = "fixture-stable-id";
+const inviteCode = "fixture-single-use-invite";
+const usedCode = "fixture-used-invite";
+const invites = "/v1/subscriber-invites";
+
+test("operators create and privately copy an invite in client setup", { timeout: 20_000 }, async t => {
+  const { page, calls } = await openApp(t, [
+    { status: 409, json: { message: `ID already reserved for ${inviteCode}` } },
+    { json: { inviteCode } },
+  ]);
+  await openSetup(page);
+  await action(page, "Create subscriber invite").click();
+  const id = page.getByLabel("Stable subscriber ID");
+  await id.fill(subscriberId);
+  await action(page, "Create invite").click();
+  const error = page.getByRole("alert").getByText(/Could not create the invite/);
+  await error.waitFor();
+  assert.ok(!(await error.textContent()).includes(inviteCode));
+  assert.equal(await page.getByLabel("Invite code").count(), 0);
+  assert.equal(await id.inputValue(), subscriberId);
+  await action(page, "Create invite").click();
+  await assertCopy(page, "Invite code", "Copy invite code", inviteCode);
+  await action(page, "Back to client setup").click();
+  await action(page, "Connect Forge subscriber").waitFor();
+  assert.equal(await page.getByLabel("Invite code").count(), 0);
+  const request = enrollmentRequest("setup", operatorToken, invites, { subscriberId });
+  assert.deepEqual(calls, [request, request]);
+});
+
+for (const origin of ["chat", "setup"]) {
+  test(`redeeming from ${origin} shows the token once and connects on return`, { timeout: 20_000 }, async t => {
+    const { page, calls, chat } = await openApp(t, [{ json: { subscriberToken } }]);
+    if (origin === "chat") await openChats(page);
+    else await openSetup(page);
+    await openRedemption(page);
+    await page.getByLabel("Invite code").fill(inviteCode);
+    await action(page, "Redeem invite").click();
+    await assertCopy(page, "Forge subscriber token", "Copy subscriber token", subscriberToken);
+    const resume = origin === "chat" ? "Continue to chats" : "Continue to client setup";
+    await action(page, resume).click();
+    await action(page, "Disconnect Forge subscriber").waitFor();
+    assert.equal(await page.getByLabel("Forge subscriber token").count(), 0);
+    const bearer = origin === "chat" ? chatToken : operatorToken;
+    assert.deepEqual(calls, [enrollmentRequest(origin, bearer, `${invites}/redeem`, { inviteCode })]);
+    if (origin === "chat") {
+      await assertDeviceSignIn(page, chat);
+      await action(page, "Back to chats").click();
+      await action(page, "Disconnect Forge subscriber").waitFor();
+      await action(page, "Sign out").click();
+      await openChats(page);
+    } else {
+      await page.getByText("Account · Needs setup · Provider account").waitFor();
+      await page.reload();
+      await openChats(page);
+    }
+    await action(page, "Connect Forge subscriber").waitFor();
+    assert.equal(await action(page, "Disconnect Forge subscriber").count(), 0);
+  });
+}
+
+test("a failed redemption leaves the workspace disconnected", { timeout: 20_000 }, async t => {
+  const { page, calls, chat } = await openApp(t, [{ status: 410, json: { message: `Rejected ${usedCode}` } }]);
+  await openChats(page);
+  await openRedemption(page);
+  const code = page.getByLabel("Invite code");
+  await code.fill(usedCode);
+  await action(page, "Redeem invite").click();
+  const error = page.getByRole("alert").getByText(/Could not redeem the invite/);
+  await error.waitFor();
+  assert.ok(!(await error.textContent()).includes(usedCode));
+  assert.equal(await code.inputValue(), "");
+  await action(page, "Back to subscriber connection").click();
+  await page.getByLabel("Forge subscriber token").waitFor();
+  await action(page, "Back to chats").click();
+  await action(page, "Connect Forge subscriber").waitFor();
+  assert.equal(await action(page, "Disconnect Forge subscriber").count(), 0);
+  assert.ok(chat.requests.every(({ headers }) => !headers["x-forge-subscriber-token"]));
+  assert.deepEqual(calls, [enrollmentRequest("chat", chatToken, `${invites}/redeem`, { inviteCode: usedCode })]);
+});
+
+async function openApp(t, replies) {
+  const { url, chat } = await startFixture(t);
+  const browser = await chromium.launch({ executablePath: process.env.CHROMIUM_EXECUTABLE });
+  const context = await browser.newContext({ permissions: ["clipboard-read", "clipboard-write"] });
+  const storage = [repositorySelectionKey("sinterguild"), JSON.stringify([target])];
+  await context.addInitScript(([key, value]) => localStorage.setItem(key, value), storage);
+  const page = await context.newPage();
+  page.setDefaultTimeout(5_000);
+  const calls = [];
+  await page.route(/\/subscriber-invites(?:[/?]|$)/, async route => {
+    const request = route.request();
+    const path = new URL(request.url());
+    const headers = await request.allHeaders();
+    calls.push([path.pathname + path.search, request.method(), headers.authorization, request.postDataJSON()]);
+    await route.fulfill(replies.shift() ?? { status: 500 });
+  });
+  const logs = [];
+  const urls = [];
+  page.on("console", message => logs.push(message.text()));
+  page.on("pageerror", error => logs.push(error.message));
+  page.on("request", request => urls.push(request.url()));
+  t.after(async () => {
+    try {
+      assert.deepEqual(await page.evaluate(() => [Object.entries(localStorage), sessionStorage.length]), [[storage], 0]);
+      for (const secret of [inviteCode, subscriberToken, usedCode, operatorToken, chatToken]) {
+        assert.ok([...logs, ...urls, page.url()].every(value => !value.includes(secret)));
+      }
+    } finally {
+      await browser.close();
+    }
+  });
+  await page.goto(url);
+  return { page, calls, chat };
+}
+
+function enrollmentRequest(origin, bearer, path, body) {
+  return [`/api/${origin}${path}`, "POST", `Bearer ${bearer}`, body];
+}
+
+async function assertCopy(page, label, copy, secret) {
+  const value = page.getByLabel(label);
+  await value.waitFor();
+  assert.equal(await value.inputValue(), secret);
+  await action(page, copy).click();
+  await page.getByRole("status").getByText("Copied to clipboard.").waitFor();
+  assert.equal(await page.evaluate(() => navigator.clipboard.readText()), secret);
+}
+
+async function assertDeviceSignIn(page, chat) {
+  await openSetup(page);
+  await action(page, "Start provider sign-in").click();
+  await page.getByRole("status").getByText(/Provider sign-in is pending/).waitFor();
+  const proof = chat.requests.find(({ url }) => url === "/v1/clients?source=account");
+  assert.equal(proof?.headers.authorization, `Bearer ${chatToken}`);
+  assert.equal(proof?.headers["x-forge-subscriber-token"], subscriberToken);
+  const device = chat.requests.find(({ url }) => url === "/v1/clients/codex/sign-in/start");
+  assert.equal(device?.headers.authorization, `Bearer ${operatorToken}`);
+  assert.equal(device?.headers["x-forge-subscriber-token"], subscriberToken);
+}
+
+async function openRedemption(page) {
+  await action(page, "Connect Forge subscriber").click();
+  await page.getByLabel("Forge subscriber token").waitFor();
+  await action(page, "Redeem invite").click();
+}
+
+async function openChats(page) {
+  await page.getByLabel("Chat service token").fill(chatToken);
+  await action(page, "Open chats").click();
+}
+
+async function openSetup(page) {
+  await action(page, "Set up agent clients").click();
+  await page.getByLabel("Management operator token").fill(operatorToken);
+  await action(page, "Open client setup").click();
+}
+
+function action(page, name) {
+  return page.getByRole("button", { name, exact: true });
+}

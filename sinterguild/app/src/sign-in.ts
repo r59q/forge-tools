@@ -4,8 +4,9 @@ interface SignInOptions {
   label: string;
   action: string;
   open: (token: string) => Promise<boolean>;
+  heading?: string;
   description?: string;
-  alternate?: { label: string; open: () => void };
+  alternates?: readonly { label: string; open: () => void }[];
 }
 
 /** Prompt for a token and leave the form in place when authentication fails. */
@@ -15,17 +16,19 @@ export function mountSignIn(root: HTMLElement, options: SignInOptions): void {
   const token = form.querySelector("input")!;
   const button = form.querySelector("button")!;
   const error = form.querySelector('[role="alert"]')!;
+  const heading = form.querySelector("h1")!;
   form.querySelector("label span")!.textContent = options.label;
-  if (options.description) form.querySelector("h1")!.after(element("p", "", options.description));
+  if (options.heading) heading.textContent = options.heading;
+  if (options.description) heading.after(element("p", "", options.description));
   button.textContent = options.action;
-  const alternate = options.alternate && actionButton(options.alternate.label, options.alternate.open);
-  if (alternate) form.append(alternate);
+  const alternates = options.alternates?.map(({ label, open }) => actionButton(label, open)) ?? [];
+  form.append(...alternates);
   form.addEventListener("submit", async event => {
     event.preventDefault();
     const value = token.value.trim();
     if (button.disabled || !value) return;
     button.disabled = true;
-    if (alternate) alternate.disabled = true;
+    alternates.forEach(alternate => { alternate.disabled = true; });
     token.value = "";
     error.textContent = "";
     try {
@@ -35,7 +38,7 @@ export function mountSignIn(root: HTMLElement, options: SignInOptions): void {
       error.textContent = "Could not reach the service. Try again.";
     }
     button.disabled = false;
-    if (alternate) alternate.disabled = false;
+    alternates.forEach(alternate => { alternate.disabled = false; });
     token.focus();
   });
   root.replaceChildren(form);

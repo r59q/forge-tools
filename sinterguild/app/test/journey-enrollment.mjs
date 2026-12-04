@@ -1,0 +1,95 @@
+import assert from "node:assert/strict";
+import { chatToken, invitesPath, operatorToken, redeemPath } from "./fixture.mjs";
+
+export async function createInvite(page, subscriberId) {
+  await action(page, "Create subscriber invite").tap();
+  await page.getByLabel("Stable subscriber ID").fill(subscriberId);
+  const { inviteCode } = await submitEnrollment(page, "Create invite", `/api/setup${invitesPath}`);
+  const code = await copySecret(page, "Invite code", "Copy invite code", inviteCode);
+  await action(page, "Back to client setup").tap();
+  return code;
+}
+
+export async function redeemInvite(page, inviteCode, origin) {
+  await enterCode(page, inviteCode);
+  const { subscriberToken } = await submitEnrollment(page, "Redeem invite", `/api/${origin}${redeemPath}`);
+  const saved = await copySecret(page, "Forge subscriber token", "Copy subscriber token", subscriberToken);
+  await action(page, origin === "chat" ? "Continue to chats" : "Continue to client setup").tap();
+  await action(page, "Disconnect Forge subscriber").waitFor();
+  assert.equal(await page.getByLabel("Forge subscriber token").count(), 0);
+  return saved;
+}
+
+export async function rejectUsedInvite(page, inviteCode, token) {
+  await enterCode(page, inviteCode);
+  const [response] = await Promise.all([
+    page.waitForResponse(reply => new URL(reply.url()).pathname === `/api/chat${redeemPath}`),
+    action(page, "Redeem invite").tap(),
+  ]);
+  assert.equal(response.status(), 400);
+  const error = page.getByRole("alert").getByText(/Could not redeem the invite/);
+  await error.waitFor();
+  assert.ok(!(await error.innerText()).includes(inviteCode));
+  assert.ok(!(await error.innerText()).includes(token));
+  assert.equal(await page.getByLabel("Invite code").inputValue(), "");
+  await action(page, "Back to subscriber connection").tap();
+}
+
+export function assertEnrollment(chat, subscriberId, inviteCode, origin, reuses = 0) {
+  const create = enrollmentRequest(invitesPath, operatorToken, { subscriberId });
+  const redeem = enrollmentRequest(redeemPath, origin === "chat" ? chatToken : operatorToken, { inviteCode });
+  assert.deepEqual(chat.enrollment.requests, [create, ...Array(1 + reuses).fill(redeem)]);
+}
+
+export function observeURLs(page) {
+  const urls = [];
+  page.on("request", request => urls.push(request.url()));
+  page.on("framenavigated", frame => urls.push(frame.url()));
+  return urls;
+}
+
+export async function assertPrivate(page, urls, ...secrets) {
+  const persisted = await page.context().storageState({ indexedDB: true });
+  const session = await page.evaluate(() => JSON.stringify(Object.entries(sessionStorage)));
+  const alerts = await page.getByRole("alert").allTextContents();
+  for (const secret of [operatorToken, chatToken, ...secrets]) {
+    assert.ok([...urls, page.url(), JSON.stringify(persisted), session, ...alerts].every(value => !value.includes(secret)));
+  }
+}
+
+async function enterCode(page, inviteCode) {
+  await action(page, "Connect Forge subscriber").tap();
+  await action(page, "Redeem invite").tap();
+  await page.getByLabel("Invite code").fill(inviteCode);
+}
+
+async function submitEnrollment(page, actionName, path) {
+  const [response] = await Promise.all([
+    page.waitForResponse(reply => new URL(reply.url()).pathname === path),
+    action(page, actionName).tap(),
+  ]);
+  assert.equal(response.status(), 200);
+  assert.equal(response.headers()["cache-control"], "no-store");
+  assert.match(response.headers()["content-type"], /^application\/json\b/);
+  return response.json();
+}
+
+async function copySecret(page, label, name, secret) {
+  assert.ok(secret);
+  const value = page.getByLabel(label);
+  await value.waitFor();
+  assert.equal(await value.inputValue(), secret);
+  await action(page, name).tap();
+  await page.getByRole("status").getByText("Copied to clipboard.").waitFor();
+  const copied = await page.evaluate(() => navigator.clipboard.readText());
+  assert.equal(copied, secret);
+  return copied;
+}
+
+function enrollmentRequest(url, bearer, body) {
+  return { url, bearer: `Bearer ${bearer}`, body, proof: undefined };
+}
+
+function action(page, name) {
+  return page.getByRole("button", { name, exact: true });
+}

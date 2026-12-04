@@ -6,6 +6,8 @@ export const operatorToken = "fixture-management-operator";
 export const chatToken = "fixture-chat-access";
 export const forgeToken = "fixture-forge-accepted";
 export const subscriberToken = "fixture-forge-subscriber";
+export const invitesPath = "/v1/subscriber-invites";
+export const redeemPath = `${invitesPath}/redeem`;
 export const apiKey = "fixture-verified-key";
 export const replacementKey = "fixture-replacement-key";
 export const instruction = "Use provider verification code FIXTURE-CODE. <b>Provider text</b>";
@@ -36,11 +38,11 @@ async function serve(t, server) {
   return `http://127.0.0.1:${server.address().port}`;
 }
 
-function fixtureServer(token, handler, setup) {
+function fixtureServer(token, handler, extraHandler) {
   const requests = [];
   const server = createServer((req, res) => {
     requests.push({ method: req.method, url: req.url, headers: req.headers });
-    const handle = setup && req.url.startsWith("/v1/clients") ? setup.handle : handler;
+    const handle = extraHandler?.(req) ?? handler;
     if (handle === handler && req.headers.authorization !== `Bearer ${token}`) return send(res, 401, {});
     void handle(req, res).catch(error => res.destroy(error));
   });
@@ -78,7 +80,9 @@ function chatFixture() {
   const agents = [];
   const events = [];
   const streams = new Set();
-  const setup = setupFixture();
+  const enrollment = inviteFixture();
+  const subscriber = req => enrollment.tokens.has(req.headers["x-forge-subscriber-token"]);
+  const setup = setupFixture(subscriber);
   const service = fixtureServer(chatToken, async (req, res) => {
     if (req.url === "/v1/chat-metadata") return send(res, 200, { chats: [] });
     if (req.url === "/v1/agents" && req.method === "GET") {
@@ -92,7 +96,7 @@ function chatFixture() {
       agents.push(agent);
       return send(res, 200, agent);
     }
-    if (requiresSubscriber(req, agents[0])) return send(res, 403, {});
+    if (requiresSubscriber(req, agents[0]) && !subscriber(req)) return send(res, 403, {});
     if (req.url === `/v1/agents/${agentId}/stream?after=0` && agents.length) {
       res.writeHead(200, { "Content-Type": "application/x-ndjson" });
       res.flushHeaders();
@@ -110,11 +114,47 @@ function chatFixture() {
       return send(res, 200, agent);
     }
     return send(res, 404, {});
-  }, setup);
-  return { ...service, creates, messages, streams, setup };
+  }, req => {
+    if (req.url.startsWith("/v1/clients")) return setup.handle;
+    if ([invitesPath, redeemPath].includes(req.url)) return enrollment.handle;
+  });
+  return { ...service, creates, messages, streams, setup, enrollment };
 }
 
-function setupFixture() {
+function inviteFixture() {
+  const reserved = new Set();
+  const pending = new Map();
+  const tokens = new Set([subscriberToken]);
+  const requests = [];
+  async function handle(req, res) {
+    const { method, url, headers } = req;
+    const create = url === invitesPath;
+    const bearer = headers.authorization;
+    if (method !== "POST") return send(res, 405, {});
+    if (bearer !== `Bearer ${operatorToken}` && (create || bearer !== `Bearer ${chatToken}`)) {
+      return send(res, 401, {});
+    }
+    const body = await readJSON(req);
+    requests.push({ url, bearer, body, proof: headers["x-forge-subscriber-token"] });
+    if (create) {
+      const { subscriberId } = body;
+      if (reserved.has(subscriberId)) return send(res, 409, {});
+      reserved.add(subscriberId);
+      const inviteCode = `fixture-invite-${subscriberId}`;
+      pending.set(inviteCode, `fixture-subscriber-${subscriberId}`);
+      return send(res, 200, { inviteCode });
+    }
+    const { inviteCode } = body;
+    const token = pending.get(inviteCode);
+    // Echo a rejected value to exercise the browser's safe error display.
+    if (!pending.delete(inviteCode)) return send(res, 400, { message: `Rejected ${inviteCode}` });
+    tokens.add(token);
+    return send(res, 200, { subscriberToken: token });
+  }
+  return { handle, requests, tokens };
+}
+
+function setupFixture(subscriber) {
   const shared = {
     gemini: { client: "gemini", source: "environment", state: "needs_setup", deploymentKey: false, canSaveKey: true, canSignIn: false },
     claude: {
@@ -123,7 +163,8 @@ function setupFixture() {
     codex: { client: "codex", source: "environment", state: "needs_setup", deploymentKey: false, canSaveKey: true, canSignIn: true },
   };
   const account = { ...shared.codex, source: "account" };
-  const setup = { shared, account, saved: new Set(), phase: "cancelled", nextPhase: "pending", mutations: [], handle };
+  const readySubscribers = new Set();
+  const setup = { shared, readySubscribers, saved: new Set(), phase: "cancelled", nextPhase: "pending", mutations: [], handle };
   async function handle(req, res) {
     const operator = req.headers.authorization === `Bearer ${operatorToken}`;
     const listing = req.url === "/v1/clients" || req.url === "/v1/clients?source=account";
@@ -131,12 +172,14 @@ function setupFixture() {
     if (req.url === "/v1/clients") return send(res, 200, { clients: Object.values(shared) });
     if (req.url === "/v1/clients?source=account") {
       if (!subscriber(req)) return send(res, 403, {});
-      return send(res, 200, { clients: [account] });
+      const state = readySubscribers.has(req.headers["x-forge-subscriber-token"]) ? "ready" : "needs_setup";
+      return send(res, 200, { clients: [{ ...account, state }] });
     }
     const [, , , name, route, action] = req.url.split("/");
     const status = shared[name];
     if (!status) return send(res, 404, {});
-    if (route === "sign-in") return nativeFixture(setup, req, res, name, action);
+    if (route === "sign-in" && subscriber(req)) return nativeFixture(setup, req, res, name, action);
+    if (route === "sign-in") return send(res, 403, {});
     if (route === "key") return keyFixture(setup, req, res, status);
     if (route === "source") {
       const { source } = await readJSON(req);
@@ -148,12 +191,8 @@ function setupFixture() {
   return setup;
 }
 
-function subscriber(req) {
-  return req.headers["x-forge-subscriber-token"] === subscriberToken;
-}
-
 function requiresSubscriber(req, agent) {
-  return req.url.startsWith(`/v1/agents/${agentId}`) && agent?.credentialSource === "account" && !subscriber(req);
+  return req.url.startsWith(`/v1/agents/${agentId}`) && agent?.credentialSource === "account";
 }
 
 async function keyFixture(setup, req, res, status) {
@@ -173,13 +212,14 @@ async function keyFixture(setup, req, res, status) {
 }
 
 async function nativeFixture(setup, req, res, name, action) {
-  if (!subscriber(req)) return send(res, 403, {});
   if (name !== "codex") return send(res, 404, {});
   for await (const _part of req) return send(res, 400, {});
   if (action) setup.mutations.push([req.method, req.url]);
   const transitions = { start: "pending", cancel: "cancelled", "sign-out": "cancelled" };
   setup.phase = action ? transitions[action] : setup.nextPhase;
-  setup.account.state = setup.phase === "completed" ? "ready" : "needs_setup";
+  const token = req.headers["x-forge-subscriber-token"];
+  if (setup.phase === "completed") setup.readySubscribers.add(token);
+  else setup.readySubscribers.delete(token);
   return send(res, 200, { phase: setup.phase, instruction });
 }
 

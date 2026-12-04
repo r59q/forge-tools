@@ -99,12 +99,13 @@ creation and uses the current credential for that method.
 | Claude Code 2.1.326 | Anthropic API keys need Models read and Messages access. The pin's subscription flow needs a private Claude terminal to complete browser authorization. Both Compose deployments default to key setup. An installation offering a private subscriber terminal can enable the assisted flow. [Assisted operator procedure](../../forge-agents/service/README.md#claude-setup) · [Pinned verification](../../forge-agents/service/claude-auth-verification.md) |
 | Gemini CLI 0.68.0 | Use a Gemini Developer API key from Google AI Studio. Allow Agents outbound HTTPS to `generativelanguage.googleapis.com`. Google sign-in is unavailable here. The callback targets the browser's loopback and the manual flow requires an interactive CLI. [Pinned verification](../../forge-agents/service/gemini-auth-verification.md) |
 
-After invite enrollment is deployed, provision new subscribers in
-**Set up agent clients**. Choose **Create subscriber invite**, enter a stable
-subscriber ID, and deliver the code privately to the subscriber. The
-subscriber selects **Connect Forge subscriber** from chat or client setup,
-then **Redeem invite**. The code is single-use. The subscriber saves the
-issued token privately before continuing to the originating screen.
+To provision a subscriber, open **Set up agent clients** with the management
+operator token. Choose **Create subscriber invite**, enter a stable subscriber
+ID, and deliver the ten-minute, single-use code privately to the subscriber.
+With a fresh browser, the subscriber chooses **Sign in to chat** and enters
+the chat service token. From chat or client setup, they select **Connect Forge
+subscriber**, then **Redeem invite**, and save the issued token privately
+before continuing.
 After a reload, sign in again and enter the saved token under **Connect
 Forge subscriber**. **Disconnect Forge subscriber** returns to shared chats.
 Codex device sign-in requires the management operator token in client setup
@@ -125,7 +126,9 @@ Compose supplies the management operator bearer to Forge Chat as a file
 and shares a generated `FORGE_AGENTS_DELEGATION_TOKEN` between Chat and Agents.
 When rotating the management token, recreate Forge Chat along with management.
 When rotating the delegation bearer, recreate Chat and Agents together.
-Keep the Agents volume across rollouts. It holds shared key configuration,
+Keep the Chat volume across rollouts. Its private `/chat-data/subscribers.db`
+holds enrolled subscriber IDs, credential digests, and outstanding invites.
+Keep the Agents volume as well. It holds shared key configuration,
 selected methods, transcripts and subscriber profiles. CLI processes use
 private homes under `/agents-data/credentials`. The image's `/home/agent`
 is the service home. Use a dedicated installation per trust boundary

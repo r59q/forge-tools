@@ -3,6 +3,7 @@ import { test } from "node:test";
 import { chromium } from "playwright";
 import { repositorySelectionKey } from "../dist/web/sinterguild/connection/src/repository-selection.js";
 import { chatToken, operatorToken, startFixture, subscriberToken, target } from "./fixture.mjs";
+import { assertEnrollment, assertPrivate, observeURLs, redeemInvite } from "./journey-enrollment.mjs";
 
 const subscriberId = "fixture-stable-id";
 const inviteCode = "fixture-single-use-invite";
@@ -26,11 +27,42 @@ test("operators create and privately copy an invite in client setup", { timeout:
   assert.equal(await id.inputValue(), subscriberId);
   await action(page, "Create invite").click();
   await assertCopy(page, "Invite code", "Copy invite code", inviteCode);
+  await page.getByText(/expires in 10 minutes/).waitFor();
   await action(page, "Back to client setup").click();
   await action(page, "Connect Forge subscriber").waitFor();
   assert.equal(await page.getByLabel("Invite code").count(), 0);
   const request = enrollmentRequest("setup", operatorToken, invites, { subscriberId });
   assert.deepEqual(calls, [request, request]);
+});
+
+test("a fresh browser can redeem a chat invite before repository setup", { timeout: 20_000 }, async t => {
+  const { url, management, chat } = await startFixture(t);
+  const issued = await fetch(`${url}/api/setup${invites}`, {
+    method: "POST",
+    headers: { Authorization: `Bearer ${operatorToken}`, "Content-Type": "application/json" },
+    body: JSON.stringify({ subscriberId }),
+  });
+  assert.equal(issued.status, 200);
+  const { inviteCode: code } = await issued.json();
+
+  const browser = await chromium.launch({ executablePath: process.env.CHROMIUM_EXECUTABLE });
+  t.after(() => browser.close());
+  const page = await browser.newPage({ hasTouch: true, permissions: ["clipboard-read", "clipboard-write"] });
+  page.setDefaultTimeout(5_000);
+  const urls = observeURLs(page);
+  await page.goto(url);
+  await action(page, "Sign in to chat").click();
+  await openChats(page);
+  const token = await redeemInvite(page, code, "chat");
+  assertEnrollment(chat, subscriberId, code, "chat");
+  assert.ok(chat.requests.some(({ url, headers }) => url === "/v1/clients?source=account"
+    && headers.authorization === `Bearer ${chatToken}` && headers["x-forge-subscriber-token"] === token));
+  await assertPrivate(page, urls, code, token);
+  assert.equal(await page.evaluate(() => localStorage.length), 0);
+  await action(page, "Sign out").click();
+  await action(page, "Back to repository setup").click();
+  await page.getByLabel("Management operator token").waitFor();
+  assert.equal(management.requests.length, 0);
 });
 
 for (const origin of ["chat", "setup"]) {

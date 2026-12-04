@@ -14,6 +14,7 @@ function openSetup(): void {
   mountSignIn(root, {
     label: "Management operator token",
     action: "Begin setup",
+    alternates: [{ label: "Sign in to chat", open: () => new Workspace(root, selection, undefined, openSetup).signIn() }],
     async open(token) {
       const managementFetch = managementTransport(token);
       const connections = await listConnections(managementFetch);

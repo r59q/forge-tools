@@ -20,10 +20,27 @@ reload the repository list if it is unavailable or empty.
 The app saves the repository identities in local storage for this origin.
 Later visits start at chat sign-in. Reopen **Set up agent clients** from
 sign-in or chat using the management operator token. The chat token grants
-shared access. To resume an account chat, sign in to chat, choose **Connect
-Forge subscriber** and enter your subscriber credential. **Disconnect Forge
-subscriber** returns to shared chats.
-The repository selection only supplies choices for new chats.
+shared access. The repository selection only supplies choices for new chats.
+
+## Forge subscriber access
+
+After invite enrollment is deployed, operators can select **Create subscriber
+invite** in **Set up agent clients**, enter a stable subscriber ID, and copy
+the invite code for private delivery. A recipient opens **Connect Forge
+subscriber** from chat or client setup and selects **Redeem invite**. Each
+code can be used once. Save the issued subscriber token privately before
+continuing. The app returns to the originating screen connected.
+
+After reloading, sign in again and enter the saved token under **Connect
+Forge subscriber**. Existing subscribers can enter their legacy token there
+too. Keep the same stable ID when rotating a legacy credential so account
+profiles and chats stay linked. **Disconnect Forge subscriber** returns to
+shared chats.
+
+For Codex device sign-in, open **Set up agent clients** with the management
+operator token and connect the subscriber. Device sign-in requires separate
+operator authorization as well as subscriber proof, including when the
+subscriber redeemed an invite from chat.
 
 ## Build and test
 
@@ -38,8 +55,8 @@ npm run test:browser
 ```
 
 Set `CHROMIUM_EXECUTABLE` to use an installed Chromium. The headless browser
-test drives the built app through the same gateway used by Compose, with
-deterministic management and chat services.
+tests use deterministic management and chat services and synthetic
+enrollment responses.
 
 Run `npm start` after building. By default the app listens at
 `http://127.0.0.1:8098/` and forwards to the management and chat ports
@@ -62,6 +79,12 @@ The same-origin gateway forwards client credential setup under
 `/api/setup/v1/clients` to Forge Chat. Its [wire contract](../../forge-chat/service/client-setup.md)
 describes each route, the operator bearer and the additional subscriber
 proof for native sign-in and account-backed chat.
+
+Invite creation posts `subscriberId` to `/api/setup/v1/subscriber-invites`
+with the operator bearer. Redemption posts `inviteCode` to
+`/api/setup/v1/subscriber-invites/redeem` or
+`/api/chat/v1/subscriber-invites/redeem` with the originating screen's bearer.
+The non-cacheable responses carry `inviteCode` or `subscriberToken` in JSON.
 
 The gateway forwards management connection and repository requests under
 `/api/management/v1/` and chat metadata and agent requests under `/api/chat/v1/`.

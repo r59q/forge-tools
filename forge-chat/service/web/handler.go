@@ -16,6 +16,7 @@ func Handler(assets fs.FS, metadata http.Handler, agents *AgentProxy, token forg
 	routes.Handle("PATCH /v1/chat-metadata/{id}", authorize(token, metadata))
 	agents.routes(routes, token)
 	agents.setupRoutes(routes, token)
+	agents.Delegation.inviteRoutes(routes, token)
 	routes.HandleFunc("GET /{$}", func(w http.ResponseWriter, r *http.Request) {
 		asset(w, r, assets, files, "index.html")
 	})

@@ -1,6 +1,8 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { createServer } from "node:http";
+import { once } from "node:events";
+import { createServer, request } from "node:http";
+import { text } from "node:stream/consumers";
 import { agentId, chatToken, operatorToken, startFixture } from "./fixture.mjs";
 
 test("the gateway retains separate service authorization, including streams", async t => {
@@ -114,5 +116,145 @@ test("the public gateway enforces the route and method allowlists before forward
     await reply.body.cancel();
   }
   assert.equal(chat.requests.length, 0);
+  assert.equal(management.requests.length, 0);
+});
+
+const invites = "/v1/subscriber-invites";
+const redeem = `${invites}/redeem`;
+const inviteCode = "fixture-invite-code";
+const subscriberToken = "fixture-enrolled-subscriber";
+const redirectCode = "fixture-redirect-code";
+const createBody = { subscriberId: "fixture-subscriber" };
+const redeemBody = { inviteCode };
+const identityAssertions = {
+  "X-Forge-Operator": "true",
+  "X-Forge-Subscriber": createBody.subscriberId,
+  "Grpc-Metadata-X-Forge-Operator": "true",
+  "Grpc-Metadata-X-Forge-Subscriber": createBody.subscriberId,
+};
+
+function enrollmentFixture() {
+  const calls = [];
+  const server = createServer(async (req, res) => {
+    const body = await text(req);
+    calls.push({ method: req.method, path: req.url, body, headers: req.headers });
+    const { authorization, origin, host, "sec-fetch-site": site } = req.headers;
+    const tokens = req.url === invites ? [operatorToken] : [operatorToken, chatToken];
+    if (!tokens.some(token => authorization === `Bearer ${token}`)) return res.writeHead(401).end();
+    if (origin !== `http://${host}` || site === "cross-site") return res.writeHead(403).end();
+    if (body === JSON.stringify({ inviteCode: redirectCode })) {
+      return res.writeHead(307, { Location: `${redeem}?inviteCode=${redirectCode}` }).end();
+    }
+    const result = req.url === invites ? { inviteCode } : { subscriberToken };
+    res.writeHead(200, { "Content-Type": "application/json", "Cache-Control": "public, max-age=60" });
+    res.end(JSON.stringify(result));
+  });
+  return { calls, server };
+}
+
+function enroll(url, path, body, token, headers = {}) {
+  return fetch(url + path, {
+    method: "POST",
+    redirect: "manual",
+    headers: {
+      "Content-Type": "application/json",
+      Origin: url,
+      "Sec-Fetch-Site": "same-origin",
+      Authorization: `Bearer ${token}`,
+      ...identityAssertions,
+      ...headers,
+    },
+    body: JSON.stringify(body),
+  });
+}
+
+function expectNoEnrollmentLogs(t) {
+  const logs = ["debug", "log", "info", "warn", "error"].map(name => t.mock.method(console, name, () => {}));
+  t.after(() => {
+    for (const log of logs) assert.equal(log.mock.callCount(), 0);
+  });
+}
+
+test("enrollment forwards the exact POST paths, JSON bodies, and caller bearers", async t => {
+  const { url, chat, management } = await startFixture(t, enrollmentFixture());
+  expectNoEnrollmentLogs(t);
+  const cases = [
+    ["setup", invites, createBody, operatorToken, { inviteCode }],
+    ["setup", redeem, redeemBody, operatorToken, { subscriberToken }],
+    ["chat", redeem, redeemBody, chatToken, { subscriberToken }],
+  ];
+  for (const [prefix, path, body, token, result] of cases) {
+    const publicURL = `${url}/api/${prefix}${path}`;
+    const reply = await enroll(url, `/api/${prefix}${path}`, body, token);
+    assert.equal(reply.status, 200);
+    assert.equal(reply.url, publicURL);
+    assert.equal(reply.headers.get("content-type"), "application/json");
+    assert.equal(reply.headers.get("cache-control"), "no-store");
+    assert.equal(reply.headers.get("location"), null);
+    assert.deepEqual(await reply.json(), result);
+  }
+  const forwarded = chat.calls.map(({ method, path, body, headers }) => [method, path, body, headers.authorization]);
+  assert.deepEqual(forwarded, cases.map(([, path, body, token]) => ["POST", path, JSON.stringify(body), `Bearer ${token}`]));
+  for (const { headers } of chat.calls) {
+    assert.equal(headers.host, new URL(url).host);
+    assert.equal(headers.origin, url);
+    assert.equal(headers["sec-fetch-site"], "same-origin");
+    for (const name of Object.keys(identityAssertions)) assert.equal(headers[name.toLowerCase()], undefined);
+  }
+  assert.equal(management.requests.length, 0);
+});
+
+test("enrollment leaves authorization and same-origin checks to chat and suppresses redirects", async t => {
+  const { url, chat } = await startFixture(t, enrollmentFixture());
+  expectNoEnrollmentLogs(t);
+  const cases = [
+    [invites, createBody, chatToken, { Authorization: "" }, 401],
+    [invites, createBody, chatToken, {}, 401],
+    [redeem, redeemBody, operatorToken, { Origin: "https://other.example" }, 403],
+    [redeem, redeemBody, operatorToken, { "Sec-Fetch-Site": "cross-site" }, 403],
+    [redeem, { inviteCode: redirectCode }, operatorToken, {}, 502],
+  ];
+  for (const [path, body, token, headers, status] of cases) {
+    const reply = await enroll(url, `/api/setup${path}`, body, token, headers);
+    assert.equal(reply.status, status);
+    assert.equal(reply.headers.get("cache-control"), "no-store");
+    assert.equal(reply.headers.get("location"), null);
+    assert.equal(await reply.text(), status === 502 ? "Service unavailable" : "");
+  }
+  assert.equal(chat.calls.length, cases.length);
+  assert.equal(chat.calls[0].headers.authorization, undefined);
+  assert.equal(chat.calls[2].headers.origin, "https://other.example");
+  assert.equal(chat.calls[3].headers["sec-fetch-site"], "cross-site");
+});
+
+test("enrollment rejects methods, path variants, sibling routes, and query strings", async t => {
+  const { url, chat, management } = await startFixture(t, enrollmentFixture());
+  const setupInvite = `/api/setup${invites}`;
+  const setupRedeem = `/api/setup${redeem}`;
+  const chatRedeem = `/api/chat${redeem}`;
+  const cases = [
+    ["GET", setupInvite],
+    ["PUT", setupRedeem],
+    ["DELETE", chatRedeem],
+    ["POST", `/api/chat${invites}`],
+    ["POST", `${setupInvite}/`],
+    ["POST", `${setupInvite}-extra`],
+    ["POST", `${setupInvite}/revoke`],
+    ["POST", `${chatRedeem}/extra`],
+    ["POST", `${setupInvite}/%72edeem`],
+    ["POST", `${setupInvite}/./redeem`],
+    ["POST", `${setupInvite}?subscriberId=fixture-subscriber`],
+    ["POST", `${setupRedeem}?`],
+    ["POST", `${chatRedeem}?inviteCode=${inviteCode}`],
+  ];
+  for (const [method, path] of cases) {
+    // Send the raw path so the client preserves dot segments and empty queries.
+    const req = request(url, { method, path });
+    req.end();
+    const [reply] = await once(req, "response");
+    assert.equal(reply.statusCode, 404, `${method} ${path}`);
+    assert.equal(await text(reply), "");
+  }
+  assert.equal(chat.calls.length, 0);
   assert.equal(management.requests.length, 0);
 });

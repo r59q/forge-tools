@@ -83,6 +83,10 @@ The same-origin gateway forwards client credential setup under
 describes each route, the operator bearer and the additional subscriber
 proof for native sign-in and account-backed chat.
 
+Machine creation, listing, retry and revocation use the operator bearer under
+`/api/setup/v1/machines`. Workers send their one-time code directly to Forge
+Chat. See the [machine API](../../forge-chat/service/machines.md).
+
 Invite creation posts `subscriberId` to `/api/setup/v1/subscriber-invites`
 with the operator bearer. Redemption posts `inviteCode` to
 `/api/setup/v1/subscriber-invites/redeem` or

@@ -92,6 +92,16 @@ invalid_subscriber='{"subscriberId":"invalid/id"}'
   fail "SinterGuild chat redemption validation"
 echo "ok: SinterGuild subscriber enrollment authorization"
 
+# Read machine state through the gateway without creating persistent test identities.
+machines="$sinterguild_url/api/setup/v1/machines"
+api "$machines" | jq -e '(.machines | type) == "array"' >/dev/null || fail "SinterGuild machine listing"
+[ "$(curl -sS -o /dev/null -w '%{http_code}' -H "Authorization: Bearer $chat_token" \
+  -H 'Content-Type: application/json' -d '{"name":"test"}' "$machines")" = 401 ] ||
+  fail "SinterGuild accepted chat authority for machine enrollment"
+[ "$(curl -sS -o /dev/null -w '%{http_code}' -X POST "$sinterguild_url/api/setup/v1/machine-enrollments/exchange")" = 404 ] ||
+  fail "SinterGuild exposed worker exchange"
+echo "ok: SinterGuild machine management boundary"
+
 # The reactor uses its configured webhook source and RabbitMQ, independent of forge state.
 FORGE_REACTOR_TEST_TOKEN=$(sed -n 's/^FORGE_REACTOR_TOKEN=//p' "$env_file") \
   FORGE_REACTOR_TEST_WEBHOOK_SECRET=$(sed -n 's/^FORGE_REACTOR_WEBHOOK_SECRET=//p' "$env_file") \

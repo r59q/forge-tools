@@ -113,6 +113,7 @@ conn=$(jq -n --arg f "$forge" --arg h "$host" --arg c "$FORGE_TEST_TOKEN" \
   '{forge: $f, host: $h, name: "integration-test-\($f)", credential: $c}' |
   api "$url/v1/connections" -d @-) || fail "add $forge connection"
 id=$(echo "$conn" | jq -r .id)
+machine_grant="$url/v1/machine-checkouts/integration-test-$id"
 cleanup_checkouts() {
   # Includes failed attempts created while startup registration was pending.
   checkout_ids=$(checkout_api "$checkout_url/v1/checkouts" 2>/dev/null |
@@ -122,12 +123,44 @@ cleanup_checkouts() {
   done
 }
 cleanup() {
+  api -X DELETE "$machine_grant" >/dev/null 2>&1 || true
   cleanup_checkouts
   api -X DELETE "$url/v1/connections/$id" >/dev/null 2>&1 || true
 }
 trap cleanup EXIT
 echo "$conn" | jq -e '.status == "ok"' >/dev/null || fail "new connection is not ok"
 echo "ok: add connection"
+
+# The checkout grant endpoint uses operator authority, independently of Chat.
+[ "$(curl -sS -o /dev/null -w '%{http_code}' -H "Authorization: Bearer $chat_token" \
+  -H 'Content-Type: application/json' -X PUT -d '{}' "$machine_grant")" = 401 ] ||
+  fail "management accepted chat authority for a checkout grant"
+
+machine_proxy=${FORGE_MANAGEMENT_MACHINE_CHECKOUT_PROXY_URL:-}
+if [ -z "$machine_proxy" ]; then
+  machine_proxy=$(sed -n 's/^FORGE_MANAGEMENT_MACHINE_CHECKOUT_PROXY_URL=//p' "$env_file")
+fi
+if [ -n "$machine_proxy" ]; then
+  grant=$(jq -n --arg id "$id" '{connectionIds: [$id]}' |
+    api -X PUT -H 'Content-Type: application/json' -d @- "$machine_grant") ||
+    fail "provision machine checkout grant"
+  grant_token=$(printf '%s' "$grant" | jq -er '.token | select(length > 0)') ||
+    fail "missing machine checkout token"
+  printf '%s' "$grant" | jq -e --arg origin "${machine_proxy%/}" '.proxyUrl == $origin' >/dev/null ||
+    fail "unexpected machine checkout proxy"
+
+  # Read the machine token from stdin so it stays out of URLs and arguments.
+  grant_api() {
+    printf 'Authorization: Bearer %s\n' "$grant_token" | curl -sS -H @- "$@"
+  }
+  grant_api "${machine_proxy%/}/connections" |
+    jq -e --arg id "$id" '.connections | map(.id) == [$id]' >/dev/null ||
+    fail "unexpected machine checkout scope"
+  api -X DELETE "$machine_grant" >/dev/null || fail "withdraw machine checkout grant"
+  [ "$(grant_api -o /dev/null -w '%{http_code}' "${machine_proxy%/}/connections")" = 401 ] ||
+    fail "withdrawn machine grant still works"
+fi
+echo "ok: machine checkout access boundary"
 
 # Managed webhook sources need a GitHub or Forgejo connection.
 if [ "$forge" != gitlab ]; then

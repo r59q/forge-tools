@@ -215,7 +215,13 @@ func (h *Handler) serveAPI(w http.ResponseWriter, r *http.Request) {
 // issue authorizes the caller's token for id, then issues the forge
 // credential. It fails closed if metadata changed between authorization and
 // issuance.
-func (h *Handler) issue(ctx context.Context, token string, id broker.ID, conn forgeauth.Connection, gitFetch bool) (broker.IssuedToken, error) {
+func (h *Handler) issue(
+	ctx context.Context,
+	token string,
+	id broker.ID,
+	conn forgeauth.Connection,
+	gitFetch bool,
+) (broker.IssuedToken, error) {
 	verify := h.verifier.VerifyClient
 	if fetchVerifier, ok := h.verifier.(gitFetchVerifier); gitFetch && ok {
 		verify = fetchVerifier.VerifyGitFetch

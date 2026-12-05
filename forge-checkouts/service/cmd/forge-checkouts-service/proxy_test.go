@@ -22,6 +22,8 @@ import (
 	"github.com/r59q/forge-tools/forge-core/forgeapi/forgeauth/github"
 )
 
+const forgeFixtureToken = "forge-fixture-secret"
+
 type brokerStub struct {
 	base    string
 	revoked atomic.Bool
@@ -52,7 +54,7 @@ func (b *brokerStub) IssueToken(_ context.Context, id broker.ID) (broker.IssuedT
 		Kind:       forgeauth.GitHub,
 		BaseURL:    b.base,
 		GitBaseURL: b.base + "/git",
-		Token:      "forge-fixture-secret",
+		Token:      forgeFixtureToken,
 	}, nil
 }
 
@@ -80,34 +82,8 @@ func testConnectedFetch(t *testing.T, format string) {
 	t.Helper()
 	ctx := context.Background()
 	repo := testrepo.New(t, "--object-format="+format)
-	root := t.TempDir()
-	bare := filepath.Join(root, "owner", "repo.git")
-	testrepo.Git(t, root, "clone", "--bare", repo, bare)
-	backend := filepath.Join(testrepo.Git(t, repo, "--exec-path"), "git-http-backend")
-	if _, err := os.Stat(backend); err != nil {
-		t.Fatal(err)
-	}
-
-	cgiHandler := &cgi.Handler{
-		Path: backend,
-		Root: "/git",
-		Env:  []string{"GIT_PROJECT_ROOT=" + root, "GIT_HTTP_EXPORT_ALL=1", "GIT_CONFIG_NOSYSTEM=1", "GIT_CONFIG_GLOBAL=/dev/null"},
-	}
-	header := http.Header{}
-	github.SetGitToken(header, "forge-fixture-secret")
-	var requests atomic.Int64
-	var denyFetch atomic.Bool
-	forge := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		if denyFetch.Load() || r.Header.Get("Authorization") != header.Get("Authorization") {
-			http.Error(w, "denied", http.StatusUnauthorized)
-			return
-		}
-
-		requests.Add(1)
-		cgiHandler.ServeHTTP(w, r)
-	}))
-	defer forge.Close()
-	stub := &brokerStub{base: forge.URL}
+	forge := newGitHTTPFixture(t, repo)
+	stub := &brokerStub{base: forge.url}
 	reg := &forgeauth.Registry{}
 	if err := reg.Register(github.Provider{}); err != nil {
 		t.Fatal(err)
@@ -143,7 +119,7 @@ func testConnectedFetch(t *testing.T, format string) {
 
 	defer m.Close()
 	// A failed initial probe must remain removable before a cache exists.
-	denyFetch.Store(true)
+	forge.deny.Store(true)
 	if _, err := m.Create(ctx, checkouts.Input{Repository: checkouts.Repository{Source: "gh", Path: "owner/repo"}}); err == nil {
 		t.Fatal("accepted denied fetch")
 	}
@@ -156,7 +132,7 @@ func testConnectedFetch(t *testing.T, format string) {
 		t.Fatal("cannot remove failed probe", err)
 	}
 
-	denyFetch.Store(false)
+	forge.deny.Store(false)
 	var created []checkouts.Checkout
 	first := testrepo.Git(t, repo, "rev-parse", "v1^{commit}")
 	for _, ref := range []string{"main", "v1", first, "HEAD"} {
@@ -173,8 +149,8 @@ func testConnectedFetch(t *testing.T, format string) {
 		created = append(created, w)
 	}
 
-	if requests.Load() < 8 {
-		t.Fatal("fetch did not use authenticated proxy", requests.Load())
+	if forge.requests.Load() < 8 {
+		t.Fatal("fetch did not use authenticated proxy", forge.requests.Load())
 	}
 
 	state, err := store.Read(ctx)
@@ -203,7 +179,7 @@ func testConnectedFetch(t *testing.T, format string) {
 	}
 
 	testrepo.Git(t, repo, "commit", "-am", "third")
-	testrepo.Git(t, repo, "push", bare, "main")
+	testrepo.Git(t, repo, "push", forge.bare, "main")
 	newCheckout, err := m.Create(ctx, checkouts.Input{Repository: checkouts.Repository{Source: "gh", Path: "owner/repo"}, Reference: "main"})
 	if err != nil {
 		t.Fatal(err)
@@ -245,4 +221,44 @@ func testConnectedFetch(t *testing.T, format string) {
 	if _, err = m.Get(ctx, created[0].ID); !errors.Is(err, checkouts.ErrNotFound) {
 		t.Fatal(err)
 	}
+}
+
+type gitHTTPFixture struct {
+	url      string
+	bare     string
+	requests atomic.Int64
+	deny     atomic.Bool
+}
+
+func newGitHTTPFixture(t *testing.T, repo string) *gitHTTPFixture {
+	t.Helper()
+	root := t.TempDir()
+	f := &gitHTTPFixture{bare: filepath.Join(root, "owner", "repo.git")}
+	testrepo.Git(t, root, "clone", "--bare", repo, f.bare)
+	backend := filepath.Join(testrepo.Git(t, repo, "--exec-path"), "git-http-backend")
+	if _, err := os.Stat(backend); err != nil {
+		t.Fatal(err)
+	}
+	cgiHandler := &cgi.Handler{
+		Path: backend,
+		Root: "/git",
+		Env:  []string{"GIT_PROJECT_ROOT=" + root, "GIT_HTTP_EXPORT_ALL=1", "GIT_CONFIG_NOSYSTEM=1", "GIT_CONFIG_GLOBAL=/dev/null"},
+	}
+	gitAuth := http.Header{}
+	github.SetGitToken(gitAuth, forgeFixtureToken)
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Path == "/api/v3/user" && r.Header.Get("Authorization") == "Bearer "+forgeFixtureToken {
+			_, _ = w.Write([]byte(`{"id":1,"login":"fixture"}`))
+			return
+		}
+		if f.deny.Load() || r.Header.Get("Authorization") != gitAuth.Get("Authorization") {
+			http.Error(w, "denied", http.StatusUnauthorized)
+			return
+		}
+		f.requests.Add(1)
+		cgiHandler.ServeHTTP(w, r)
+	}))
+	t.Cleanup(server.Close)
+	f.url = server.URL
+	return f
 }

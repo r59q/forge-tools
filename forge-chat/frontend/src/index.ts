@@ -1,11 +1,13 @@
 import { ChatPanel } from "./panel.js";
 import type { ChatOptions, ChatProvider } from "./types.js";
 
-export { ChatRequestError, httpChat } from "./provider.js";
+export { defaultMachine, isPairedMachineId } from "./address.js";
+export { ChatMachineOffline, ChatRequestError, httpChat, machineOffline } from "./provider.js";
 export { billingMethod } from "./credentials.js";
 export type { HTTPOptions } from "./provider.js";
 export type {
-  Agent, ChatClientChoice, ChatMetadata, ChatOptions, ChatProvider, CredentialSource, InputAnswer,
+  Agent, ChatAddress, ChatClientChoice, ChatMachine, ChatMetadata, ChatNavigation, ChatOptions, ChatProvider, ChatReadiness,
+  CredentialSource, InputAnswer,
   IslandPosition, MetadataPatch, NewAgent,
   Repository, SelectedRepository, TranscriptEvent,
 } from "./types.js";

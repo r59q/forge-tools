@@ -1,4 +1,5 @@
 import { billingMethod } from "./credentials.js";
+import { machineField } from "./create-machine.js";
 import { element, field, option, submit } from "./dom.js";
 import type { ChatOptions, NewAgent, SelectedRepository } from "./types.js";
 
@@ -20,9 +21,10 @@ function efforts(client: string): HTMLOptionElement[] {
 }
 
 export function createForm(
-  create: (agent: NewAgent) => Promise<boolean>, { repositories, clients }: ChatOptions,
+  create: (agent: NewAgent) => Promise<boolean>, { repositories, clients, machines }: ChatOptions, signal: AbortSignal,
 ): HTMLDetailsElement {
-  const client = clientField(clients);
+  const available = machines ? [] : clients;
+  const client = clientField(available);
   const model = input("Client default");
   const effort = element("select", "");
   const permission = element("input", "");
@@ -38,15 +40,23 @@ export function createForm(
   update();
 
   const settings = [field("Model", model), field("Effort", effort), permissionLabel];
-  if (!clients) settings.unshift(client.element);
+  if (!available) settings.unshift(client.element);
   const checkout = repositories ? repositoryField(repositories) : checkoutFields();
   const fields: HTMLElement[] = repositories
     ? [checkout.element, element("details", "agent-options", element("summary", "", "Agent options"), ...settings)]
     : [...settings, checkout.element];
-  if (clients) fields.unshift(client.element);
-  if (clients?.length === 0) fields.push(element("p", "muted", "Set up an agent client to create a chat."));
+  if (available) fields.unshift(client.element);
+  if (!machines && clients?.length === 0) fields.push(element("p", "muted", "Set up an agent client to create a chat."));
   const send = submit("Create chat");
-  send.disabled = repositories?.length === 0 || clients?.length === 0;
+  let submitting = false;
+  const updateSubmit = () => { send.disabled = submitting || repositories?.length === 0 || client.control.disabled; };
+  const machine = machines && machineField(machines, signal, ({ clients }) => {
+    client.setChoices(clients);
+    update();
+    updateSubmit();
+  });
+  if (machine) fields.unshift(...machine.fields);
+  updateSubmit();
   const form = element("form", "create-form", ...fields, send);
   const details = element("details", "create-chat", element("summary", "", "New chat"), form);
   form.addEventListener("submit", event => {
@@ -57,27 +67,38 @@ export function createForm(
     const spec: NewAgent = {
       ...client.selection(), model: model.value.trim(), effort: effort.value.trim(), workspace,
     };
+    if (machine) spec.machineId = machine.id();
     if (spec.client === "claude" && permission.checked) spec.policy = { mode: "read_only", ask: true };
-    send.disabled = true;
+    submitting = true;
+    machine?.lock(true);
+    updateSubmit();
     void create(spec).then(ok => {
-      send.disabled = false;
+      submitting = false;
+      machine?.lock(false);
+      updateSubmit();
       if (ok) details.open = false;
     });
   });
+  machine?.load();
   return details;
 }
 
-function clientField(clients: ChatOptions["clients"]) {
-  const choices: [string, string][] = clients
-    ? clients.map(({ label, credentialSource }, index) => [String(index), `${label} · ${billingMethod(credentialSource)}`])
-    : [["claude", "Claude Code"], ["codex", "Codex"], ["gemini", "Gemini"]];
-  const control = select(choices);
-  control.disabled = choices.length === 0;
+function clientField(initial: ChatOptions["clients"]) {
+  const control = select([["claude", "Claude Code"], ["codex", "Codex"], ["gemini", "Gemini"]]);
+  let choices = initial;
+  function setChoices(clients: NonNullable<ChatOptions["clients"]>) {
+    choices = clients;
+    control.replaceChildren(...clients.map(({ label, credentialSource }, index) =>
+      option(String(index), `${label} · ${billingMethod(credentialSource)}`)));
+    control.disabled = !clients.length;
+  }
+  if (initial) setChoices(initial);
   return {
     control,
-    element: field(clients ? "Client and billing method" : "Client", control),
+    element: field(initial ? "Client and billing method" : "Client", control),
+    setChoices,
     selection(): Pick<NewAgent, "client" | "credentialSource"> {
-      const choice = clients?.[control.selectedIndex];
+      const choice = choices?.[control.selectedIndex];
       if (choice) return { client: choice.client, credentialSource: choice.credentialSource };
       return { client: control.value };
     },

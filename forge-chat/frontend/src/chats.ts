@@ -1,8 +1,9 @@
-import type { Agent, ChatMetadata } from "./types.js";
+import { chatKey, sameMachine } from "./address.js";
+import type { Agent, ChatAddress, ChatMetadata } from "./types.js";
 
 /** List chats in descending order of activity, selecting either active or archived chats. */
 export function recentChats(agents: readonly Agent[], metadata: ReadonlyMap<string, ChatMetadata>, archived: boolean): Agent[] {
-  return agents.filter(agent => Boolean(metadata.get(agent.id)?.archived) === archived)
+  return agents.filter(agent => Boolean(metadata.get(chatKey(agent))?.archived) === archived)
     .sort(byActivity);
 }
 
@@ -12,7 +13,7 @@ function byActivity(a: Agent, b: Agent): number {
   // Protobuf timestamps can differ at sub-millisecond precision. Optional
   // fractional seconds have to be padded before comparing their digits.
   const fraction = (value: string) => (value.split(".")[1]?.split("Z")[0] ?? "").padEnd(9, "0");
-  return fraction(b.updatedAt).localeCompare(fraction(a.updatedAt)) || a.id.localeCompare(b.id);
+  return fraction(b.updatedAt).localeCompare(fraction(a.updatedAt)) || chatKey(a).localeCompare(chatKey(b));
 }
 
 /** An agent and its immediate descendants in a session tree. */
@@ -22,9 +23,10 @@ export interface SessionNode {
 }
 
 /** Find the selected agent's family, even if some relatives are archived. */
-export function sessionTree(agents: readonly Agent[], selected: string): SessionNode | undefined {
-  const nodes = new Map(agents.map(agent => [agent.id, { agent, children: [] as SessionNode[] }]));
-  const root = rootOf(nodes, selected);
+export function sessionTree(agents: readonly Agent[], selected: ChatAddress): SessionNode | undefined {
+  const nodes = new Map(agents.filter(agent => sameMachine(agent, selected))
+    .map(agent => [agent.id, { agent, children: [] as SessionNode[] }]));
+  const root = rootOf(nodes, selected.id);
   if (!root) return undefined;
   for (const node of nodes.values()) {
     nodes.get(node.agent.parent)?.children.push(node);
@@ -62,32 +64,34 @@ export class ChatCatalog {
   get version(): number { return this.generation; }
   get active(): Agent | undefined { return this.find(this.selected); }
 
-  select(id: string): boolean {
-    if (id === this.selected || !this.find(id)) return false;
-    this.selected = id;
+  /** Select even if the chat is currently absent from the listing. */
+  select(address?: ChatAddress): boolean {
+    const key = address ? chatKey(address) : "";
+    if (key === this.selected) return false;
+    this.selected = key;
     return true;
   }
 
   replace(agents: Agent[], metadata: ChatMetadata[], version: number): void {
     if (version !== this.generation) return;
     this.entries = agents;
-    this.preferences = new Map(metadata.map(entry => [entry.id, entry]));
-    if (!this.active) this.selected = "";
+    this.preferences = new Map(metadata.map(entry => [chatKey(entry), entry]));
   }
 
   accept(agent: Agent): void {
-    const current = this.find(agent.id);
+    const key = chatKey(agent);
+    const current = this.find(key);
     if (current && byActivity(current, agent) < 0) return;
     this.generation++;
-    this.entries = this.entries.filter(candidate => candidate.id !== agent.id).concat(agent);
+    this.entries = this.entries.filter(candidate => chatKey(candidate) !== key).concat(agent);
   }
 
   save(metadata: ChatMetadata): void {
     this.generation++;
-    this.preferences.set(metadata.id, metadata);
+    this.preferences.set(chatKey(metadata), metadata);
   }
 
-  private find(id: string): Agent | undefined {
-    return this.entries.find(agent => agent.id === id);
+  private find(key: string): Agent | undefined {
+    return this.entries.find(agent => chatKey(agent) === key);
   }
 }

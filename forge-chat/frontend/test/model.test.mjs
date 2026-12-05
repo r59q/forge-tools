@@ -57,18 +57,18 @@ test("activity sorting preserves nanoseconds and archiving leaves family navigat
   const metadata = new Map([["child", { archived: true }]]);
   assert.deepEqual(recentChats(agents, metadata, false).map(a => a.id), ["orphan", "parent", "grandchild"]);
   assert.deepEqual(recentChats(agents, metadata, true).map(a => a.id), ["child"]);
-  const tree = sessionTree(agents, "grandchild");
+  const tree = sessionTree(agents, { id: "grandchild" });
   assert.equal(tree.agent.id, "parent");
   assert.equal(tree.children[0].agent.id, "child");
   assert.equal(tree.children[0].children[0].agent.id, "grandchild");
-  assert.equal(sessionTree(agents, "orphan").agent.id, "orphan");
+  assert.equal(sessionTree(agents, { id: "orphan" }).agent.id, "orphan");
 });
 
-test("a stale refresh cannot undo a local update and removal clears selection", () => {
+test("a stale refresh cannot undo a local update", () => {
   const catalog = new ChatCatalog();
   const agent = { id: "parent", updatedAt: "2026-01-01T00:00:00Z" };
   catalog.replace([agent], [], catalog.version);
-  assert.equal(catalog.select(agent.id), true);
+  assert.equal(catalog.select(agent), true);
   const beforeSave = catalog.version;
   catalog.save({ id: agent.id, archived: true });
   catalog.replace([agent], [], beforeSave);
@@ -76,5 +76,28 @@ test("a stale refresh cannot undo a local update and removal clears selection", 
   assert.equal(catalog.active.id, agent.id);
   catalog.replace([], [], catalog.version);
   assert.equal(catalog.active, undefined);
-  assert.equal(catalog.select(agent.id), false);
+  assert.equal(catalog.select(agent), false);
+});
+
+test("equal local IDs keep independent selections, archives and session trees", () => {
+  const machineA = "a".repeat(32);
+  const machineB = "b".repeat(32);
+  const legacy = { id: "same", updatedAt: "2026-01-01T00:00:00Z" };
+  const a = { ...legacy, machineId: machineA };
+  const b = { ...legacy, machineId: machineB };
+  const child = { ...b, id: "child", parent: "same" };
+  const catalog = new ChatCatalog();
+  catalog.select(b);
+  catalog.replace([legacy, a], [], catalog.version);
+  assert.equal(catalog.active, undefined, "a missing machine does not select another chat with the same ID");
+  catalog.accept(b);
+  catalog.accept(child);
+  catalog.save({ ...a, archived: true });
+  assert.equal(catalog.active, b);
+  assert.deepEqual(recentChats(catalog.agents, catalog.metadata, true), [a]);
+  const tree = sessionTree(catalog.agents, child);
+  assert.equal(tree.agent, b);
+  assert.deepEqual(tree.children.map(node => node.agent), [child]);
+  assert.equal(catalog.select(legacy), true);
+  assert.equal(catalog.active, legacy);
 });

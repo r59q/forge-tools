@@ -3,17 +3,19 @@ package web
 import (
 	"io/fs"
 	"net/http"
+	"path"
+	"strings"
 
 	"github.com/r59q/forge-tools/forge-core/forgeapi/forgeauth"
 	"github.com/r59q/forge-tools/forge-core/servicekit"
 )
 
 // Handler serves the public HTML shell and assets alongside authenticated API routes.
-func Handler(assets fs.FS, metadata http.Handler, agents *AgentProxy, token forgeauth.Credentials) http.Handler {
+func Handler(assets fs.FS, api http.Handler, agents *AgentProxy, token forgeauth.Credentials) http.Handler {
 	routes := http.NewServeMux()
 	files := http.FileServerFS(assets)
-	routes.Handle("GET /v1/chat-metadata", authorize(token, metadata))
-	routes.Handle("PATCH /v1/chat-metadata/{id}", authorize(token, metadata))
+	routes.Handle("GET /v1/chat-metadata", authorize(token, api))
+	routes.Handle("PATCH /v1/chat-metadata/{id}", authorize(token, api))
 	agents.routes(routes, token)
 	agents.setupRoutes(routes, token)
 	agents.Delegation.inviteRoutes(routes, token)
@@ -25,7 +27,7 @@ func Handler(assets fs.FS, metadata http.Handler, agents *AgentProxy, token forg
 			asset(w, r, assets, files, dir+"/"+r.PathValue("file"))
 		})
 	}
-	return servicekit.Secure(http.NewCrossOriginProtection().Handler(routes))
+	return servicekit.Secure(http.NewCrossOriginProtection().Handler(machineRoutes(api, routes)))
 }
 
 func asset(w http.ResponseWriter, r *http.Request, assets fs.FS, files http.Handler, name string) {
@@ -37,4 +39,24 @@ func asset(w http.ResponseWriter, r *http.Request, assets fs.FS, files http.Hand
 		return
 	}
 	files.ServeHTTP(w, r)
+}
+
+// Dispatch machine paths before ServeMux can redirect a noncanonical URL and
+// echo its query. Only the generated machine routes handle these namespaces.
+func machineRoutes(api, other http.Handler) http.Handler {
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if !strings.HasPrefix(r.URL.Path, "/v1/machines") && !strings.HasPrefix(r.URL.Path, "/v1/machine-enrollments") {
+			other.ServeHTTP(w, r)
+			return
+		}
+		if r.URL.RawPath != "" || path.Clean(r.URL.Path) != r.URL.Path {
+			http.NotFound(w, r)
+			return
+		}
+		if r.URL.RawQuery != "" || r.URL.ForceQuery || r.Header.Get("X-HTTP-Method-Override") != "" {
+			http.Error(w, "Invalid machine request", http.StatusBadRequest)
+			return
+		}
+		api.ServeHTTP(w, r)
+	})
 }

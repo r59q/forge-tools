@@ -44,6 +44,8 @@ It serves HTTP on 8080, gRPC on 9090, and stores metadata in `/chat-data`.
 
 ## API
 
+The operator can enroll and revoke workers through the [machine API](machines.md).
+
 Chat and metadata routes require the chat token. Go and REST metadata clients use
 [the same protobuf definition](proto/forge/chat/v1/chat.proto).
 

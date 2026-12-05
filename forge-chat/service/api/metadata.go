@@ -1,4 +1,4 @@
-// Package api exposes forge-chat presentation metadata over REST and gRPC.
+// Package api exposes Forge Chat metadata and machine enrollment over REST and gRPC.
 package api
 
 import (
@@ -29,9 +29,19 @@ func NewMetadata(data *store.Store, token forgeauth.Credentials, timeout time.Du
 
 // REST returns the generated HTTP routes for the metadata API.
 func (s *Metadata) REST(ctx context.Context) (http.Handler, error) {
+	return REST(ctx, s, nil)
+}
+
+// REST registers the generated metadata and optional machine APIs on one HTTP handler.
+func REST(ctx context.Context, chats *Metadata, machines *Machines) (http.Handler, error) {
 	gateway := servicekit.NewMux(true)
-	if err := pb.RegisterChatServiceHandlerServer(ctx, gateway, s); err != nil {
+	if err := pb.RegisterChatServiceHandlerServer(ctx, gateway, chats); err != nil {
 		return nil, err
+	}
+	if machines != nil {
+		if err := pb.RegisterMachineServiceHandlerServer(ctx, gateway, machines); err != nil {
+			return nil, err
+		}
 	}
 	return gateway, nil
 }

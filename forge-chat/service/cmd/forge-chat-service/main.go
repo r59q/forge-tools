@@ -13,6 +13,7 @@ import (
 
 	"github.com/r59q/forge-tools/forge-chat/service/api"
 	pb "github.com/r59q/forge-tools/forge-chat/service/chatpb"
+	"github.com/r59q/forge-tools/forge-chat/service/machines"
 	"github.com/r59q/forge-tools/forge-chat/service/store"
 	"github.com/r59q/forge-tools/forge-chat/service/web"
 	"github.com/r59q/forge-tools/forge-core/servicekit"
@@ -33,7 +34,7 @@ func parse(args []string, getenv func(string) string, help io.Writer) (settings,
 	extra := func(flags *flag.FlagSet, env servicekit.Env) {
 		s.access.flags(flags, env)
 		flags.StringVar(&s.assets, "assets", env("ASSETS", "../frontend/dist/web"), "directory of prebuilt app assets")
-		flags.StringVar(&s.data, "data-dir", env("DATA_DIR", "./chat-data"), "directory for chat metadata and subscriber enrollments")
+		flags.StringVar(&s.data, "data-dir", env("DATA_DIR", "./chat-data"), "directory for chat metadata, subscribers and machines")
 		flags.StringVar(&upstream, "agents-url", env("AGENTS_URL", "http://127.0.0.1:8096"), "forge-agents REST base URL")
 		flags.StringVar(&s.agentsTokenFile, "agents-token-file", env("AGENTS_TOKEN_FILE", ""), "file containing the upstream bearer token")
 		flags.StringVar(&s.agentsTokenEnv, "agents-token-env", env("AGENTS_TOKEN_ENV", ""), "name of the upstream token variable")
@@ -89,11 +90,6 @@ func run(ctx context.Context, s settings) (err error) {
 	}
 	defer func() { err = errors.Join(err, data.Close()) }()
 
-	metadata := api.NewMetadata(data, token, s.Timeout)
-	rest, err := metadata.REST(ctx)
-	if err != nil {
-		return err
-	}
 	proxy := web.NewAgentProxy(s.agentsURL, upstream, s.Timeout, s.streamTimeout)
 	proxy.Delegation, err = s.access.load(ctx, s.data)
 	if err != nil {
@@ -102,10 +98,25 @@ func run(ctx context.Context, s settings) (err error) {
 	if registry := proxy.Delegation.Subscribers; registry != nil {
 		defer func() { err = errors.Join(err, registry.Close()) }()
 	}
+	registry, err := machines.Open(ctx, s.data)
+	if err != nil {
+		return err
+	}
+	defer func() { err = errors.Join(err, registry.Close()) }()
+
+	metadata := api.NewMetadata(data, token, s.Timeout)
+	machineAPI := api.NewMachines(registry, token, proxy.Delegation.Operator, s.Timeout)
+	rest, err := api.REST(ctx, metadata, machineAPI)
+	if err != nil {
+		return err
+	}
 	return (servicekit.Server{
-		GRPCAddress:  s.GRPCAddress,
-		HTTPAddress:  s.HTTPAddress,
-		Register:     func(g *grpc.Server) { pb.RegisterChatServiceServer(g, metadata) },
+		GRPCAddress: s.GRPCAddress,
+		HTTPAddress: s.HTTPAddress,
+		Register: func(g *grpc.Server) {
+			pb.RegisterChatServiceServer(g, metadata)
+			pb.RegisterMachineServiceServer(g, machineAPI)
+		},
 		Handler:      web.Handler(assets.FS(), rest, proxy, token),
 		WriteTimeout: s.Timeout + 10*time.Second,
 	}).Run(ctx)

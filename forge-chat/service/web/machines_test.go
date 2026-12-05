@@ -116,7 +116,9 @@ func TestMachineAPIExchangeAndRevocation(t *testing.T) {
 	}
 	exchange := func(code string) *http.Request { return request("POST", exchangePath, body(code), "") }
 	machineError(t, h, exchange(first.EnrollmentCode), 401, first.EnrollmentCode)
-	for _, bad := range []string{exchangePath + "?enrollmentCode=", "/v1/machine-enrollments/./exchange?code="} {
+	for _, bad := range []string{
+		exchangePath + "?enrollmentCode=", "/v1/machine-enrollments/./exchange?code=", "/v1//machine-enrollments/exchange?code=",
+	} {
 		r := request("POST", bad+fresh.EnrollmentCode, "", "")
 		w := httptest.NewRecorder()
 		h.ServeHTTP(w, r)

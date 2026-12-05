@@ -45,11 +45,12 @@ func asset(w http.ResponseWriter, r *http.Request, assets fs.FS, files http.Hand
 // echo its query. Only the generated machine routes handle these namespaces.
 func machineRoutes(api, other http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		if !strings.HasPrefix(r.URL.Path, "/v1/machines") && !strings.HasPrefix(r.URL.Path, "/v1/machine-enrollments") {
+		clean := path.Clean(r.URL.Path)
+		if !machinePath(r.URL.Path) && !machinePath(clean) {
 			other.ServeHTTP(w, r)
 			return
 		}
-		if r.URL.RawPath != "" || path.Clean(r.URL.Path) != r.URL.Path {
+		if r.URL.RawPath != "" || clean != r.URL.Path {
 			http.NotFound(w, r)
 			return
 		}
@@ -59,4 +60,8 @@ func machineRoutes(api, other http.Handler) http.Handler {
 		}
 		api.ServeHTTP(w, r)
 	})
+}
+
+func machinePath(p string) bool {
+	return strings.HasPrefix(p, "/v1/machines") || strings.HasPrefix(p, "/v1/machine-enrollments")
 }

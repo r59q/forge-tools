@@ -19,6 +19,7 @@ import (
 const _ = grpc.SupportPackageIsVersion9
 
 const (
+	MachineService_ListChatMachines_FullMethodName          = "/forge.chat.v1.MachineService/ListChatMachines"
 	MachineService_CreateMachine_FullMethodName             = "/forge.chat.v1.MachineService/CreateMachine"
 	MachineService_ListMachines_FullMethodName              = "/forge.chat.v1.MachineService/ListMachines"
 	MachineService_RetryMachineEnrollment_FullMethodName    = "/forge.chat.v1.MachineService/RetryMachineEnrollment"
@@ -33,6 +34,8 @@ const (
 // MachineService manages worker identities. Management calls require the
 // operator bearer. ExchangeMachineEnrollment requires the enrollment code.
 type MachineServiceClient interface {
+	// ListChatMachines lists chat targets for a chat or operator bearer.
+	ListChatMachines(ctx context.Context, in *ListChatMachinesRequest, opts ...grpc.CallOption) (*ListChatMachinesResponse, error)
 	// CreateMachine names a new machine and starts its first enrollment.
 	CreateMachine(ctx context.Context, in *CreateMachineRequest, opts ...grpc.CallOption) (*CreateMachineResponse, error)
 	// ListMachines lists machine identities and their observed states.
@@ -51,6 +54,16 @@ type machineServiceClient struct {
 
 func NewMachineServiceClient(cc grpc.ClientConnInterface) MachineServiceClient {
 	return &machineServiceClient{cc}
+}
+
+func (c *machineServiceClient) ListChatMachines(ctx context.Context, in *ListChatMachinesRequest, opts ...grpc.CallOption) (*ListChatMachinesResponse, error) {
+	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
+	out := new(ListChatMachinesResponse)
+	err := c.cc.Invoke(ctx, MachineService_ListChatMachines_FullMethodName, in, out, cOpts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
 }
 
 func (c *machineServiceClient) CreateMachine(ctx context.Context, in *CreateMachineRequest, opts ...grpc.CallOption) (*CreateMachineResponse, error) {
@@ -110,6 +123,8 @@ func (c *machineServiceClient) ExchangeMachineEnrollment(ctx context.Context, in
 // MachineService manages worker identities. Management calls require the
 // operator bearer. ExchangeMachineEnrollment requires the enrollment code.
 type MachineServiceServer interface {
+	// ListChatMachines lists chat targets for a chat or operator bearer.
+	ListChatMachines(context.Context, *ListChatMachinesRequest) (*ListChatMachinesResponse, error)
 	// CreateMachine names a new machine and starts its first enrollment.
 	CreateMachine(context.Context, *CreateMachineRequest) (*CreateMachineResponse, error)
 	// ListMachines lists machine identities and their observed states.
@@ -130,6 +145,9 @@ type MachineServiceServer interface {
 // pointer dereference when methods are called.
 type UnimplementedMachineServiceServer struct{}
 
+func (UnimplementedMachineServiceServer) ListChatMachines(context.Context, *ListChatMachinesRequest) (*ListChatMachinesResponse, error) {
+	return nil, status.Errorf(codes.Unimplemented, "method ListChatMachines not implemented")
+}
 func (UnimplementedMachineServiceServer) CreateMachine(context.Context, *CreateMachineRequest) (*CreateMachineResponse, error) {
 	return nil, status.Errorf(codes.Unimplemented, "method CreateMachine not implemented")
 }
@@ -164,6 +182,24 @@ func RegisterMachineServiceServer(s grpc.ServiceRegistrar, srv MachineServiceSer
 		t.testEmbeddedByValue()
 	}
 	s.RegisterService(&MachineService_ServiceDesc, srv)
+}
+
+func _MachineService_ListChatMachines_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(ListChatMachinesRequest)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(MachineServiceServer).ListChatMachines(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: MachineService_ListChatMachines_FullMethodName,
+	}
+	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
+		return srv.(MachineServiceServer).ListChatMachines(ctx, req.(*ListChatMachinesRequest))
+	}
+	return interceptor(ctx, in, info, handler)
 }
 
 func _MachineService_CreateMachine_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
@@ -263,6 +299,10 @@ var MachineService_ServiceDesc = grpc.ServiceDesc{
 	ServiceName: "forge.chat.v1.MachineService",
 	HandlerType: (*MachineServiceServer)(nil),
 	Methods: []grpc.MethodDesc{
+		{
+			MethodName: "ListChatMachines",
+			Handler:    _MachineService_ListChatMachines_Handler,
+		},
 		{
 			MethodName: "CreateMachine",
 			Handler:    _MachineService_CreateMachine_Handler,

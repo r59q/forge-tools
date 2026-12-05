@@ -47,9 +47,9 @@ func REST(ctx context.Context, chats *Metadata, machines *Machines) (http.Handle
 }
 
 // ListChatMetadata returns the saved UI preferences.
-func (s *Metadata) ListChatMetadata(ctx context.Context, _ *pb.ListChatMetadataRequest) (*pb.ListChatMetadataResponse, error) {
+func (s *Metadata) ListChatMetadata(ctx context.Context, req *pb.ListChatMetadataRequest) (*pb.ListChatMetadataResponse, error) {
 	return servicekit.Call(ctx, s.rpc(), func(ctx context.Context, data *store.Store) (*pb.ListChatMetadataResponse, error) {
-		records, err := data.List(ctx)
+		records, err := data.ListMachine(ctx, req.GetMachineId())
 		return &pb.ListChatMetadataResponse{Chats: records}, err
 	})
 }

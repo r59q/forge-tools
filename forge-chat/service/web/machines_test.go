@@ -147,3 +147,27 @@ func TestMachineAPIExchangeAndRevocation(t *testing.T) {
 	checkList("revoked")
 	machineError(t, h, request("POST", path+"/retry", "", operatorToken), 400)
 }
+
+func TestChatMachineDirectory(t *testing.T) {
+	h, svc := machineHandler(t, operatorToken)
+	var enrollment pb.MachineEnrollment
+	machineResponse(t, h, "POST", machinesPath, `{"name":"Builder"}`, operatorToken, &enrollment)
+	var identity pb.ExchangeMachineEnrollmentResponse
+	machineResponse(t, h, "POST", exchangePath, fmt.Sprintf(`{"enrollmentCode":%q}`, enrollment.EnrollmentCode), "", &identity)
+	for _, token := range []string{browserToken, operatorToken} {
+		var list pb.ListChatMachinesResponse
+		machineResponse(t, h, "GET", "/v1/chat-machines", "", token, &list)
+		if len(list.Machines) != 2 || list.Machines[0].MachineId != "default" || list.Machines[0].State != "configured" ||
+			list.Machines[1].MachineId != identity.MachineId || list.Machines[1].Name != "Builder" || list.Machines[1].State != "offline" {
+			t.Fatalf("unexpected directory %v", list.Machines)
+		}
+	}
+	for _, token := range []string{"", aliceToken, identity.MachineToken} {
+		r := accessRequest("GET", "/v1/chat-machines", "", token, aliceToken)
+		r.Header.Set("Grpc-Metadata-Authorization", "Bearer "+operatorToken)
+		machineError(t, h, r, 401, identity.MachineToken)
+	}
+	if _, err := svc.ListChatMachines(t.Context(), &pb.ListChatMachinesRequest{}); status.Code(err) != codes.Unauthenticated {
+		t.Fatal("unauthorized directory RPC")
+	}
+}

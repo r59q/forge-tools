@@ -9,6 +9,10 @@ option go_package = "github.com/r59q/forge-tools/forge-chat/service/chatpb";
 // MachineService manages worker identities. Management calls require the
 // operator bearer. ExchangeMachineEnrollment requires the enrollment code.
 service MachineService {
+  // ListChatMachines lists chat targets for a chat or operator bearer.
+  rpc ListChatMachines(ListChatMachinesRequest) returns (ListChatMachinesResponse) {
+    option (google.api.http) = {get: "/v1/chat-machines"};
+  }
   // CreateMachine names a new machine and starts its first enrollment.
   rpc CreateMachine(CreateMachineRequest) returns (CreateMachineResponse) {
     option (google.api.http) = {
@@ -67,7 +71,7 @@ message ListMachinesResponse {
 }
 
 // Machine describes a stable identity. State is waiting, expired, offline,
-// connected or revoked. Only the transport can observe a connection.
+// connected or revoked for enrolled workers, or configured for the fixed upstream.
 message Machine {
   string machine_id = 1;
   string name = 2;
@@ -101,4 +105,12 @@ message ExchangeMachineEnrollmentRequest {
 message ExchangeMachineEnrollmentResponse {
   string machine_id = 1;
   string machine_token = 2;
+}
+
+// ListChatMachinesRequest selects the deployment's chat directory.
+message ListChatMachinesRequest {}
+
+// ListChatMachinesResponse includes the configured upstream and enrolled chat targets.
+message ListChatMachinesResponse {
+  repeated Machine machines = 1;
 }

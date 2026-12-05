@@ -10,7 +10,10 @@ option go_package = "github.com/r59q/forge-tools/forge-chat/service/chatpb";
 service ChatService {
   // ListChatMetadata lists the chats with display preferences.
   rpc ListChatMetadata(ListChatMetadataRequest) returns (ListChatMetadataResponse) {
-    option (google.api.http) = {get: "/v1/chat-metadata"};
+    option (google.api.http) = {
+      get: "/v1/chat-metadata"
+      additional_bindings: {get: "/v1/chat-machines/{machine_id}/chat-metadata"}
+    };
   }
 
   // UpdateChatMetadata patches display preferences for one chat.
@@ -19,27 +22,35 @@ service ChatService {
       patch: "/v1/chat-metadata/{id}"
       body: "*"
       response_body: "chat"
+      additional_bindings: {
+        patch: "/v1/chat-machines/{machine_id}/chat-metadata/{id}"
+        body: "*"
+        response_body: "chat"
+      }
     };
   }
 }
 
-// ListChatMetadataRequest selects all stored display preferences.
-message ListChatMetadataRequest {}
+// ListChatMetadataRequest selects one machine. An omitted ID selects the configured upstream.
+message ListChatMetadataRequest {
+  string machine_id = 1;
+}
 
 // ListChatMetadataResponse contains the stored display preferences.
 message ListChatMetadataResponse {
   repeated ChatMetadata chats = 1;
 }
 
-// ChatMetadata holds UI preferences for a forge-agents ID.
+// ChatMetadata holds preferences for an agent on one machine. Legacy records omit machine_id.
 message ChatMetadata {
   string id = 1;
   bool archived = 2;
   ChatLinks links = 3;
   IslandPosition island_position = 4;
+  optional string machine_id = 5;
 }
 
-// ChatLinks holds user-created outgoing links from the chat.
+// ChatLinks holds outgoing links to chats on the same machine.
 message ChatLinks {
   repeated string ids = 1;
 }
@@ -58,6 +69,7 @@ message UpdateChatMetadataRequest {
   optional bool archived = 2;
   ChatLinks links = 3;
   IslandPosition island_position = 4;
+  string machine_id = 5;
 }
 
 // UpdateChatMetadataResponse contains the updated display preferences.

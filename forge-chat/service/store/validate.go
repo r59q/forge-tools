@@ -3,6 +3,8 @@ package store
 import (
 	"math"
 
+	"github.com/r59q/forge-tools/forge-chat/service/machines"
+
 	pb "github.com/r59q/forge-tools/forge-chat/service/chatpb"
 )
 
@@ -21,7 +23,7 @@ func ValidID(id string) bool {
 }
 
 func validPatch(req *pb.UpdateChatMetadataRequest) bool {
-	if req == nil || !ValidID(req.GetId()) {
+	if !ValidID(req.GetId()) || (req.GetMachineId() != "" && !machines.ValidID(req.GetMachineId())) {
 		return false
 	}
 	if req.Archived == nil && req.Links == nil && req.IslandPosition == nil {

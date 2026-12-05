@@ -18,6 +18,9 @@ const setupRoutes = {
   PUT: new RegExp(`^${client}/(?:key|source)$`),
   DELETE: new RegExp(`^${client}/key$`),
 };
+const machines = "/api/setup/v1/machines";
+const machinePath = new RegExp(`^${machines}/[0-9a-f]{32}$`);
+const retryMachine = new RegExp(`^${machines}/[0-9a-f]{32}/retry$`);
 const invites = "/v1/subscriber-invites";
 const redeemInvite = `${invites}/redeem`;
 const chatPrefixes = [
@@ -55,6 +58,9 @@ async function dispatch(req, res, management, chat) {
     const path = pathname.slice("/api/management".length);
     return forward(req, res, new URL(path + search, management));
   }
+  if (machineRoute(req.url, method)) {
+    return forward(req, res, new URL(pathname.slice("/api/setup".length), chat));
+  }
   for (const [prefix, routes, enrollment] of chatPrefixes) {
     if (!pathname.startsWith(prefix)) continue;
     const path = pathname.slice(prefix.length - 1);
@@ -71,6 +77,12 @@ async function dispatch(req, res, management, chat) {
     if (file === "/index.html" || modules.test(file)) return serveAsset(req, res, file);
   }
   res.writeHead(404).end();
+}
+
+function machineRoute(path, method) {
+  if (path === machines) return method === "GET" || method === "POST";
+  if (method === "DELETE") return machinePath.test(path);
+  return method === "POST" && retryMachine.test(path);
 }
 
 function managementRoute(path, method) {

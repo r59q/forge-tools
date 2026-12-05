@@ -1,0 +1,104 @@
+syntax = "proto3";
+package forge.chat.v1;
+
+import "google/api/annotations.proto";
+import "google/protobuf/timestamp.proto";
+
+option go_package = "github.com/r59q/forge-tools/forge-chat/service/chatpb";
+
+// MachineService manages worker identities. Management calls require the
+// operator bearer. ExchangeMachineEnrollment requires the enrollment code.
+service MachineService {
+  // CreateMachine names a new machine and starts its first enrollment.
+  rpc CreateMachine(CreateMachineRequest) returns (CreateMachineResponse) {
+    option (google.api.http) = {
+      post: "/v1/machines"
+      body: "*"
+      response_body: "enrollment"
+    };
+  }
+  // ListMachines lists machine identities and their observed states.
+  rpc ListMachines(ListMachinesRequest) returns (ListMachinesResponse) {
+    option (google.api.http) = {get: "/v1/machines"};
+  }
+  // RetryMachineEnrollment replaces an unused code or an offline credential.
+  rpc RetryMachineEnrollment(RetryMachineEnrollmentRequest) returns (RetryMachineEnrollmentResponse) {
+    option (google.api.http) = {
+      post: "/v1/machines/{machine_id}/retry"
+      response_body: "enrollment"
+    };
+  }
+  // RevokeMachine permanently retires the identity and signals its connection.
+  rpc RevokeMachine(RevokeMachineRequest) returns (RevokeMachineResponse) {
+    option (google.api.http) = {delete: "/v1/machines/{machine_id}"};
+  }
+  // ExchangeMachineEnrollment consumes a valid code and issues a machine token.
+  rpc ExchangeMachineEnrollment(ExchangeMachineEnrollmentRequest) returns (ExchangeMachineEnrollmentResponse) {
+    option (google.api.http) = {
+      post: "/v1/machine-enrollments/exchange"
+      body: "*"
+    };
+  }
+}
+
+// CreateMachineRequest supplies the operator's display name for the machine.
+message CreateMachineRequest {
+  string name = 1;
+}
+
+// CreateMachineResponse contains the first one-time enrollment.
+message CreateMachineResponse {
+  MachineEnrollment enrollment = 1;
+}
+
+// MachineEnrollment contains a secret that may be exchanged until expires_at.
+message MachineEnrollment {
+  string machine_id = 1;
+  string enrollment_code = 2;
+  google.protobuf.Timestamp expires_at = 3;
+}
+
+// ListMachinesRequest selects all machines in the deployment.
+message ListMachinesRequest {}
+
+// ListMachinesResponse contains public machine details in creation order.
+message ListMachinesResponse {
+  repeated Machine machines = 1;
+}
+
+// Machine describes a stable identity. State is waiting, expired, offline,
+// connected or revoked. Only the transport can observe a connection.
+message Machine {
+  string machine_id = 1;
+  string name = 2;
+  string state = 3;
+}
+
+// RetryMachineEnrollmentRequest identifies a waiting, expired or offline machine.
+message RetryMachineEnrollmentRequest {
+  string machine_id = 1;
+}
+
+// RetryMachineEnrollmentResponse contains the replacement enrollment.
+message RetryMachineEnrollmentResponse {
+  MachineEnrollment enrollment = 1;
+}
+
+// RevokeMachineRequest identifies the machine to retire.
+message RevokeMachineRequest {
+  string machine_id = 1;
+}
+
+// RevokeMachineResponse acknowledges persistent revocation.
+message RevokeMachineResponse {}
+
+// ExchangeMachineEnrollmentRequest proves possession of a one-time code.
+message ExchangeMachineEnrollmentRequest {
+  string enrollment_code = 1;
+}
+
+// ExchangeMachineEnrollmentResponse gives the worker its durable identity and secret.
+message ExchangeMachineEnrollmentResponse {
+  string machine_id = 1;
+  string machine_token = 2;
+}

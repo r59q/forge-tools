@@ -134,6 +134,7 @@ func client(c *brokerpb.Client) broker.Client {
 		Name:           c.GetName(),
 		CanIssueTokens: c.GetCanIssueTokens(),
 		AllConnections: c.GetAllConnections(),
+		CheckoutOnly:   c.GetCheckoutOnly(),
 	}
 	for _, id := range c.GetConnectionIds() {
 		out.Connections = append(out.Connections, broker.ID(id))
@@ -237,6 +238,7 @@ func (c *remoteConnector) RegisterClient(ctx context.Context, cl broker.Client, 
 			ConnectionIds:  ids,
 			AllConnections: cl.AllConnections,
 			CanIssueTokens: cl.CanIssueTokens,
+			CheckoutOnly:   cl.CheckoutOnly,
 			Token:          string(token),
 		})
 	})

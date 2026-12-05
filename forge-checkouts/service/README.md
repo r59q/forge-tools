@@ -28,6 +28,14 @@ and `--connector-token-file connector-token`. Register that client with access
 to the desired connections in the broker. It needs no token-issuance or push
 permission. Local operations need no connector.
 
+For a paired machine, use the proxy origin and fetch token from
+[machine checkout provisioning](../../forge-tools-management/service/README.md#machine-checkout-access).
+Set `FORGE_CHECKOUTS_CONNECTOR_URL` to the supplied `proxyUrl` and
+`FORGE_CHECKOUTS_CONNECTOR_TOKEN_FILE` to the mounted private token file.
+Use an approved connection ID as `repository.source`. Each machine has a
+separate token, which can be revoked while its existing local copies remain
+available.
+
 All environment names below have the prefix `FORGE_CHECKOUTS_`. Flags override
 environment values. Token environment settings name variables, not token values;
 token files/variables are reread for rotation. Choose one source per token.

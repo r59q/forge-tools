@@ -44,6 +44,7 @@ type settings struct {
 	connectorTokenFile       string
 	connectorTokenEnv        string
 	connectorInsecure        bool
+	machineCheckoutProxyURL  string
 	clients                  []serviceClient
 }
 
@@ -119,6 +120,7 @@ func run(ctx context.Context, s settings, ready func(grpcAddr, httpAddr net.Addr
 	var clients []serviceClient
 	if connector != nil {
 		config.Connector = connector
+		config.MachineCheckoutProxyURL = s.machineCheckoutProxyURL
 		if clients, err = s.clientTokens(ctx, token, connector.token); err != nil {
 			return err
 		}

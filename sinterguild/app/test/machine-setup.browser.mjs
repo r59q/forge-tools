@@ -1,0 +1,299 @@
+import assert from "node:assert/strict";
+import { test } from "node:test";
+import { chromium } from "playwright";
+import { repositorySelectionKey } from "../dist/web/sinterguild/connection/src/repository-selection.js";
+import { operatorToken, startFixture, subscriberToken, target } from "./fixture.mjs";
+import { assertPrivate, observeURLs } from "./journey-enrollment.mjs";
+
+const endpoint = "/api/setup/v1/machines";
+const first = "a".repeat(32);
+const second = "b".repeat(32);
+const code = "fixture-machine-enrollment-code";
+const replacement = "fixture-fresh-machine-code";
+const device = "Enter synthetic device code FIRST-MACHINE";
+const instructions = {
+  compose: "services:\n  worker:\n    image: fixture/sinterguild-worker",
+  commands: "docker compose up -d",
+  prerequisites: ["Install Docker with Compose."],
+  sinterGuildUrl: "https://sinterguild.example/",
+};
+
+test("operators can copy enrollment instructions, retry an expired pairing and revoke a disconnected worker",
+  { timeout: 25_000 }, async t => {
+    const { page, urls, diagnostics } = await openApp(t);
+    const worker = { machineId: first, name: "Build worker", state: "waiting" };
+    const calls = [];
+    let created = false;
+    let statusFailed = false;
+    await routePairings(page, async route => {
+      const { method, path, body } = await operatorRequest(route);
+      if (method === "GET") {
+        if (statusFailed) return route.fulfill({ status: 502, json: { message: code } });
+        return route.fulfill({ json: { machines: created ? [worker] : [] } });
+      }
+      calls.push({ method, path, body });
+      if (method === "POST" && path === endpoint) {
+        created = true;
+        return route.fulfill({ json: enrollment(code) });
+      }
+      if (method === "POST") {
+        worker.state = "waiting";
+        return route.fulfill({ json: enrollment(replacement) });
+      }
+      worker.state = "revoked";
+      return route.fulfill({ json: {} });
+    });
+    await action(page, "Add a machine").click();
+    await page.getByLabel("Machine name").fill(" Build worker ");
+    await action(page, "Generate instructions").click();
+    await page.getByText("Waiting for machine", { exact: true }).waitFor();
+    assert.equal(await action(page, "Open client setup").count(), 0);
+    await assertInstructions(page);
+    statusFailed = true;
+    await page.getByText(/Could not check the machine connection/).waitFor();
+    assert.equal(await action(page, "Open client setup").count(), 0);
+    worker.state = "expired";
+    statusFailed = false;
+    await page.getByText("Pairing expired", { exact: true }).waitFor();
+    assert.equal(await page.getByLabel("Enrollment code").count(), 0);
+    await action(page, "Retry pairing").click();
+    await assertCopy(page, "Enrollment code", "Copy enrollment code", replacement);
+    await page.getByText("Waiting for machine", { exact: true }).waitFor();
+    worker.state = "offline";
+    await page.getByText("Disconnected", { exact: true }).waitFor();
+    page.once("dialog", dialog => dialog.accept());
+    await action(page, "Revoke pairing").click();
+    await page.getByText("Pairing revoked", { exact: true }).waitFor();
+    for (const label of ["Open client setup", "Retry pairing", "Revoke pairing"]) {
+      assert.equal(await action(page, label).count(), 0);
+    }
+    assert.equal(await page.getByLabel("Enrollment code").count(), 0);
+    assert.deepEqual(calls, [
+      { method: "POST", path: endpoint, body: { name: "Build worker" } },
+      { method: "POST", path: `${endpoint}/${first}/retry`, body: null },
+      { method: "DELETE", path: `${endpoint}/${first}`, body: null },
+    ]);
+    await assertPrivate(page, [...urls, ...diagnostics], code, replacement, subscriberToken);
+  });
+
+test("a status poll superseded by retry cannot show the old pairing as connected", { timeout: 20_000 }, async t => {
+  const { page } = await openApp(t);
+  const late = Promise.withResolvers();
+  const release = Promise.withResolvers();
+  const worker = { machineId: first, name: "Builder", state: "waiting" };
+  let polls = 0;
+  await routePairings(page, async route => {
+    const { method } = await operatorRequest(route);
+    if (method === "POST") return route.fulfill({ json: { ...enrollment(replacement), instructions: undefined } });
+    if (++polls === 2) {
+      late.resolve(route.request());
+      await release.promise;
+      return route.fulfill({ json: { machines: [{ ...worker, state: "connected" }] } }).catch(() => {});
+    }
+    return route.fulfill({ json: { machines: [worker] } });
+  });
+  await action(page, "Add a machine").click();
+  await page.getByText("Waiting for machine", { exact: true }).waitFor();
+  const stalePoll = await late.promise;
+  const cancelled = page.waitForEvent("requestfailed", request => request === stalePoll);
+  await action(page, "Retry pairing").click();
+  await cancelled;
+  release.resolve();
+  await page.getByText("Waiting for machine", { exact: true }).waitFor();
+  assert.equal(await action(page, "Open client setup").count(), 0);
+  await page.getByLabel("Enrollment code").waitFor();
+  await page.getByText(/did not supply a Compose file/).waitFor();
+  await action(page, "Back to client setup").click();
+  assert.equal(await page.getByLabel("Enrollment code").count(), 0);
+});
+
+test("client setup scopes keys, readiness and Codex approval to the selected machine", { timeout: 25_000 }, async t => {
+  const { page, urls, diagnostics } = await openApp(t);
+  const calls = [];
+  const delayed = delayedResponse();
+  await setupMachineRoutes(page, calls, delayed);
+  await connectSubscriber(page);
+  await chooseMachine(page, "Add a machine", "Build worker");
+  await page.getByText("Account · Needs setup · Provider account").waitFor();
+  await updateKeys(page);
+  await action(page, "Start provider sign-in").click();
+  await page.getByText(device, { exact: true }).waitFor();
+  const poll = await delayed.request.promise;
+  const cancelled = page.waitForEvent("requestfailed", request => request === poll);
+  await chooseMachine(page, "Back to machines", "Review worker");
+  await cancelled;
+  delayed.release.resolve();
+  await page.getByText("Account · Ready · Provider account").waitFor();
+  assert.equal(await page.getByText(device, { exact: true }).count(), 0);
+  assert.equal(await page.getByText("Account · Needs setup · Provider account").count(), 0);
+  await action(page, "Sign out of provider account").click();
+  await page.getByText("Provider sign-in was cancelled.", { exact: false }).waitFor();
+  assertCalls(calls);
+  await assertPrivate(page, [...urls, ...diagnostics], device, subscriberToken);
+});
+
+test("switching machines cancels unfinished readiness checks", { timeout: 20_000 }, async t => {
+  const { page } = await openApp(t);
+  const delayed = delayedResponse();
+  await routeConnectedMachines(page);
+  await page.route(/\/api\/setup\/v1\/chat-machines\/[ab]+\/clients$/, async route => {
+    if (route.request().url().includes(first)) {
+      delayed.request.resolve(route.request());
+      await delayed.release.promise;
+      return route.fulfill({ json: scopedReadiness(first, "") }).catch(() => {});
+    }
+    return route.fulfill({ json: { clients: [] } });
+  });
+  await chooseMachine(page, "Add a machine", "Build worker");
+  const old = await delayed.request.promise;
+  const cancelled = page.waitForEvent("requestfailed", request => request === old);
+  await chooseMachine(page, "Back to machines", "Review worker");
+  await cancelled;
+  delayed.release.resolve();
+  await page.getByRole("button", { name: "Refresh readiness" }).and(page.locator("button:enabled")).waitFor();
+  assert.equal(await page.getByText(/Shared · Needs setup/).count(), 0);
+});
+
+async function openApp(t) {
+  const { url } = await startFixture(t);
+  const browser = await chromium.launch({ executablePath: process.env.CHROMIUM_EXECUTABLE });
+  t.after(() => browser.close());
+  const context = await browser.newContext({ permissions: ["clipboard-read", "clipboard-write"] });
+  const storage = [repositorySelectionKey("sinterguild"), JSON.stringify([target])];
+  await context.addInitScript(([key, value]) => localStorage.setItem(key, value), storage);
+  const page = await context.newPage();
+  page.setDefaultTimeout(7_000);
+  const urls = observeURLs(page);
+  const diagnostics = [];
+  page.on("console", message => diagnostics.push(message.text()));
+  page.on("pageerror", error => diagnostics.push(error.message));
+  await page.goto(url);
+  await action(page, "Set up agent clients").click();
+  await page.getByLabel("Management operator token").fill(operatorToken);
+  await action(page, "Open client setup").click();
+  return { page, urls, diagnostics };
+}
+
+function routePairings(page, handler) {
+  return page.route(url => url.pathname === endpoint || url.pathname.startsWith(endpoint + "/"), handler);
+}
+
+async function operatorRequest(route) {
+  const req = route.request();
+  const headers = await req.allHeaders();
+  assert.equal(headers.authorization, `Bearer ${operatorToken}`);
+  assert.equal(headers["x-forge-subscriber-token"], undefined);
+  const url = new URL(req.url());
+  assert.equal(url.search, "");
+  return { method: req.method(), path: url.pathname, body: req.postDataJSON() };
+}
+
+function enrollment(enrollmentCode) {
+  return { machineId: first, enrollmentCode, expiresAt: new Date(Date.now() + 600_000).toISOString(), instructions };
+}
+
+async function assertInstructions(page) {
+  await page.getByText(instructions.prerequisites[0]).waitFor();
+  await page.getByText(/single-use code/).waitFor();
+  await assertCopy(page, "Compose file", "Copy compose file", instructions.compose);
+  await assertCopy(page, "Commands", "Copy commands", instructions.commands);
+  await assertCopy(page, "SinterGuild URL", "Copy sinterguild url", instructions.sinterGuildUrl);
+  await assertCopy(page, "Enrollment code", "Copy enrollment code", code);
+}
+
+async function assertCopy(page, label, name, value) {
+  const input = page.getByLabel(label, { exact: true });
+  await input.waitFor();
+  assert.equal(await input.inputValue(), value);
+  await action(page, name).click();
+  await input.locator("../..").getByRole("status").getByText("Copied to clipboard.").waitFor();
+  assert.equal(await page.evaluate(() => navigator.clipboard.readText()), value);
+}
+
+function action(container, name) {
+  return container.getByRole("button", { name, exact: true });
+}
+
+function delayedResponse() {
+  return { request: Promise.withResolvers(), release: Promise.withResolvers() };
+}
+
+function routeConnectedMachines(page) {
+  return routePairings(page, route => route.fulfill({ json: { machines: [
+    { machineId: first, name: "Build worker", state: "connected" },
+    { machineId: second, name: "Review worker", state: "connected" },
+  ] } }));
+}
+
+async function setupMachineRoutes(page, calls, delayed) {
+  await routeConnectedMachines(page);
+  await page.route(/\/api\/setup\/v1\/chat-machines\/[ab]+\/clients/, async route => {
+    const req = route.request();
+    const url = new URL(req.url());
+    const [, id, suffix = ""] = /\/chat-machines\/([ab]+)\/clients(.*)/.exec(url.pathname);
+    const headers = await req.allHeaders();
+    assert.equal(headers.authorization, `Bearer ${operatorToken}`);
+    const proof = headers["x-forge-subscriber-token"];
+    calls.push([id, req.method(), suffix + url.search, proof]);
+    if (!suffix) return route.fulfill({ json: scopedReadiness(id, url.search) });
+    if (suffix === "/codex/sign-in") {
+      delayed.request.resolve(req);
+      await delayed.release.promise;
+      return route.fulfill({ json: { phase: "pending", instruction: device + " STALE" } }).catch(() => {});
+    }
+    if (suffix.endsWith("/start")) return route.fulfill({ json: { phase: "pending", instruction: device } });
+    if (suffix.endsWith("/sign-out")) return route.fulfill({ json: { phase: "cancelled" } });
+    return route.fulfill({ json: {} });
+  });
+}
+
+function scopedReadiness(id, search) {
+  const account = search === "?source=account";
+  return { clients: [{
+    client: "codex", source: account ? "account" : "saved",
+    state: account && id === second ? "ready" : "needs_setup",
+    deploymentKey: true, canSaveKey: true, canSignIn: true,
+  }] };
+}
+
+async function connectSubscriber(page) {
+  await action(page, "Connect Forge subscriber").click();
+  await page.getByLabel("Forge subscriber token").fill(subscriberToken);
+  await action(page, "Connect subscriber").click();
+  await action(page, "Disconnect Forge subscriber").waitFor();
+}
+
+async function chooseMachine(page, entry, name) {
+  await action(page, entry).click();
+  const row = page.locator(".machine-row").filter({ has: page.getByRole("heading", { name, exact: true }) });
+  await action(row, "Open client setup").click();
+  await page.getByText(`Client readiness for ${name}`).waitFor();
+}
+
+async function updateKeys(page) {
+  const key = page.getByLabel("Codex API key");
+  await key.fill("fixture-scoped-key");
+  await action(page, "Verify API key").click();
+  await page.getByText(/API key verified/).waitFor();
+  await key.fill("fixture-scoped-key");
+  await action(page, "Save or replace API key").click();
+  await page.getByText(/API key saved/).waitFor();
+  await action(page, "Use deployment API key").click();
+  await action(page, "Remove saved API key").click();
+}
+
+function assertCalls(calls) {
+  for (const expected of [
+    [first, "GET", "?source=account", subscriberToken],
+    [second, "GET", "?source=account", subscriberToken],
+    [first, "POST", "/codex/key/verify", undefined],
+    [first, "PUT", "/codex/key", undefined],
+    [first, "PUT", "/codex/source", undefined],
+    [first, "DELETE", "/codex/key", undefined],
+    [first, "POST", "/codex/sign-in/start", subscriberToken],
+    [first, "GET", "/codex/sign-in", subscriberToken],
+    [second, "POST", "/codex/sign-in/sign-out", subscriberToken],
+  ]) {
+    assert.ok(calls.some(call => call.every((value, index) => value === expected[index])), JSON.stringify(expected.slice(0, 3)));
+  }
+}

@@ -5,6 +5,8 @@ import { mountClientSetup } from "./client-setup.js";
 import { readyClients } from "./client-status.js";
 import type { ClientStatus } from "./client-status.js";
 import { mountInviteCreation, mountInviteRedemption } from "./invite-view.js";
+import type { Machine } from "./machine-api.js";
+import { mountMachines } from "./machine-view.js";
 import { listConnections, managementTransport } from "./management.js";
 import { SetupAPI, setupDenied } from "./setup-api.js";
 import { mountSignIn } from "./sign-in.js";
@@ -52,26 +54,38 @@ export class Workspace {
 
   /** Open operator setup for the existing repository selection. */
   setup(onboarding = false): void {
+    this.openClientSetup(onboarding);
+  }
+
+  private openClientSetup(onboarding: boolean, machine?: Machine): void {
     this.clearView();
     const operator = this.operator;
     if (!operator) {
       this.operatorSignIn(onboarding);
       return;
     }
-    const backToSetup = () => this.setup(onboarding);
+    const backToSetup = () => this.openClientSetup(onboarding, machine);
     this.leave = mountClientSetup(this.root, {
-      operator, subscriber: this.subscriber, onboarding,
+      operator, subscriber: this.subscriber, onboarding, machine,
+      openMachines: () => this.openMachines(operator, onboarding),
       createInvite: () => {
         this.clearView();
         this.leave = mountInviteCreation(this.root, operator, backToSetup);
       },
-      connectSubscriber: () => this.subscriberSignIn(operator, "setup", backToSetup),
+      connectSubscriber: () => this.subscriberSignIn(operator, "setup", backToSetup, machine?.machineId),
       disconnectSubscriber: () => {
         this.subscriber = undefined;
-        this.setup(onboarding);
+        backToSetup();
       },
       changeOperator: () => this.operatorSignIn(onboarding),
       back: () => this.resumeChats(),
+    });
+  }
+
+  private openMachines(operator: string, onboarding: boolean): void {
+    this.clearView();
+    this.leave = mountMachines(this.root, {
+      operator, back: () => this.setup(onboarding), openSetup: machine => this.openClientSetup(onboarding, machine),
     });
   }
 
@@ -90,14 +104,15 @@ export class Workspace {
     });
   }
 
-  private subscriberSignIn(bearer: string, origin: "chat" | "setup", back: () => void): void {
+  private subscriberSignIn(bearer: string, origin: "chat" | "setup", back: () => void, machineId?: string): void {
     this.clearView();
     const connect = (token: string) => {
       this.subscriber = token;
       back();
     };
     const redeem = () => {
-      this.leave = mountInviteRedemption(this.root, bearer, origin, connect, () => this.subscriberSignIn(bearer, origin, back));
+      const returnToSignIn = () => this.subscriberSignIn(bearer, origin, back, machineId);
+      this.leave = mountInviteRedemption(this.root, bearer, origin, connect, returnToSignIn);
     };
     mountSignIn(this.root, {
       heading: "Connect Forge subscriber",
@@ -109,7 +124,7 @@ export class Workspace {
         { label: origin === "setup" ? "Back to client setup" : "Back to chats", open: back },
       ],
       open: async token => {
-        if (!await acceptAccess(() => new SetupAPI(bearer).listing(token))) return false;
+        if (!await acceptAccess(() => new SetupAPI(bearer, undefined, machineId).listing(token))) return false;
         connect(token);
         return true;
       },

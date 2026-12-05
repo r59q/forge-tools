@@ -1,8 +1,9 @@
-import { ChatRequestError, httpChat, mountChat } from "../../../forge-chat/frontend/src/index.js";
-import type { ChatProvider, NewAgent } from "../../../forge-chat/frontend/src/index.js";
+import { ChatRequestError, defaultMachine, httpChat, mountChat } from "../../../forge-chat/frontend/src/index.js";
+import type { ChatMachine } from "../../../forge-chat/frontend/src/index.js";
 import type { RepositoryIdentity } from "../../connection/src/repository-picker.js";
+import { acceptChatSubscriber, chatMachines, chatReadiness, checkedCreate } from "./chat-machines.js";
+import { chatNavigation } from "./chat-navigation.js";
 import { mountClientSetup } from "./client-setup.js";
-import { readyClients } from "./client-status.js";
 import type { ClientStatus } from "./client-status.js";
 import { mountInviteCreation, mountInviteRedemption } from "./invite-view.js";
 import type { Machine } from "./machine-api.js";
@@ -11,11 +12,10 @@ import { listConnections, managementTransport } from "./management.js";
 import { SetupAPI, setupDenied } from "./setup-api.js";
 import { mountSignIn } from "./sign-in.js";
 
-const stale = "This client or billing method is no longer ready. Reopen client setup to refresh readiness.";
-
 /** Own client setup and chat navigation for the selected repositories. */
 export class Workspace {
   private chatToken?: string;
+  private machines: ChatMachine[] = [];
   private subscriber?: string;
   private leave?: () => void;
 
@@ -40,13 +40,15 @@ export class Workspace {
       alternates,
       open: async token => {
         try {
+          // The machine directory also accepts operator access. Require chat access here.
           await httpChat({ baseURL: "/api/chat", token: () => token }).metadata(AbortSignal.timeout(10_000));
+          this.machines = await chatMachines(token);
         } catch (error) {
           if (error instanceof ChatRequestError && [401, 403].includes(error.status)) return false;
           throw error;
         }
         this.chatToken = token;
-        await this.chats(token);
+        this.chats(token);
         return true;
       },
     });
@@ -124,7 +126,10 @@ export class Workspace {
         { label: origin === "setup" ? "Back to client setup" : "Back to chats", open: back },
       ],
       open: async token => {
-        if (!await acceptAccess(() => new SetupAPI(bearer, undefined, machineId).listing(token))) return false;
+        const accepted = origin === "chat"
+          ? await acceptChatSubscriber(bearer, token, this.subscriberMachines())
+          : await acceptAccess(() => new SetupAPI(bearer, undefined, machineId).listing(token));
+        if (!accepted) return false;
         connect(token);
         return true;
       },
@@ -138,24 +143,23 @@ export class Workspace {
       return;
     }
     this.clearView();
-    this.root.textContent = "Refreshing client readiness…";
-    void this.chats(token);
+    this.root.textContent = "Refreshing machines…";
+    const abort = new AbortController();
+    this.leave = () => abort.abort();
+    void chatMachines(token, abort.signal).catch(() => this.machines).then(machines => {
+      if (abort.signal.aborted) return;
+      this.machines = machines;
+      this.chats(token);
+    });
   }
 
-  private async chats(token: string): Promise<void> {
-    const api = new SetupAPI(token);
-    const shared = await api.listing().catch(() => undefined);
+  private chats(token: string): void {
     const subscriber = this.subscriber;
-    const account = subscriber ? await api.listing(subscriber).catch(() => undefined) : [];
-    const validatedSubscriber = account ? subscriber : undefined;
-    const provider = httpChat({ baseURL: "/api/chat", token: () => token, subscriberToken: () => validatedSubscriber ?? "" });
-    const guarded = { ...provider, create: checkedCreate(provider, api, validatedSubscriber) };
+    const machineIds = this.machines.map(({ id }) => id).filter(id => id !== defaultMachine);
+    const provider = httpChat({ baseURL: "/api/chat", token: () => token, subscriberToken: () => subscriber ?? "", machineIds });
+    const guarded = { ...provider, create: checkedCreate(provider, token, subscriber) };
     const template = document.querySelector<HTMLTemplateElement>("#chat-layout")!;
     const layout = template.content.cloneNode(true) as DocumentFragment;
-    if (!shared || !account) {
-      layout.querySelector(".readiness-error")!.textContent =
-        "Some client readiness checks failed. Open client setup to check access and refresh.";
-    }
     layout.querySelector(".open-setup")!.addEventListener("click", () => this.setup());
     this.subscriberAction(layout, token);
     layout.querySelector(".sign-out")!.addEventListener("click", () => {
@@ -163,9 +167,16 @@ export class Workspace {
       this.signIn();
     });
     this.leave = mountChat(layout.querySelector<HTMLElement>(".chat-host")!, guarded, {
-      repositories: this.repositories, clients: readyClients(shared ?? [], account ?? []),
+      repositories: this.repositories,
+      machines: { choices: this.machines, readiness: (id, signal) => chatReadiness(token, id, signal, subscriber) },
+      navigation: chatNavigation,
     });
     this.root.replaceChildren(layout);
+  }
+
+  private subscriberMachines(): string[] {
+    const address = chatNavigation.current();
+    return [address?.machineId ?? defaultMachine, ...this.machines.map(({ id }) => id)];
   }
 
   private subscriberAction(layout: DocumentFragment, token: string): void {
@@ -195,21 +206,4 @@ async function acceptAccess(action: () => Promise<ClientStatus[]>): Promise<bool
     if (setupDenied(error)) return false;
     throw error;
   }
-}
-
-function checkedCreate(provider: ChatProvider, api: SetupAPI, subscriber?: string): ChatProvider["create"] {
-  return async (spec: NewAgent, signal) => {
-    const account = spec.credentialSource === "account";
-    const statuses = await api.listing(account ? subscriber : undefined, signal).catch(() => []);
-    const choices = account ? readyClients([], statuses) : readyClients(statuses, []);
-    if (!choices.some(({ client, credentialSource }) => client === spec.client && credentialSource === spec.credentialSource)) {
-      throw new Error(stale);
-    }
-    try {
-      return await provider.create(spec, signal);
-    } catch (error) {
-      if (error instanceof ChatRequestError && [403, 409, 412, 422].includes(error.status)) throw new Error(stale);
-      throw error;
-    }
-  };
 }

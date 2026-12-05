@@ -30,7 +30,6 @@ export async function followChat(
       for await (const event of provider.stream(id, transcript.after, signal, machineId)) {
         if (signal.aborted) return;
         delay = 500;
-        view.status("");
         const change = transcript.append(event);
         if (change) view.event(change);
       }
@@ -47,7 +46,6 @@ export async function followChat(
       }
     } catch (error) {
       if (signal.aborted) return;
-      loaded = false;
       if (error instanceof ChatMachineOffline) status = "This machine is offline. Reconnecting…";
       const finalStatus = inaccessible(error);
       if (finalStatus) {
@@ -55,6 +53,7 @@ export async function followChat(
         return;
       }
     }
+    loaded = false;
     view.status(status);
     await pause(delay, signal);
     delay = Math.min(delay * 2, 8_000);

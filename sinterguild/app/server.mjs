@@ -6,6 +6,8 @@ import { pipeline } from "node:stream/promises";
 const assets = new URL("./dist/web/", import.meta.url);
 const modules = /^\/(?:sinterguild\/(?:app|connection)|forge-chat\/frontend)\/src\/[a-z-]+\.(js|css)$/;
 const id = "[A-Za-z0-9_-]{1,64}";
+const directory = "/v1/chat-machines";
+const machinePrefix = new RegExp(`^${directory}/(?:default|[0-9a-f]{32})(?=/)`);
 const chatRoutes = {
   GET: new RegExp(`^/v1/(?:chat-metadata|agents(?:/${id}(?:/(?:events|stream))?)?)$`),
   POST: new RegExp(`^/v1/agents(?:/${id}/(?:messages|stop|inputs/${id}))?$`),
@@ -64,11 +66,12 @@ async function dispatch(req, res, management, chat) {
   for (const [prefix, routes, enrollment] of chatPrefixes) {
     if (!pathname.startsWith(prefix)) continue;
     const path = pathname.slice(prefix.length - 1);
-    if (method === "POST" && !search && enrollment.includes(path)) {
+    if (!search && localChatRoute(method, path, enrollment)) {
       return forward(req, res, new URL(path, chat));
     }
-    if (Object.hasOwn(routes, method) && routes[method].test(path)) {
-      return forward(req, res, new URL(path + search, chat), !path.startsWith("/v1/chat-metadata"));
+    const operation = path.replace(machinePrefix, "/v1");
+    if (Object.hasOwn(routes, method) && routes[method].test(operation)) {
+      return forward(req, res, new URL(path + search, chat), !operation.startsWith("/v1/chat-metadata"));
     }
   }
 
@@ -77,6 +80,11 @@ async function dispatch(req, res, management, chat) {
     if (file === "/index.html" || modules.test(file)) return serveAsset(req, res, file);
   }
   res.writeHead(404).end();
+}
+
+function localChatRoute(method, path, enrollment) {
+  if (method === "GET") return path === directory;
+  return method === "POST" && enrollment.includes(path);
 }
 
 function machineRoute(path, method) {

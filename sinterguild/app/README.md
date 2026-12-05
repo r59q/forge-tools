@@ -87,6 +87,14 @@ Machine creation, listing, retry and revocation use the operator bearer under
 `/api/setup/v1/machines`. Workers send their one-time code directly to Forge
 Chat. See the [machine API](../../forge-chat/service/machines.md).
 
+Read the chat directory at `GET /api/chat/v1/chat-machines` or
+`GET /api/setup/v1/chat-machines`. Under the chat prefix, use
+`/v1/chat-machines/{machineId}/agents` and
+`/v1/chat-machines/{machineId}/chat-metadata`. Under the setup prefix, use
+`/v1/chat-machines/{machineId}/clients`. Each supports the methods and
+subpaths of its unqualified route. See [chat addressing](../../forge-chat/service/README.md#addressing-a-chat)
+for the offline response and legacy behavior.
+
 Invite creation posts `subscriberId` to `/api/setup/v1/subscriber-invites`
 with the operator bearer. Redemption posts `inviteCode` to
 `/api/setup/v1/subscriber-invites/redeem` or

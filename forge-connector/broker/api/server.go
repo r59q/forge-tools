@@ -155,6 +155,7 @@ func client(c broker.Client) *pb.Client {
 		ConnectionIds:  ids,
 		CanIssueTokens: c.CanIssueTokens,
 		AllConnections: c.AllConnections,
+		CheckoutOnly:   c.CheckoutOnly,
 	}
 }
 
@@ -246,7 +247,7 @@ func (s *Server) DeleteConnection(ctx context.Context, r *pb.DeleteConnectionReq
 // CreateClient returns the new client's random token once.
 func (s *Server) CreateClient(ctx context.Context, r *pb.CreateClientRequest) (*pb.CreateClientResponse, error) {
 	return call(s, ctx, true, func(ctx context.Context, _ forgeauth.StaticToken) (*pb.CreateClientResponse, error) {
-		if r.GetAllConnections() && len(r.GetConnectionIds()) > 0 {
+		if r.GetAllConnections() && (len(r.GetConnectionIds()) > 0 || r.GetCheckoutOnly()) {
 			return nil, broker.ErrInvalid
 		}
 
@@ -261,6 +262,7 @@ func (s *Server) CreateClient(ctx context.Context, r *pb.CreateClientRequest) (*
 				Connections:    ids,
 				AllConnections: r.GetAllConnections(),
 				CanIssueTokens: r.GetCanIssueTokens(),
+				CheckoutOnly:   r.GetCheckoutOnly(),
 			}, forgeauth.StaticToken(r.GetToken()))
 			return &pb.CreateClientResponse{Client: client(c), Token: r.GetToken()}, err
 		}
@@ -270,10 +272,20 @@ func (s *Server) CreateClient(ctx context.Context, r *pb.CreateClientRequest) (*
 			return &pb.CreateClientResponse{Client: client(c), Token: string(token)}, err
 		}
 
-		c, token, err := s.manager.CreateClient(ctx, r.GetName(), ids, r.GetCanIssueTokens())
-
-		return &pb.CreateClientResponse{Client: client(c), Token: string(token)}, err
+		return s.createScopedClient(ctx, r, ids)
 	})
+}
+
+func (s *Server) createScopedClient(ctx context.Context, r *pb.CreateClientRequest, ids []broker.ID) (*pb.CreateClientResponse, error) {
+	if r.GetCheckoutOnly() {
+		if r.GetCanIssueTokens() {
+			return nil, broker.ErrInvalid
+		}
+		c, token, err := s.manager.CreateCheckoutClient(ctx, r.GetName(), ids)
+		return &pb.CreateClientResponse{Client: client(c), Token: string(token)}, err
+	}
+	c, token, err := s.manager.CreateClient(ctx, r.GetName(), ids, r.GetCanIssueTokens())
+	return &pb.CreateClientResponse{Client: client(c), Token: string(token)}, err
 }
 
 // ListClients lists owner client grants, without hashes or tokens.
@@ -313,6 +325,9 @@ func (s *Server) IssueToken(ctx context.Context, r *pb.IssueTokenRequest) (*pb.I
 func (s *Server) VerifyClient(ctx context.Context, r *pb.VerifyClientRequest) (*pb.VerifyClientResponse, error) {
 	return call(s, ctx, false, func(ctx context.Context, token forgeauth.StaticToken) (*pb.VerifyClientResponse, error) {
 		c, err := s.manager.VerifyClient(ctx, token, broker.ID(r.GetConnectionId()))
+		if err == nil && c.CheckoutOnly && !r.GetGitFetch() {
+			return nil, broker.ErrForbidden
+		}
 		return &pb.VerifyClientResponse{Client: client(c)}, err
 	})
 }

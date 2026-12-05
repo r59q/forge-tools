@@ -51,6 +51,8 @@ type fakeBroker struct {
 	forgeToken string
 	issues     int
 	verifies   int
+	checkout   bool
+	revoked    bool
 }
 
 func bearerOf(ctx context.Context) string {
@@ -86,13 +88,13 @@ func (b *fakeBroker) VerifyClient(ctx context.Context, r *pb.VerifyClientRequest
 	defer b.mu.Unlock()
 	b.verifies++
 	switch {
-	case bearerOf(ctx) != callerToken:
+	case bearerOf(ctx) != callerToken || b.revoked:
 		return nil, status.Error(codes.Unauthenticated, "no")
-	case r.GetConnectionId() != connID:
+	case r.GetConnectionId() != connID || (b.checkout && !r.GetGitFetch()):
 		return nil, status.Error(codes.PermissionDenied, "no")
 	}
 
-	return &pb.VerifyClientResponse{Client: &pb.Client{Id: "client", ConnectionIds: []string{connID}}}, nil
+	return &pb.VerifyClientResponse{Client: &pb.Client{Id: "client", ConnectionIds: []string{connID}, CheckoutOnly: b.checkout}}, nil
 }
 
 func (b *fakeBroker) ListClientConnections(ctx context.Context, _ *pb.ListClientConnectionsRequest) (*pb.ListClientConnectionsResponse, error) {

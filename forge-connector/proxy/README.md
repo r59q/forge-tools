@@ -119,6 +119,12 @@ The image listens on all interfaces and runs as a non-root user.
 
 ## Caching
 
+Checkout-only clients can discover their connections and use Git upload-pack.
+The broker rejects general forge API and receive-pack access for these clients,
+including on proxies with push enabled. Each fetch request rechecks the grant
+with the broker, so deleting the client denies new requests even when the
+proxy still has the forge credential cached.
+
 - Forge tokens are cached per connection for `--token-ttl`. A forge 401
   drops the cached token and the request is not retried; the next request asks
   the broker for a fresh token. Use `0` to disable.

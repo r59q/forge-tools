@@ -78,6 +78,8 @@ type Client struct {
 	AllConnections bool
 	// CanIssueTokens grants access to IssueToken as well as VerifyClient.
 	CanIssueTokens bool
+	// CheckoutOnly restricts this client to connection discovery and Git fetch.
+	CheckoutOnly bool
 }
 
 // Errors returned by broker operations. Use errors.Is to check them.

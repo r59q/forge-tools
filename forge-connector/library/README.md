@@ -28,6 +28,9 @@ See the [setup example](broker/example_test.go).
   a token you choose, such as one from a deployment's configuration. Client hashes are compared in constant time, scanning all clients.
 - `VerifyClient` checks the client token, connection scope and last known
   connection status without decrypting credentials or contacting the forge.
+- `CreateCheckoutClient` grants Git fetch and connection discovery on an
+  explicit set of connections. The broker API requires `git_fetch` when
+  verifying these clients. They cannot request forge tokens.
 - `ClientConnections` lists the ID, name, forge kind and status of each
   connection in a client token's scope, without credentials or endpoints.
 - `IssueToken` also requires `CanIssueTokens`, then returns the forge kind,

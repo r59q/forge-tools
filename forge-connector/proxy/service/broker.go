@@ -160,6 +160,16 @@ func (b *Broker) DropToken(id broker.ID) { b.tokens.delete(string(id)) }
 // caller's token as the bearer credential. Approvals and definitive denials
 // are cached; broker failures never are.
 func (b *Broker) VerifyClient(ctx context.Context, token forgeauth.StaticToken, id broker.ID) (broker.Client, error) {
+	return b.verify(ctx, token, id, false)
+}
+
+// VerifyGitFetch asks the broker to authorize Git upload-pack. Checkout-only
+// approvals are checked on every request so grant withdrawal takes effect.
+func (b *Broker) VerifyGitFetch(ctx context.Context, token forgeauth.StaticToken, id broker.ID) (broker.Client, error) {
+	return b.verify(ctx, token, id, true)
+}
+
+func (b *Broker) verify(ctx context.Context, token forgeauth.StaticToken, id broker.ID, gitFetch bool) (broker.Client, error) {
 	if !metadataSafe(string(token)) {
 		return broker.Client{}, broker.ErrUnauthorized
 	}
@@ -167,6 +177,9 @@ func (b *Broker) VerifyClient(ctx context.Context, token forgeauth.StaticToken, 
 	// Hash the caller token so the cache never holds it.
 	sum := sha256.Sum256([]byte(token))
 	key := hex.EncodeToString(sum[:]) + "/" + string(id)
+	if gitFetch {
+		key += "/fetch"
+	}
 	if v := b.verified.get(key); v != nil {
 		return v.client, v.err
 	}
@@ -174,7 +187,7 @@ func (b *Broker) VerifyClient(ctx context.Context, token forgeauth.StaticToken, 
 	ctx, cancel := b.withTimeout(ctx)
 	defer cancel()
 	ctx = bearer(ctx, string(token))
-	resp, err := b.client.VerifyClient(ctx, &pb.VerifyClientRequest{ConnectionId: string(id)})
+	resp, err := b.client.VerifyClient(ctx, &pb.VerifyClientRequest{ConnectionId: string(id), GitFetch: gitFetch})
 	if err != nil {
 		err = brokerError(err)
 		if errors.Is(err, broker.ErrUnauthorized) || errors.Is(err, broker.ErrForbidden) {
@@ -195,8 +208,11 @@ func (b *Broker) VerifyClient(ctx context.Context, token forgeauth.StaticToken, 
 		Name:           verified.GetName(),
 		Connections:    ids,
 		CanIssueTokens: verified.GetCanIssueTokens(),
+		CheckoutOnly:   verified.GetCheckoutOnly(),
 	}
-	b.verified.set(key, verdict{client: client}, b.verifyTTL)
+	if !client.CheckoutOnly {
+		b.verified.set(key, verdict{client: client}, b.verifyTTL)
+	}
 
 	return client, nil
 }

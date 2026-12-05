@@ -292,8 +292,10 @@ type Client struct {
 	CanIssueTokens bool `protobuf:"varint,4,opt,name=can_issue_tokens,json=canIssueTokens,proto3" json:"can_issue_tokens,omitempty"`
 	// all_connections grants every connection, including ones created later.
 	AllConnections bool `protobuf:"varint,5,opt,name=all_connections,json=allConnections,proto3" json:"all_connections,omitempty"`
-	unknownFields  protoimpl.UnknownFields
-	sizeCache      protoimpl.SizeCache
+	// checkout_only restricts proxy traffic to Git fetch and connection discovery.
+	CheckoutOnly  bool `protobuf:"varint,6,opt,name=checkout_only,json=checkoutOnly,proto3" json:"checkout_only,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
 }
 
 func (x *Client) Reset() {
@@ -357,6 +359,13 @@ func (x *Client) GetCanIssueTokens() bool {
 func (x *Client) GetAllConnections() bool {
 	if x != nil {
 		return x.AllConnections
+	}
+	return false
+}
+
+func (x *Client) GetCheckoutOnly() bool {
+	if x != nil {
+		return x.CheckoutOnly
 	}
 	return false
 }
@@ -1223,7 +1232,9 @@ type CreateClientRequest struct {
 	// token optionally sets the client token, such as one from a deployment's
 	// configuration. It needs at least 32 printable characters, without spaces,
 	// and must be unique. When empty, the broker generates one.
-	Token         string `protobuf:"bytes,5,opt,name=token,proto3" json:"token,omitempty"`
+	Token string `protobuf:"bytes,5,opt,name=token,proto3" json:"token,omitempty"`
+	// checkout_only requires explicit connections and forbids token issuance.
+	CheckoutOnly  bool `protobuf:"varint,6,opt,name=checkout_only,json=checkoutOnly,proto3" json:"checkout_only,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -1291,6 +1302,13 @@ func (x *CreateClientRequest) GetToken() string {
 		return x.Token
 	}
 	return ""
+}
+
+func (x *CreateClientRequest) GetCheckoutOnly() bool {
+	if x != nil {
+		return x.CheckoutOnly
+	}
+	return false
 }
 
 // CreateClientResponse is the only opportunity to obtain the new client token.
@@ -1637,7 +1655,10 @@ func (x *IssueTokenResponse) GetGitBaseUrl() string {
 type VerifyClientRequest struct {
 	state protoimpl.MessageState `protogen:"open.v1"`
 	// connection_id is the requested connection.
-	ConnectionId  string `protobuf:"bytes,1,opt,name=connection_id,json=connectionId,proto3" json:"connection_id,omitempty"`
+	ConnectionId string `protobuf:"bytes,1,opt,name=connection_id,json=connectionId,proto3" json:"connection_id,omitempty"`
+	// git_fetch asks to verify access for Git upload-pack. Checkout-only clients
+	// are denied when this is false.
+	GitFetch      bool `protobuf:"varint,2,opt,name=git_fetch,json=gitFetch,proto3" json:"git_fetch,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -1677,6 +1698,13 @@ func (x *VerifyClientRequest) GetConnectionId() string {
 		return x.ConnectionId
 	}
 	return ""
+}
+
+func (x *VerifyClientRequest) GetGitFetch() bool {
+	if x != nil {
+		return x.GitFetch
+	}
+	return false
 }
 
 // VerifyClientResponse contains the verified client's grants.
@@ -1909,13 +1937,14 @@ const file_forge_connector_v1_broker_proto_rawDesc = "" +
 	"\n" +
 	"checked_at\x18\x06 \x01(\v2\x1a.google.protobuf.TimestampR\tcheckedAt\x129\n" +
 	"\n" +
-	"created_at\x18\a \x01(\v2\x1a.google.protobuf.TimestampR\tcreatedAt\"\xa6\x01\n" +
+	"created_at\x18\a \x01(\v2\x1a.google.protobuf.TimestampR\tcreatedAt\"\xcb\x01\n" +
 	"\x06Client\x12\x0e\n" +
 	"\x02id\x18\x01 \x01(\tR\x02id\x12\x12\n" +
 	"\x04name\x18\x02 \x01(\tR\x04name\x12%\n" +
 	"\x0econnection_ids\x18\x03 \x03(\tR\rconnectionIds\x12(\n" +
 	"\x10can_issue_tokens\x18\x04 \x01(\bR\x0ecanIssueTokens\x12'\n" +
-	"\x0fall_connections\x18\x05 \x01(\bR\x0eallConnections\"y\n" +
+	"\x0fall_connections\x18\x05 \x01(\bR\x0eallConnections\x12#\n" +
+	"\rcheckout_only\x18\x06 \x01(\bR\fcheckoutOnly\"y\n" +
 	"\x12CreateForgeRequest\x12\x12\n" +
 	"\x04kind\x18\x01 \x01(\tR\x04kind\x12\x19\n" +
 	"\bbase_url\x18\x02 \x01(\tR\abaseUrl\x12\x12\n" +
@@ -1966,13 +1995,14 @@ const file_forge_connector_v1_broker_proto_rawDesc = "" +
 	"connection\")\n" +
 	"\x17DeleteConnectionRequest\x12\x0e\n" +
 	"\x02id\x18\x01 \x01(\tR\x02id\"\x1a\n" +
-	"\x18DeleteConnectionResponse\"\xb9\x01\n" +
+	"\x18DeleteConnectionResponse\"\xde\x01\n" +
 	"\x13CreateClientRequest\x12\x12\n" +
 	"\x04name\x18\x01 \x01(\tR\x04name\x12%\n" +
 	"\x0econnection_ids\x18\x02 \x03(\tR\rconnectionIds\x12(\n" +
 	"\x10can_issue_tokens\x18\x03 \x01(\bR\x0ecanIssueTokens\x12'\n" +
 	"\x0fall_connections\x18\x04 \x01(\bR\x0eallConnections\x12\x14\n" +
-	"\x05token\x18\x05 \x01(\tR\x05token\"`\n" +
+	"\x05token\x18\x05 \x01(\tR\x05token\x12#\n" +
+	"\rcheckout_only\x18\x06 \x01(\bR\fcheckoutOnly\"`\n" +
 	"\x14CreateClientResponse\x122\n" +
 	"\x06client\x18\x01 \x01(\v2\x1a.forge.connector.v1.ClientR\x06client\x12\x14\n" +
 	"\x05token\x18\x02 \x01(\tR\x05token\"\x14\n" +
@@ -1989,9 +2019,10 @@ const file_forge_connector_v1_broker_proto_rawDesc = "" +
 	"\bbase_url\x18\x02 \x01(\tR\abaseUrl\x12\x14\n" +
 	"\x05token\x18\x03 \x01(\tR\x05token\x12 \n" +
 	"\fgit_base_url\x18\x04 \x01(\tR\n" +
-	"gitBaseUrl\":\n" +
+	"gitBaseUrl\"W\n" +
 	"\x13VerifyClientRequest\x12#\n" +
-	"\rconnection_id\x18\x01 \x01(\tR\fconnectionId\"J\n" +
+	"\rconnection_id\x18\x01 \x01(\tR\fconnectionId\x12\x1b\n" +
+	"\tgit_fetch\x18\x02 \x01(\bR\bgitFetch\"J\n" +
 	"\x14VerifyClientResponse\x122\n" +
 	"\x06client\x18\x01 \x01(\v2\x1a.forge.connector.v1.ClientR\x06client\"b\n" +
 	"\x10ClientConnection\x12\x0e\n" +

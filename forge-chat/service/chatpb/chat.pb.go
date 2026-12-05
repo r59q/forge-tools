@@ -22,9 +22,10 @@ const (
 	_ = protoimpl.EnforceVersion(protoimpl.MaxVersion - 20)
 )
 
-// ListChatMetadataRequest selects all stored display preferences.
+// ListChatMetadataRequest selects one machine. An omitted ID selects the configured upstream.
 type ListChatMetadataRequest struct {
 	state         protoimpl.MessageState `protogen:"open.v1"`
+	MachineId     string                 `protobuf:"bytes,1,opt,name=machine_id,json=machineId,proto3" json:"machine_id,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -57,6 +58,13 @@ func (x *ListChatMetadataRequest) ProtoReflect() protoreflect.Message {
 // Deprecated: Use ListChatMetadataRequest.ProtoReflect.Descriptor instead.
 func (*ListChatMetadataRequest) Descriptor() ([]byte, []int) {
 	return file_forge_chat_v1_chat_proto_rawDescGZIP(), []int{0}
+}
+
+func (x *ListChatMetadataRequest) GetMachineId() string {
+	if x != nil {
+		return x.MachineId
+	}
+	return ""
 }
 
 // ListChatMetadataResponse contains the stored display preferences.
@@ -104,13 +112,14 @@ func (x *ListChatMetadataResponse) GetChats() []*ChatMetadata {
 	return nil
 }
 
-// ChatMetadata holds UI preferences for a forge-agents ID.
+// ChatMetadata holds preferences for an agent on one machine. Legacy records omit machine_id.
 type ChatMetadata struct {
 	state          protoimpl.MessageState `protogen:"open.v1"`
 	Id             string                 `protobuf:"bytes,1,opt,name=id,proto3" json:"id,omitempty"`
 	Archived       bool                   `protobuf:"varint,2,opt,name=archived,proto3" json:"archived,omitempty"`
 	Links          *ChatLinks             `protobuf:"bytes,3,opt,name=links,proto3" json:"links,omitempty"`
 	IslandPosition *IslandPosition        `protobuf:"bytes,4,opt,name=island_position,json=islandPosition,proto3" json:"island_position,omitempty"`
+	MachineId      *string                `protobuf:"bytes,5,opt,name=machine_id,json=machineId,proto3,oneof" json:"machine_id,omitempty"`
 	unknownFields  protoimpl.UnknownFields
 	sizeCache      protoimpl.SizeCache
 }
@@ -173,7 +182,14 @@ func (x *ChatMetadata) GetIslandPosition() *IslandPosition {
 	return nil
 }
 
-// ChatLinks holds user-created outgoing links from the chat.
+func (x *ChatMetadata) GetMachineId() string {
+	if x != nil && x.MachineId != nil {
+		return *x.MachineId
+	}
+	return ""
+}
+
+// ChatLinks holds outgoing links to chats on the same machine.
 type ChatLinks struct {
 	state         protoimpl.MessageState `protogen:"open.v1"`
 	Ids           []string               `protobuf:"bytes,1,rep,name=ids,proto3" json:"ids,omitempty"`
@@ -287,6 +303,7 @@ type UpdateChatMetadataRequest struct {
 	Archived       *bool                  `protobuf:"varint,2,opt,name=archived,proto3,oneof" json:"archived,omitempty"`
 	Links          *ChatLinks             `protobuf:"bytes,3,opt,name=links,proto3" json:"links,omitempty"`
 	IslandPosition *IslandPosition        `protobuf:"bytes,4,opt,name=island_position,json=islandPosition,proto3" json:"island_position,omitempty"`
+	MachineId      string                 `protobuf:"bytes,5,opt,name=machine_id,json=machineId,proto3" json:"machine_id,omitempty"`
 	unknownFields  protoimpl.UnknownFields
 	sizeCache      protoimpl.SizeCache
 }
@@ -349,6 +366,13 @@ func (x *UpdateChatMetadataRequest) GetIslandPosition() *IslandPosition {
 	return nil
 }
 
+func (x *UpdateChatMetadataRequest) GetMachineId() string {
+	if x != nil {
+		return x.MachineId
+	}
+	return ""
+}
+
 // UpdateChatMetadataResponse contains the updated display preferences.
 type UpdateChatMetadataResponse struct {
 	state         protoimpl.MessageState `protogen:"open.v1"`
@@ -398,32 +422,39 @@ var File_forge_chat_v1_chat_proto protoreflect.FileDescriptor
 
 const file_forge_chat_v1_chat_proto_rawDesc = "" +
 	"\n" +
-	"\x18forge/chat/v1/chat.proto\x12\rforge.chat.v1\x1a\x1cgoogle/api/annotations.proto\"\x19\n" +
-	"\x17ListChatMetadataRequest\"M\n" +
+	"\x18forge/chat/v1/chat.proto\x12\rforge.chat.v1\x1a\x1cgoogle/api/annotations.proto\"8\n" +
+	"\x17ListChatMetadataRequest\x12\x1d\n" +
+	"\n" +
+	"machine_id\x18\x01 \x01(\tR\tmachineId\"M\n" +
 	"\x18ListChatMetadataResponse\x121\n" +
-	"\x05chats\x18\x01 \x03(\v2\x1b.forge.chat.v1.ChatMetadataR\x05chats\"\xb2\x01\n" +
+	"\x05chats\x18\x01 \x03(\v2\x1b.forge.chat.v1.ChatMetadataR\x05chats\"\xe5\x01\n" +
 	"\fChatMetadata\x12\x0e\n" +
 	"\x02id\x18\x01 \x01(\tR\x02id\x12\x1a\n" +
 	"\barchived\x18\x02 \x01(\bR\barchived\x12.\n" +
 	"\x05links\x18\x03 \x01(\v2\x18.forge.chat.v1.ChatLinksR\x05links\x12F\n" +
-	"\x0fisland_position\x18\x04 \x01(\v2\x1d.forge.chat.v1.IslandPositionR\x0eislandPosition\"\x1d\n" +
+	"\x0fisland_position\x18\x04 \x01(\v2\x1d.forge.chat.v1.IslandPositionR\x0eislandPosition\x12\"\n" +
+	"\n" +
+	"machine_id\x18\x05 \x01(\tH\x00R\tmachineId\x88\x01\x01B\r\n" +
+	"\v_machine_id\"\x1d\n" +
 	"\tChatLinks\x12\x10\n" +
 	"\x03ids\x18\x01 \x03(\tR\x03ids\":\n" +
 	"\x0eIslandPosition\x12\f\n" +
 	"\x01x\x18\x01 \x01(\x01R\x01x\x12\f\n" +
 	"\x01y\x18\x02 \x01(\x01R\x01y\x12\f\n" +
-	"\x01z\x18\x03 \x01(\x01R\x01z\"\xd1\x01\n" +
+	"\x01z\x18\x03 \x01(\x01R\x01z\"\xf0\x01\n" +
 	"\x19UpdateChatMetadataRequest\x12\x0e\n" +
 	"\x02id\x18\x01 \x01(\tR\x02id\x12\x1f\n" +
 	"\barchived\x18\x02 \x01(\bH\x00R\barchived\x88\x01\x01\x12.\n" +
 	"\x05links\x18\x03 \x01(\v2\x18.forge.chat.v1.ChatLinksR\x05links\x12F\n" +
-	"\x0fisland_position\x18\x04 \x01(\v2\x1d.forge.chat.v1.IslandPositionR\x0eislandPositionB\v\n" +
+	"\x0fisland_position\x18\x04 \x01(\v2\x1d.forge.chat.v1.IslandPositionR\x0eislandPosition\x12\x1d\n" +
+	"\n" +
+	"machine_id\x18\x05 \x01(\tR\tmachineIdB\v\n" +
 	"\t_archived\"M\n" +
 	"\x1aUpdateChatMetadataResponse\x12/\n" +
-	"\x04chat\x18\x01 \x01(\v2\x1b.forge.chat.v1.ChatMetadataR\x04chat2\xa2\x02\n" +
-	"\vChatService\x12~\n" +
-	"\x10ListChatMetadata\x12&.forge.chat.v1.ListChatMetadataRequest\x1a'.forge.chat.v1.ListChatMetadataResponse\"\x19\x82\xd3\xe4\x93\x02\x13\x12\x11/v1/chat-metadata\x12\x92\x01\n" +
-	"\x12UpdateChatMetadata\x12(.forge.chat.v1.UpdateChatMetadataRequest\x1a).forge.chat.v1.UpdateChatMetadataResponse\"'\x82\xd3\xe4\x93\x02!:\x01*b\x04chat2\x16/v1/chat-metadata/{id}B7Z5github.com/r59q/forge-tools/forge-chat/service/chatpbb\x06proto3"
+	"\x04chat\x18\x01 \x01(\v2\x1b.forge.chat.v1.ChatMetadataR\x04chat2\x91\x03\n" +
+	"\vChatService\x12\xae\x01\n" +
+	"\x10ListChatMetadata\x12&.forge.chat.v1.ListChatMetadataRequest\x1a'.forge.chat.v1.ListChatMetadataResponse\"I\x82\xd3\xe4\x93\x02CZ.\x12,/v1/chat-machines/{machine_id}/chat-metadata\x12\x11/v1/chat-metadata\x12\xd0\x01\n" +
+	"\x12UpdateChatMetadata\x12(.forge.chat.v1.UpdateChatMetadataRequest\x1a).forge.chat.v1.UpdateChatMetadataResponse\"e\x82\xd3\xe4\x93\x02_:\x01*Z<:\x01*b\x04chat21/v1/chat-machines/{machine_id}/chat-metadata/{id}b\x04chat2\x16/v1/chat-metadata/{id}B7Z5github.com/r59q/forge-tools/forge-chat/service/chatpbb\x06proto3"
 
 var (
 	file_forge_chat_v1_chat_proto_rawDescOnce sync.Once
@@ -470,6 +501,7 @@ func file_forge_chat_v1_chat_proto_init() {
 	if File_forge_chat_v1_chat_proto != nil {
 		return
 	}
+	file_forge_chat_v1_chat_proto_msgTypes[2].OneofWrappers = []any{}
 	file_forge_chat_v1_chat_proto_msgTypes[5].OneofWrappers = []any{}
 	type x struct{}
 	out := protoimpl.TypeBuilder{

@@ -25,7 +25,7 @@ import (
 const machinesPath = "/v1/machines"
 const exchangePath = "/v1/machine-enrollments/exchange"
 
-func machineHandler(t *testing.T, operator string) (http.Handler, *api.Machines) {
+func machineHandler(t *testing.T, operator string) (http.Handler, *api.Machines, *machines.Registry) {
 	t.Helper()
 	r, err := machines.Open(t.Context(), t.TempDir())
 	if err != nil {
@@ -38,7 +38,7 @@ func machineHandler(t *testing.T, operator string) (http.Handler, *api.Machines)
 	if err != nil {
 		t.Fatal(err)
 	}
-	return web.Handler(fstest.MapFS{}, rest, &web.AgentProxy{}, chat), s
+	return web.Handler(fstest.MapFS{}, rest, &web.AgentProxy{}, chat), s, r
 }
 
 func machineResponse(t *testing.T, h http.Handler, method, path, body, bearer string, result proto.Message) {
@@ -67,7 +67,7 @@ func machineError(t *testing.T, h http.Handler, r *http.Request, code int, secre
 }
 
 func TestMachineManagementAuthorization(t *testing.T) {
-	h, svc := machineHandler(t, operatorToken)
+	h, svc, _ := machineHandler(t, operatorToken)
 	create := `{"name":"Build worker"}`
 	var first pb.MachineEnrollment
 	machineResponse(t, h, "POST", machinesPath, create, operatorToken, &first)
@@ -97,12 +97,12 @@ func TestMachineManagementAuthorization(t *testing.T) {
 			}
 		}
 	}
-	shared, _ := machineHandler(t, browserToken)
+	shared, _, _ := machineHandler(t, browserToken)
 	machineError(t, shared, request("POST", machinesPath, create, browserToken), 401)
 }
 
 func TestMachineAPIExchangeAndRevocation(t *testing.T) {
-	h, _ := machineHandler(t, operatorToken)
+	h, _, _ := machineHandler(t, operatorToken)
 	var first, fresh pb.MachineEnrollment
 	machineResponse(t, h, "POST", machinesPath, `{"name":"Build worker"}`, operatorToken, &first)
 	path := machinesPath + "/" + first.MachineId
@@ -146,4 +146,43 @@ func TestMachineAPIExchangeAndRevocation(t *testing.T) {
 	machineResponse(t, h, "DELETE", path, "", operatorToken, &pb.RevokeMachineResponse{})
 	checkList("revoked")
 	machineError(t, h, request("POST", path+"/retry", "", operatorToken), 400)
+}
+
+func TestChatMachineDirectory(t *testing.T) {
+	h, svc, registry := machineHandler(t, operatorToken)
+	var enrollment pb.MachineEnrollment
+	machineResponse(t, h, "POST", machinesPath, `{"name":"Builder"}`, operatorToken, &enrollment)
+	var identity pb.ExchangeMachineEnrollmentResponse
+	machineResponse(t, h, "POST", exchangePath, fmt.Sprintf(`{"enrollmentCode":%q}`, enrollment.EnrollmentCode), "", &identity)
+	for _, token := range []string{browserToken, operatorToken} {
+		var list pb.ListChatMachinesResponse
+		machineResponse(t, h, "GET", "/v1/chat-machines", "", token, &list)
+		if len(list.Machines) != 2 || list.Machines[0].MachineId != "default" || list.Machines[0].State != "configured" ||
+			list.Machines[1].MachineId != identity.MachineId || list.Machines[1].Name != "Builder" || list.Machines[1].State != "offline" {
+			t.Fatalf("unexpected directory %v", list.Machines)
+		}
+	}
+	conn, err := registry.Connect(t.Context(), identity.MachineId, identity.MachineToken)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer conn.Close()
+	var list pb.ListChatMachinesResponse
+	machineResponse(t, h, "GET", "/v1/chat-machines", "", browserToken, &list)
+	if len(list.Machines) != 2 || list.Machines[1].State != "connected" {
+		t.Fatalf("missing live worker in directory: %v", list.Machines)
+	}
+	machineResponse(t, h, "DELETE", machinesPath+"/"+identity.MachineId, "", operatorToken, &pb.RevokeMachineResponse{})
+	machineResponse(t, h, "GET", "/v1/chat-machines", "", browserToken, &list)
+	if len(list.Machines) != 1 || list.Machines[0].MachineId != "default" {
+		t.Fatalf("revoked worker still in directory: %v", list.Machines)
+	}
+	for _, token := range []string{"", aliceToken, identity.MachineToken} {
+		r := accessRequest("GET", "/v1/chat-machines", "", token, aliceToken)
+		r.Header.Set("Grpc-Metadata-Authorization", "Bearer "+operatorToken)
+		machineError(t, h, r, 401, identity.MachineToken)
+	}
+	if _, err := svc.ListChatMachines(t.Context(), &pb.ListChatMachinesRequest{}); status.Code(err) != codes.Unauthenticated {
+		t.Fatal("unauthorized directory RPC")
+	}
 }

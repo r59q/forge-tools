@@ -4,6 +4,7 @@ import (
 	"math"
 
 	pb "github.com/r59q/forge-tools/forge-chat/service/chatpb"
+	"github.com/r59q/forge-tools/forge-chat/service/machines"
 )
 
 // ValidID reports whether an ID can be safely used as a chat key.
@@ -21,7 +22,7 @@ func ValidID(id string) bool {
 }
 
 func validPatch(req *pb.UpdateChatMetadataRequest) bool {
-	if req == nil || !ValidID(req.GetId()) {
+	if !ValidID(req.GetId()) || (req.GetMachineId() != "" && !machines.ValidID(req.GetMachineId())) {
 		return false
 	}
 	if req.Archived == nil && req.Links == nil && req.IslandPosition == nil {

@@ -96,3 +96,23 @@ func (s *Machines) ExchangeMachineEnrollment(
 	}
 	return identity, nil
 }
+
+// ListChatMachines returns chat destinations without exposing enrollment authority.
+func (s *Machines) ListChatMachines(ctx context.Context, _ *pb.ListChatMachinesRequest) (*pb.ListChatMachinesResponse, error) {
+	if servicekit.Authorize(ctx, s.chat) != nil && (s.operator == nil || servicekit.Authorize(ctx, s.operator) != nil) {
+		return nil, servicekit.Status(codes.Unauthenticated)
+	}
+	ctx, cancel := context.WithTimeout(ctx, s.timeout)
+	defer cancel()
+	items, err := s.registry.List(ctx)
+	if err != nil {
+		return nil, servicekit.Status(machineCode(err))
+	}
+	targets := []*pb.Machine{{MachineId: machines.DefaultID, Name: "Configured Agents", State: "configured"}}
+	for _, item := range items {
+		if item.State == "connected" || item.State == "offline" {
+			targets = append(targets, item)
+		}
+	}
+	return &pb.ListChatMachinesResponse{Machines: targets}, nil
+}

@@ -15,7 +15,11 @@ import (
 func Handler(assets fs.FS, api http.Handler, agents *AgentProxy, token forgeauth.Credentials) http.Handler {
 	routes := http.NewServeMux()
 	files := http.FileServerFS(assets)
-	metadataRoutes(routes, api, token)
+	metadata := authorize(token, api)
+	for _, scope := range []string{"/v1", chatMachines + "/{machine}"} {
+		routes.Handle("GET "+scope+"/chat-metadata", metadata)
+		routes.Handle("PATCH "+scope+"/chat-metadata/{id}", metadata)
+	}
 	routes.Handle("GET "+chatMachines, api)
 	agents.routes(routes, token)
 	agents.setupRoutes(routes, token)
@@ -42,8 +46,7 @@ func asset(w http.ResponseWriter, r *http.Request, assets fs.FS, files http.Hand
 	files.ServeHTTP(w, r)
 }
 
-// Dispatch machine paths before ServeMux can redirect a noncanonical URL and
-// echo its query. Only the generated machine routes handle these namespaces.
+// Check machine paths before ServeMux can redirect a noncanonical URL and echo its query.
 func machineRoutes(api, other http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		clean := path.Clean(r.URL.Path)
@@ -52,12 +55,13 @@ func machineRoutes(api, other http.Handler) http.Handler {
 			other.ServeHTTP(w, r)
 			return
 		}
-		if r.URL.RawPath != "" || clean != r.URL.Path {
+		if r.URL.RawPath != "" || clean != r.URL.Path || chat && r.Method == http.MethodHead {
 			http.NotFound(w, r)
 			return
 		}
-		qualified := chat && clean != chatMachines
-		if !qualified && (r.URL.RawQuery != "" || r.URL.ForceQuery) || r.Header.Get("X-HTTP-Method-Override") != "" {
+		queryForbidden := !chat || clean == chatMachines
+		hasQuery := r.URL.RawQuery != "" || r.URL.ForceQuery
+		if queryForbidden && hasQuery || r.Header.Get("X-HTTP-Method-Override") != "" {
 			http.Error(w, "Invalid machine request", http.StatusBadRequest)
 			return
 		}
@@ -81,7 +85,7 @@ func agentRoute(mux *http.ServeMux, pattern string, handler http.Handler) {
 	method, suffix, _ := strings.Cut(pattern, " /v1")
 	mux.HandleFunc(method+" "+chatMachines+"/{machine}"+suffix, func(w http.ResponseWriter, r *http.Request) {
 		id := r.PathValue("machine")
-		if !machines.ValidID(id) || r.Method == http.MethodHead {
+		if !machines.ValidID(id) {
 			http.NotFound(w, r)
 			return
 		}
@@ -89,20 +93,4 @@ func agentRoute(mux *http.ServeMux, pattern string, handler http.Handler) {
 		out.URL.Path = "/v1" + strings.TrimPrefix(out.URL.Path, chatMachines+"/"+id)
 		handler.ServeHTTP(w, out)
 	})
-}
-
-func metadataRoutes(mux *http.ServeMux, api http.Handler, token forgeauth.Credentials) {
-	// Bind the machine in the gateway path, including for legacy requests.
-	// Path parameters take precedence over JSON and query fields.
-	scoped := authorize(token, http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		id := r.PathValue("machine")
-		if id == "" {
-			id = machines.DefaultID
-		}
-		out := r.Clone(r.Context())
-		out.URL.Path = chatMachines + "/" + id + strings.TrimPrefix(r.URL.Path, "/v1")
-		api.ServeHTTP(w, out)
-	}))
-	agentRoute(mux, "GET /v1/chat-metadata", scoped)
-	agentRoute(mux, "PATCH /v1/chat-metadata/{id}", scoped)
 }

@@ -6,6 +6,12 @@ prefix to get the Forge Chat REST path. Chat forwards provider setup to
 Forge Agents on the same REST paths. Chat verifies subscriber proofs locally
 and handles invites in its own registry.
 
+To select a machine, read `GET /api/setup/v1/chat-machines` and use
+`/api/setup/v1/chat-machines/{machineId}/clients` in place of
+`/api/setup/v1/clients` on every setup call. Use that machine for device
+approval, polling, readiness and chat creation. Each machine maintains its
+own provider sessions for the verified subscriber.
+
 | Method and path | Request | Success response |
 | --- | --- | --- |
 | `GET /v1/clients` | Optional `?source=account` to check the caller's account | `{"clients":[...]}` |
@@ -137,8 +143,9 @@ unexpired invite.
 Setup and account access are optional in a key-only deployment. SinterGuild
 uses its existing chat URL.
 
-Forge Chat strips browser authority headers. Ordinary chat uses the existing
-Agents bearer. For operator or verified subscriber requests it sends the
+Forge Chat strips browser authority headers. On the configured upstream,
+ordinary chat uses the existing Agents bearer. For operator or verified
+subscriber requests it sends the
 delegation bearer in `Authorization`, plus `X-Forge-Operator: true` only for
 operator setup and `X-Forge-Subscriber` only for a verified subscriber.
 The subscriber credential itself stops at Forge Chat. Agents must accept
@@ -146,6 +153,11 @@ these assertions **only** with its dedicated delegation bearer, including
 on direct REST and gRPC calls. Resolve the profile from the verified subject
 and check the persisted binding on every billed continuation. Ignore caller
 identity in bodies, query parameters and gRPC gateway metadata overrides.
+
+For enrolled workers, Forge Chat passes the verified operator and subscriber
+assertions over the selected machine session. Browser proofs and deployment
+bearers stay at Forge Chat. The worker transport must authenticate that
+session and the worker must enforce the same owner checks as Agents.
 
 The Agents API implementation belongs to issue #180, browser controls to
 #179 and Compose secret mounts and integrated verification to #184.

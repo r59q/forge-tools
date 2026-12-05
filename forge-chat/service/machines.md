@@ -46,6 +46,14 @@ session when `Done()` closes, and call `Close()` on disconnect. Revocation,
 replacement by a new connection, and registry shutdown signal the handle.
 After a restart, enrolled workers appear offline until they reconnect.
 
+The [chat directory and addressing API](README.md#addressing-a-chat) uses
+these stable IDs. Bind `web.AgentProxy.Dispatch` to the authenticated session
+for the supplied ID. It receives a relative Agents request with a cancellable
+context and returns an HTTP response whose body may stream. Return
+`web.ErrMachineOffline` if that session is absent. The service currently
+ships without an outbound worker transport, so enrolled workers stay offline
+until one is integrated. The configured Agents upstream works independently.
+
 ## Checkout access handoff
 
 The generated setup uses the one-time enrollment code to bootstrap checkout

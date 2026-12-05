@@ -3,9 +3,8 @@ package store
 import (
 	"math"
 
-	"github.com/r59q/forge-tools/forge-chat/service/machines"
-
 	pb "github.com/r59q/forge-tools/forge-chat/service/chatpb"
+	"github.com/r59q/forge-tools/forge-chat/service/machines"
 )
 
 // ValidID reports whether an ID can be safely used as a chat key.

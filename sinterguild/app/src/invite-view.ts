@@ -1,4 +1,5 @@
 import { button, element, field, submit } from "../../../forge-chat/frontend/src/dom.js";
+import { copyValue } from "./copy-value.js";
 import { createSubscriberInvite, redeemSubscriberInvite } from "./invite-api.js";
 
 interface InviteForm {
@@ -118,7 +119,7 @@ function showSecret(root: HTMLElement, result: InviteResult, secret: string, sig
   input.value = secret;
   const status = element("p", "copy-status");
   status.setAttribute("role", "status");
-  const copy = button(result.copy, () => void copySecret(input, status, signal));
+  const copy = button(result.copy, () => void copyValue(input, status, signal));
   const finish = button(result.action, () => result.finish(input.value), "primary");
   const heading = element("h1", "", result.heading);
   heading.tabIndex = -1;
@@ -126,16 +127,4 @@ function showSecret(root: HTMLElement, result: InviteResult, secret: string, sig
     field(result.label, input), copy, status, finish));
   heading.focus();
   return input;
-}
-
-async function copySecret(input: HTMLInputElement, status: HTMLElement, signal: AbortSignal): Promise<void> {
-  try {
-    await navigator.clipboard.writeText(input.value);
-    if (!signal.aborted) status.textContent = "Copied to clipboard.";
-  } catch {
-    if (signal.aborted) return;
-    input.focus();
-    input.select();
-    status.textContent = "Clipboard unavailable. Copy the selected text manually.";
-  }
 }

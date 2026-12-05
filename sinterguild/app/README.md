@@ -45,6 +45,35 @@ operator token and connect the subscriber. Device sign-in requires separate
 operator authorization as well as subscriber proof, including when the
 subscriber redeemed an invite from chat.
 
+## Add a machine
+
+1. Sign in as a management operator and open **Set up agent clients** →
+   **Add a machine**. Enter a recognizable name and select **Generate
+   instructions**.
+2. On the machine, install the listed prerequisites, save the copied
+   Compose file as directed, and run the copied commands. Use the displayed
+   SinterGuild URL and enter the enrollment code at the worker’s private
+   prompt. The code expires after ten minutes and can be used once. Keep it
+   out of URLs, shell history, and logs.
+3. Keep the page open until **Waiting for machine** changes to
+   **Connected**. If the code expires, use **Retry pairing**. If the machine
+   is disconnected, check its worker service and network. Retrying replaces
+   its existing enrollment or offline credential. **Revoke pairing**
+   retires the machine identity and disconnects any active session.
+4. Choose **Open client setup** for the connected machine. Its client
+   readiness is checked separately. Reuse your connected Forge subscriber
+   and complete Codex device approval on each machine that needs it. Return
+   with **Back to machines** to select another machine.
+
+The view accepts generated instructions on a create or retry response in an
+optional `instructions` object with `compose` and `commands` strings, a
+`prerequisites` string array, and a public `sinterGuildUrl`. The top-level
+`enrollmentCode` stays separate from these fields. The current Forge Chat
+service issues the code and expiry. Generated instructions and live worker
+pairing require a deployment that supplies the worker bootstrap and
+authenticated transport. The headless tests exercise those responses with
+synthetic data.
+
 ## Build and test
 
 From this folder with Node.js 24 or newer:

@@ -1,6 +1,7 @@
 import { button, element } from "../../../forge-chat/frontend/src/dom.js";
 import { clientLabels, readyClients } from "./client-status.js";
 import type { Client, ClientStatus } from "./client-status.js";
+import type { Machine } from "./machine-api.js";
 import { SetupAPI, SetupError, setupDenied } from "./setup-api.js";
 import type { SignInProgress } from "./setup-api.js";
 import { clientCard } from "./setup-view.js";
@@ -9,6 +10,8 @@ interface SetupOptions {
   operator: string;
   subscriber?: string;
   onboarding: boolean;
+  machine?: Machine;
+  openMachines: () => void;
   createInvite: () => void;
   connectSubscriber: () => void;
   disconnectSubscriber: () => void;
@@ -39,18 +42,21 @@ class ClientSetup {
   private readonly actions = element("div", "setup-actions");
   private readonly notice = element("p", "", "");
   private readonly error = element("p", "chat-error");
-  readonly element = element("main", "client-setup", element("h1", "", "Set up agent clients"),
-    this.actions, this.notice, this.error, this.cards);
+  readonly element: HTMLElement;
   private shared: ClientStatus[] = [];
   private account: ClientStatus[] = [];
   private active?: { client: Client; progress: SignInProgress };
   private timer?: ReturnType<typeof setTimeout>;
   private busy = false;
+  private subscriberVerified = false;
 
   constructor(private readonly options: SetupOptions) {
-    this.api = new SetupAPI(options.operator, this.scope.signal);
+    this.api = new SetupAPI(options.operator, this.scope.signal, options.machine?.machineId);
     this.notice.setAttribute("role", "status");
     this.error.setAttribute("role", "alert");
+    this.element = element("main", "client-setup", element("h1", "", "Set up agent clients"));
+    if (options.machine) this.element.append(element("p", "", `Client readiness for ${options.machine.name}`));
+    this.element.append(this.actions, this.notice, this.error, this.cards);
   }
 
   dispose(): void {
@@ -63,10 +69,18 @@ class ClientSetup {
   }
 
   private async load(): Promise<void> {
+    this.subscriberVerified = false;
     this.shared = [];
     this.account = [];
-    this.shared = await this.api.listing();
-    if (this.options.subscriber) this.account = await this.api.listing(this.options.subscriber);
+    const shared = await this.api.listing();
+    this.scope.signal.throwIfAborted();
+    this.shared = shared;
+    if (this.options.subscriber) {
+      const account = await this.api.listing(this.options.subscriber);
+      this.scope.signal.throwIfAborted();
+      this.account = account;
+      this.subscriberVerified = true;
+    }
   }
 
   private async run(action: () => Promise<void>, keyAction = false, poll = false): Promise<boolean> {
@@ -79,9 +93,9 @@ class ClientSetup {
     }
     try {
       await action();
-      return true;
+      return !this.scope.signal.aborted;
     } catch (error) {
-      if (!this.scope.signal.aborted) this.error.textContent = errorMessage(error, keyAction);
+      if (!this.scope.signal.aborted) this.reportError(error, keyAction);
       return false;
     } finally {
       this.busy = false;
@@ -89,10 +103,23 @@ class ClientSetup {
     }
   }
 
+  private reportError(error: unknown, keyAction: boolean): void {
+    if (this.options.machine && error instanceof SetupError && error.status === 503) {
+      this.shared = this.account = [];
+      this.active = undefined;
+      this.subscriberVerified = false;
+      this.notice.textContent = "";
+      this.error.textContent = "The machine is disconnected or unavailable. Check machine connections, then refresh readiness.";
+      return;
+    }
+    this.error.textContent = errorMessage(error, keyAction);
+  }
+
   private async key(client: Client, action: "verify" | "save" | "remove", key?: string): Promise<void> {
     const success = await this.run(() => this.api.key(client, action, key), action !== "remove");
     if (!success) return;
     if (action !== "verify") await this.refresh();
+    if (this.scope.signal.aborted) return;
     const messages = { verify: "API key verified. Enter it again to save it.", save: "API key saved.", remove: "Saved API key removed." };
     this.notice.textContent = `${clientLabels[client]} · ${messages[action]}`;
   }
@@ -103,7 +130,7 @@ class ClientSetup {
 
   private async native(client: Client, action?: "start" | "cancel" | "sign-out", poll = false): Promise<void> {
     const subscriber = this.options.subscriber;
-    if (!subscriber || this.busy || this.scope.signal.aborted) return;
+    if (!subscriber || !this.subscriberVerified || this.busy || this.scope.signal.aborted) return;
     clearTimeout(this.timer);
     const previous = this.active?.progress;
     const ok = await this.run(async () => {
@@ -119,6 +146,7 @@ class ClientSetup {
           : "Account sign-in is unavailable. Use an API key for this client.";
         return;
       }
+      this.scope.signal.throwIfAborted();
       this.active = { client, progress };
       if (progress.phase !== "pending") await this.load();
     }, false, poll);
@@ -143,7 +171,7 @@ class ClientSetup {
       const client = name as Client;
       const progress = this.active?.client === client ? this.active.progress : undefined;
       const card = clientCard({
-        client, progress, hasSubscriber: !!this.options.subscriber, canEdit: !pending,
+        client, progress, hasSubscriber: this.subscriberVerified, canEdit: !pending,
         shared: this.shared.find(status => status.client === client),
         account: this.account.find(status => status.client === client),
         key: (action, key) => void this.key(client, action, key),
@@ -169,7 +197,9 @@ class ClientSetup {
     next.disabled = this.busy || onboarding && !readyClients(this.shared, this.account).length;
     invite.disabled = operator.disabled = subscriberAction.disabled = this.busy;
     refresh.disabled = this.busy || pending;
-    this.actions.replaceChildren(next, refresh, subscriberAction, invite, operator);
+    const machines = button(this.options.machine ? "Back to machines" : "Add a machine", this.options.openMachines);
+    if (this.options.machine) this.actions.replaceChildren(machines, refresh, subscriberAction, invite, operator);
+    else this.actions.replaceChildren(next, machines, refresh, subscriberAction, invite, operator);
   }
 }
 

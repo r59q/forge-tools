@@ -16,7 +16,13 @@ export interface SignInProgress {
 
 /** Call the same-origin, write-only client setup API. */
 export class SetupAPI {
-  constructor(private readonly token: string, private readonly signal?: AbortSignal) {}
+  private readonly path: string;
+
+  constructor(private readonly token: string, private readonly signal?: AbortSignal, machineId?: string) {
+    if (machineId !== undefined && !/^[0-9a-f]{32}$/.test(machineId)) throw new Error("Invalid setup machine ID");
+    const machine = machineId ? `/chat-machines/${machineId}` : "";
+    this.path = `/api/setup/v1${machine}/clients`;
+  }
 
   /** Read shared readiness or, with subscriber proof, account readiness. */
   async listing(subscriber?: string, signal?: AbortSignal): Promise<ClientStatus[]> {
@@ -56,7 +62,7 @@ export class SetupAPI {
     if (options.body) headers.set("Content-Type", "application/json");
     // Allow time for the CLI's 20-second device prompt and the providers' 10-second readiness checks.
     const signals = [options.signal, this.signal, AbortSignal.timeout(30_000)].filter(signal => signal !== undefined);
-    const response = await fetch("/api/setup/v1/clients" + path, {
+    const response = await fetch(this.path + path, {
       method, headers, body: JSON.stringify(options.body), signal: AbortSignal.any(signals),
       cache: "no-store", credentials: "omit", redirect: "error",
     });

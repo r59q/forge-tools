@@ -48,3 +48,18 @@
 .client-controls + .client-controls { margin-top: .75rem; }
 .client-setup button:disabled { opacity: .62; cursor: default; }
 .client-setup [role="status"]:empty { margin-block: .75rem; }
+
+.machine-create, .machine-copy {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: end;
+  gap: .5rem;
+  margin-block: .75rem;
+}
+.machine-copy .field { flex: 1 1 24rem; min-width: 0; }
+.machine-copy textarea { min-height: 7rem; width: 100%; font-family: monospace; }
+.machine-copy .copy-status:empty { display: none; }
+.machine-list { display: grid; gap: .75rem; }
+.machine-row { padding: .75rem; border: 1px solid var(--line); border-radius: 12px; }
+.machine-row h3 { margin: 0; overflow-wrap: anywhere; }
+.machine-actions { min-inline-size: 0; padding: 0; margin: 0; border: 0; }

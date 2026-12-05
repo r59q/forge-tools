@@ -12,6 +12,7 @@ import (
 	"sync"
 
 	pb "github.com/r59q/forge-tools/forge-chat/service/chatpb"
+	"github.com/r59q/forge-tools/forge-chat/service/machines"
 	"google.golang.org/protobuf/encoding/protojson"
 )
 
@@ -41,8 +42,17 @@ func (s *Store) Close() error {
 	return s.root.Close()
 }
 
-// List returns all saved metadata records in chat ID order.
+// List returns saved metadata for the configured Agents upstream in chat ID order.
 func (s *Store) List(ctx context.Context) ([]*pb.ChatMetadata, error) {
+	return s.ListMachine(ctx, machines.DefaultID)
+}
+
+// ListMachine returns one machine's records. An omitted ID selects the configured upstream.
+func (s *Store) ListMachine(ctx context.Context, machine string) ([]*pb.ChatMetadata, error) {
+	if machine != "" && !machines.ValidID(machine) {
+		return nil, ErrInvalid
+	}
+	prefix := machinePrefix(machine)
 	s.mu.Lock()
 	defer s.mu.Unlock()
 
@@ -55,11 +65,12 @@ func (s *Store) List(ctx context.Context) ([]*pb.ChatMetadata, error) {
 		if err := ctx.Err(); err != nil {
 			return nil, err
 		}
-		id, ok := strings.CutSuffix(entry.Name(), ".json")
-		if !ok || !ValidID(id) || !entry.Type().IsRegular() {
+		name, scoped := strings.CutPrefix(entry.Name(), prefix)
+		id, ok := strings.CutSuffix(name, ".json")
+		if !scoped || !ok || !ValidID(id) || !entry.Type().IsRegular() {
 			continue
 		}
-		record, err := s.read(id)
+		record, err := s.read(machine, id)
 		if err != nil {
 			return nil, err
 		}
@@ -80,7 +91,7 @@ func (s *Store) Patch(ctx context.Context, req *pb.UpdateChatMetadataRequest) (*
 	}
 
 	id := req.GetId()
-	record, err := s.read(id)
+	record, err := s.read(req.GetMachineId(), id)
 	if err != nil {
 		return nil, err
 	}
@@ -97,10 +108,23 @@ func (s *Store) Patch(ctx context.Context, req *pb.UpdateChatMetadataRequest) (*
 	return record, s.write(record)
 }
 
-func (s *Store) read(id string) (*pb.ChatMetadata, error) {
-	data, err := s.root.ReadFile(id + ".json")
+// A dot cannot occur in either ID. The empty prefix preserves legacy filenames.
+func machinePrefix(machine string) string {
+	if machine == "" || machine == machines.DefaultID {
+		return ""
+	}
+	return machine + "."
+}
+
+func (s *Store) read(machine, id string) (*pb.ChatMetadata, error) {
+	prefix := machinePrefix(machine)
+	data, err := s.root.ReadFile(prefix + id + ".json")
 	if errors.Is(err, fs.ErrNotExist) {
-		return &pb.ChatMetadata{Id: id}, nil
+		record := &pb.ChatMetadata{Id: id}
+		if prefix != "" {
+			record.MachineId = &machine
+		}
+		return record, nil
 	}
 	if err != nil {
 		return nil, fmt.Errorf("read metadata: %w", err)
@@ -109,7 +133,7 @@ func (s *Store) read(id string) (*pb.ChatMetadata, error) {
 	if err := protojson.Unmarshal(data, record); err != nil {
 		return nil, fmt.Errorf("decode metadata: %w", err)
 	}
-	if record.GetId() != id {
+	if record.GetId() != id || machinePrefix(record.GetMachineId()) != prefix {
 		return nil, errors.New("chat metadata ID mismatch")
 	}
 	return record, nil
@@ -122,7 +146,8 @@ func (s *Store) write(record *pb.ChatMetadata) error {
 	}
 	// The store mutex serializes use of the temporary file. Only complete
 	// records replace the previous version.
-	name := "." + record.GetId() + ".tmp"
+	key := machinePrefix(record.GetMachineId()) + record.GetId()
+	name := "." + key + ".tmp"
 	f, err := s.root.OpenFile(name, os.O_WRONLY|os.O_CREATE|os.O_EXCL, 0o600)
 	if errors.Is(err, fs.ErrExist) {
 		if removeErr := s.root.Remove(name); removeErr != nil {
@@ -139,7 +164,7 @@ func (s *Store) write(record *pb.ChatMetadata) error {
 	if err != nil {
 		return fmt.Errorf("save metadata: %w", err)
 	}
-	if err := s.root.Rename(name, record.GetId()+".json"); err != nil {
+	if err := s.root.Rename(name, key+".json"); err != nil {
 		return fmt.Errorf("replace metadata: %w", err)
 	}
 	return nil

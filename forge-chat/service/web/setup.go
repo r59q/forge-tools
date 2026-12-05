@@ -5,7 +5,6 @@ import (
 	"errors"
 	"io"
 	"net/http"
-	"net/http/httputil"
 	"slices"
 	"strings"
 
@@ -24,7 +23,7 @@ func (p *AgentProxy) setupRoutes(mux *http.ServeMux, chat forgeauth.Credentials)
 		"DELETE /v1/clients/{client}/key", "PUT /v1/clients/{client}/source", "POST /v1/clients/{client}/sign-in/start",
 		"GET /v1/clients/{client}/sign-in", "POST /v1/clients/{client}/sign-in/cancel", "POST /v1/clients/{client}/sign-in/sign-out",
 	} {
-		mux.HandleFunc(pattern, func(w http.ResponseWriter, r *http.Request) { p.setup(w, r, chat) })
+		agentRoute(mux, pattern, http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) { p.setup(w, r, chat) }))
 	}
 }
 
@@ -105,7 +104,7 @@ func (s clientStatus) valid() bool {
 
 // Setup replies are small unary messages. Read the final response directly so only
 // the projected JSON reaches the caller, including when Agents sends headers early.
-func (p *AgentProxy) forwardSetup(w http.ResponseWriter, out *http.Request) {
+func forwardSetup(w http.ResponseWriter, out *http.Request, transport http.RoundTripper) {
 	path := out.URL.Path
 	// Only key verification, key storage and shared-source selection take browser data.
 	if out.Method != http.MethodPut && !strings.HasSuffix(path, "/key/verify") {
@@ -113,12 +112,9 @@ func (p *AgentProxy) forwardSetup(w http.ResponseWriter, out *http.Request) {
 		out.ContentLength = 0
 		out.TransferEncoding = nil
 	}
-	upstream := httputil.ProxyRequest{Out: out}
-	upstream.SetURL(p.target)
-	out.RequestURI = ""
-	reply, err := http.DefaultTransport.RoundTrip(out)
+	reply, err := transport.RoundTrip(out)
 	if err != nil {
-		http.Error(w, "Forge agents unavailable", http.StatusBadGateway)
+		dispatchError(w, out, err)
 		return
 	}
 	defer func() { _ = reply.Body.Close() }()

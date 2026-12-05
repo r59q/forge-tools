@@ -9,6 +9,7 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"net/url"
+	"slices"
 	"strings"
 	"testing"
 	"testing/fstest"
@@ -23,6 +24,7 @@ import (
 	"google.golang.org/grpc/metadata"
 	"google.golang.org/grpc/status"
 	"google.golang.org/protobuf/encoding/protojson"
+	"google.golang.org/protobuf/proto"
 )
 
 const (
@@ -195,4 +197,35 @@ func request(method, path, body, token string) *http.Request {
 		r.Header.Set("Authorization", "Bearer "+token)
 	}
 	return r
+}
+
+func TestMetadataUsesMachineFromPath(t *testing.T) {
+	h, svc := handler(t, "http://127.0.0.1")
+	const worker = "1234567890abcdef1234567890abcdef"
+	for _, tc := range []struct{ path, other, link string }{
+		{"/v1/chat-metadata", worker, "legacy"},
+		{"/v1/chat-machines/" + worker + "/chat-metadata", "default", "remote"},
+	} {
+		body := fmt.Sprintf(`{"machineId":%q,"links":{"ids":[%q]}}`, tc.other, tc.link)
+		w := call(h, "PATCH", tc.path+"/same", body, browserToken)
+		if w.Code != 200 {
+			t.Fatalf("patch %s = %d", tc.path, w.Code)
+		}
+	}
+	ctx := metadata.NewIncomingContext(t.Context(), metadata.Pairs("authorization", "Bearer "+browserToken))
+	for _, tc := range []struct{ machine, path, link string }{
+		{"default", "/v1/chat-metadata?machineId=" + worker, "legacy"},
+		{"default", "/v1/chat-machines/default/chat-metadata", "legacy"},
+		{worker, "/v1/chat-machines/" + worker + "/chat-metadata?machineId=default", "remote"},
+	} {
+		got, err := svc.ListChatMetadata(ctx, &pb.ListChatMetadataRequest{MachineId: tc.machine})
+		if err != nil || len(got.Chats) != 1 || !slices.Equal(got.Chats[0].GetLinks().GetIds(), []string{tc.link}) {
+			t.Fatalf("RPC read incorrect machine %v, %v", got, err)
+		}
+		w := call(h, "GET", tc.path, "", browserToken)
+		var data pb.ListChatMetadataResponse
+		if w.Code != 200 || protojson.Unmarshal(w.Body.Bytes(), &data) != nil || !proto.Equal(got, &data) {
+			t.Fatalf("REST read incorrect machine %s = %d %s", tc.path, w.Code, w.Body)
+		}
+	}
 }

@@ -31,7 +31,11 @@ trap cleanup EXIT
 created=$(chat "$url/v1/agents" -d '{"client":"claude"}')
 id=$(echo "$created" | jq -er '.id')
 echo "$created" | jq -e '.state == "created" and .workspace.kind == "scratch"' >/dev/null
+chat "$url/v1/chat-machines" | jq -e 'any(.machines[]; .machineId == "default" and .state == "configured")' >/dev/null
+default_machine="$url/v1/chat-machines/default"
+chat "$default_machine/agents/$id" | jq -e --arg id "$id" '.id == $id' >/dev/null
 chat -X PATCH "$url/v1/chat-metadata/$id" -d '{"archived":true}' | jq -e '.archived' >/dev/null
+chat "$default_machine/chat-metadata" | jq -e --arg id "$id" 'any(.chats[]?; .id == $id and .archived)' >/dev/null
 chat "$url/v1/chat-metadata" | jq -e --arg id "$id" 'any(.chats[]?; .id == $id and .archived)' >/dev/null
 agents "$agents_url/v1/agents/$id" | jq -e '.state == "created"' >/dev/null
 chat "$url/v1/agents/$id/stop" -d '{}' | jq -e '.state == "stopped"' >/dev/null

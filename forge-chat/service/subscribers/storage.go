@@ -2,13 +2,9 @@ package subscribers
 
 import (
 	"context"
-	"database/sql"
 	"io"
-	"net/url"
-	"os"
-	"path/filepath"
 
-	_ "modernc.org/sqlite" // registers the pure-Go SQLite driver
+	"github.com/r59q/forge-tools/forge-chat/service/internal/privatedb"
 )
 
 const filename = "subscribers.db"
@@ -20,36 +16,15 @@ func Open(ctx context.Context, dir string, legacy io.Reader) (*Registry, error) 
 	if err != nil {
 		return nil, err
 	}
-	path, err := filepath.Abs(filepath.Join(dir, filename))
+	r.db, err = privatedb.Open(dir, filename)
 	if err != nil {
 		return nil, ErrStorage
 	}
-	if err := privateFile(path); err != nil {
-		return nil, err
-	}
-	u := url.URL{Scheme: "file", Path: path, RawQuery: "_pragma=synchronous(EXTRA)"}
-	r.db, err = sql.Open("sqlite", u.String())
-	if err != nil {
-		return nil, ErrStorage
-	}
-	r.db.SetMaxOpenConns(1)
 	if err := r.initialize(ctx); err != nil {
 		_ = r.Close()
 		return nil, err
 	}
 	return r, nil
-}
-
-func privateFile(path string) error {
-	f, err := os.OpenFile(path, os.O_CREATE|os.O_RDWR, 0o600) //nolint:gosec // Fixed name in the operator's data directory.
-	if err != nil {
-		return ErrStorage
-	}
-	modeErr := f.Chmod(0o600)
-	if f.Close() != nil || modeErr != nil {
-		return ErrStorage
-	}
-	return nil
 }
 
 func (r *Registry) initialize(ctx context.Context) error {

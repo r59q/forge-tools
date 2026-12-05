@@ -19,24 +19,26 @@ import (
 const _ = grpc.SupportPackageIsVersion9
 
 const (
-	ManagementService_ListPipelines_FullMethodName       = "/forge.management.v1.ManagementService/ListPipelines"
-	ManagementService_GetPipeline_FullMethodName         = "/forge.management.v1.ManagementService/GetPipeline"
-	ManagementService_ListJobs_FullMethodName            = "/forge.management.v1.ManagementService/ListJobs"
-	ManagementService_GetJob_FullMethodName              = "/forge.management.v1.ManagementService/GetJob"
-	ManagementService_ReadJobLog_FullMethodName          = "/forge.management.v1.ManagementService/ReadJobLog"
-	ManagementService_ListRepositories_FullMethodName    = "/forge.management.v1.ManagementService/ListRepositories"
-	ManagementService_ListIssues_FullMethodName          = "/forge.management.v1.ManagementService/ListIssues"
-	ManagementService_ListConnections_FullMethodName     = "/forge.management.v1.ManagementService/ListConnections"
-	ManagementService_AddConnection_FullMethodName       = "/forge.management.v1.ManagementService/AddConnection"
-	ManagementService_TestConnection_FullMethodName      = "/forge.management.v1.ManagementService/TestConnection"
-	ManagementService_RotateCredential_FullMethodName    = "/forge.management.v1.ManagementService/RotateCredential"
-	ManagementService_RemoveConnection_FullMethodName    = "/forge.management.v1.ManagementService/RemoveConnection"
-	ManagementService_ListWebhooks_FullMethodName        = "/forge.management.v1.ManagementService/ListWebhooks"
-	ManagementService_AddWebhook_FullMethodName          = "/forge.management.v1.ManagementService/AddWebhook"
-	ManagementService_RotateWebhookSecret_FullMethodName = "/forge.management.v1.ManagementService/RotateWebhookSecret"
-	ManagementService_RemoveWebhook_FullMethodName       = "/forge.management.v1.ManagementService/RemoveWebhook"
-	ManagementService_ListEvents_FullMethodName          = "/forge.management.v1.ManagementService/ListEvents"
-	ManagementService_GetEvent_FullMethodName            = "/forge.management.v1.ManagementService/GetEvent"
+	ManagementService_ListPipelines_FullMethodName            = "/forge.management.v1.ManagementService/ListPipelines"
+	ManagementService_GetPipeline_FullMethodName              = "/forge.management.v1.ManagementService/GetPipeline"
+	ManagementService_ListJobs_FullMethodName                 = "/forge.management.v1.ManagementService/ListJobs"
+	ManagementService_GetJob_FullMethodName                   = "/forge.management.v1.ManagementService/GetJob"
+	ManagementService_ReadJobLog_FullMethodName               = "/forge.management.v1.ManagementService/ReadJobLog"
+	ManagementService_ListRepositories_FullMethodName         = "/forge.management.v1.ManagementService/ListRepositories"
+	ManagementService_ListIssues_FullMethodName               = "/forge.management.v1.ManagementService/ListIssues"
+	ManagementService_ListConnections_FullMethodName          = "/forge.management.v1.ManagementService/ListConnections"
+	ManagementService_AddConnection_FullMethodName            = "/forge.management.v1.ManagementService/AddConnection"
+	ManagementService_TestConnection_FullMethodName           = "/forge.management.v1.ManagementService/TestConnection"
+	ManagementService_RotateCredential_FullMethodName         = "/forge.management.v1.ManagementService/RotateCredential"
+	ManagementService_RemoveConnection_FullMethodName         = "/forge.management.v1.ManagementService/RemoveConnection"
+	ManagementService_ListWebhooks_FullMethodName             = "/forge.management.v1.ManagementService/ListWebhooks"
+	ManagementService_AddWebhook_FullMethodName               = "/forge.management.v1.ManagementService/AddWebhook"
+	ManagementService_RotateWebhookSecret_FullMethodName      = "/forge.management.v1.ManagementService/RotateWebhookSecret"
+	ManagementService_RemoveWebhook_FullMethodName            = "/forge.management.v1.ManagementService/RemoveWebhook"
+	ManagementService_ListEvents_FullMethodName               = "/forge.management.v1.ManagementService/ListEvents"
+	ManagementService_GetEvent_FullMethodName                 = "/forge.management.v1.ManagementService/GetEvent"
+	ManagementService_ProvisionMachineCheckout_FullMethodName = "/forge.management.v1.ManagementService/ProvisionMachineCheckout"
+	ManagementService_WithdrawMachineCheckout_FullMethodName  = "/forge.management.v1.ManagementService/WithdrawMachineCheckout"
 )
 
 // ManagementServiceClient is the client API for ManagementService service.
@@ -102,6 +104,10 @@ type ManagementServiceClient interface {
 	ListEvents(ctx context.Context, in *ListEventsRequest, opts ...grpc.CallOption) (*ListEventsResponse, error)
 	// GetEvent reads one event and its deliveries. GET /v1/events/{id}.
 	GetEvent(ctx context.Context, in *GetEventRequest, opts ...grpc.CallOption) (*GetEventResponse, error)
+	// ProvisionMachineCheckout replaces a machine's fetch grant and returns a fresh token.
+	ProvisionMachineCheckout(ctx context.Context, in *ProvisionMachineCheckoutRequest, opts ...grpc.CallOption) (*ProvisionMachineCheckoutResponse, error)
+	// WithdrawMachineCheckout revokes the named machine's fetch grant.
+	WithdrawMachineCheckout(ctx context.Context, in *WithdrawMachineCheckoutRequest, opts ...grpc.CallOption) (*WithdrawMachineCheckoutResponse, error)
 }
 
 type managementServiceClient struct {
@@ -292,6 +298,26 @@ func (c *managementServiceClient) GetEvent(ctx context.Context, in *GetEventRequ
 	return out, nil
 }
 
+func (c *managementServiceClient) ProvisionMachineCheckout(ctx context.Context, in *ProvisionMachineCheckoutRequest, opts ...grpc.CallOption) (*ProvisionMachineCheckoutResponse, error) {
+	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
+	out := new(ProvisionMachineCheckoutResponse)
+	err := c.cc.Invoke(ctx, ManagementService_ProvisionMachineCheckout_FullMethodName, in, out, cOpts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
+func (c *managementServiceClient) WithdrawMachineCheckout(ctx context.Context, in *WithdrawMachineCheckoutRequest, opts ...grpc.CallOption) (*WithdrawMachineCheckoutResponse, error) {
+	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
+	out := new(WithdrawMachineCheckoutResponse)
+	err := c.cc.Invoke(ctx, ManagementService_WithdrawMachineCheckout_FullMethodName, in, out, cOpts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
 // ManagementServiceServer is the server API for ManagementService service.
 // All implementations must embed UnimplementedManagementServiceServer
 // for forward compatibility.
@@ -355,6 +381,10 @@ type ManagementServiceServer interface {
 	ListEvents(context.Context, *ListEventsRequest) (*ListEventsResponse, error)
 	// GetEvent reads one event and its deliveries. GET /v1/events/{id}.
 	GetEvent(context.Context, *GetEventRequest) (*GetEventResponse, error)
+	// ProvisionMachineCheckout replaces a machine's fetch grant and returns a fresh token.
+	ProvisionMachineCheckout(context.Context, *ProvisionMachineCheckoutRequest) (*ProvisionMachineCheckoutResponse, error)
+	// WithdrawMachineCheckout revokes the named machine's fetch grant.
+	WithdrawMachineCheckout(context.Context, *WithdrawMachineCheckoutRequest) (*WithdrawMachineCheckoutResponse, error)
 	mustEmbedUnimplementedManagementServiceServer()
 }
 
@@ -418,6 +448,12 @@ func (UnimplementedManagementServiceServer) ListEvents(context.Context, *ListEve
 }
 func (UnimplementedManagementServiceServer) GetEvent(context.Context, *GetEventRequest) (*GetEventResponse, error) {
 	return nil, status.Errorf(codes.Unimplemented, "method GetEvent not implemented")
+}
+func (UnimplementedManagementServiceServer) ProvisionMachineCheckout(context.Context, *ProvisionMachineCheckoutRequest) (*ProvisionMachineCheckoutResponse, error) {
+	return nil, status.Errorf(codes.Unimplemented, "method ProvisionMachineCheckout not implemented")
+}
+func (UnimplementedManagementServiceServer) WithdrawMachineCheckout(context.Context, *WithdrawMachineCheckoutRequest) (*WithdrawMachineCheckoutResponse, error) {
+	return nil, status.Errorf(codes.Unimplemented, "method WithdrawMachineCheckout not implemented")
 }
 func (UnimplementedManagementServiceServer) mustEmbedUnimplementedManagementServiceServer() {}
 func (UnimplementedManagementServiceServer) testEmbeddedByValue()                           {}
@@ -764,6 +800,42 @@ func _ManagementService_GetEvent_Handler(srv interface{}, ctx context.Context, d
 	return interceptor(ctx, in, info, handler)
 }
 
+func _ManagementService_ProvisionMachineCheckout_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(ProvisionMachineCheckoutRequest)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(ManagementServiceServer).ProvisionMachineCheckout(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: ManagementService_ProvisionMachineCheckout_FullMethodName,
+	}
+	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
+		return srv.(ManagementServiceServer).ProvisionMachineCheckout(ctx, req.(*ProvisionMachineCheckoutRequest))
+	}
+	return interceptor(ctx, in, info, handler)
+}
+
+func _ManagementService_WithdrawMachineCheckout_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(WithdrawMachineCheckoutRequest)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(ManagementServiceServer).WithdrawMachineCheckout(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: ManagementService_WithdrawMachineCheckout_FullMethodName,
+	}
+	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
+		return srv.(ManagementServiceServer).WithdrawMachineCheckout(ctx, req.(*WithdrawMachineCheckoutRequest))
+	}
+	return interceptor(ctx, in, info, handler)
+}
+
 // ManagementService_ServiceDesc is the grpc.ServiceDesc for ManagementService service.
 // It's only intended for direct use with grpc.RegisterService,
 // and not to be introspected or modified (even as a copy)
@@ -842,6 +914,14 @@ var ManagementService_ServiceDesc = grpc.ServiceDesc{
 		{
 			MethodName: "GetEvent",
 			Handler:    _ManagementService_GetEvent_Handler,
+		},
+		{
+			MethodName: "ProvisionMachineCheckout",
+			Handler:    _ManagementService_ProvisionMachineCheckout_Handler,
+		},
+		{
+			MethodName: "WithdrawMachineCheckout",
+			Handler:    _ManagementService_WithdrawMachineCheckout_Handler,
 		},
 	},
 	Streams:  []grpc.StreamDesc{},

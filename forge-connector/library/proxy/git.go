@@ -251,7 +251,7 @@ func (h *Handler) serveGit(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	issued, err := h.issue(r.Context(), token, route.id, conn)
+	issued, err := h.issue(r.Context(), token, route.id, conn, route.service == uploadPack)
 	if err != nil {
 		gitDependencyError(w, err)
 		return

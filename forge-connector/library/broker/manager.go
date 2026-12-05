@@ -177,6 +177,12 @@ func (m *Manager) CreateClientForAll(ctx context.Context, name string, canIssueT
 	return m.createClient(ctx, Client{Name: name, AllConnections: true, CanIssueTokens: canIssueTokens}, "")
 }
 
+// CreateCheckoutClient grants only Git fetch on the given connections and
+// returns the generated token once.
+func (m *Manager) CreateCheckoutClient(ctx context.Context, name string, connections []ID) (Client, forgeauth.StaticToken, error) {
+	return m.createClient(ctx, Client{Name: name, Connections: slices.Clone(connections), CheckoutOnly: true}, "")
+}
+
 // MinClientTokenLength is the shortest token RegisterClient accepts.
 const MinClientTokenLength = 32
 
@@ -184,7 +190,7 @@ const MinClientTokenLength = 32
 // generated into a deployment's configuration. The token must have at least
 // MinClientTokenLength printable characters, without spaces, and differ from
 // every other client's token. Only its hash is stored. Client supplies Name,
-// Connections, AllConnections and CanIssueTokens; the ID is generated.
+// Connections, AllConnections, CanIssueTokens and CheckoutOnly; the ID is generated.
 func (m *Manager) RegisterClient(ctx context.Context, client Client, token forgeauth.StaticToken) (Client, error) {
 	if len(token) < MinClientTokenLength || strings.IndexFunc(string(token), func(r rune) bool { return r <= ' ' || r >= 0x7f }) >= 0 {
 		return Client{}, ErrInvalid
@@ -195,12 +201,17 @@ func (m *Manager) RegisterClient(ctx context.Context, client Client, token forge
 		Connections:    slices.Clone(client.Connections),
 		AllConnections: client.AllConnections,
 		CanIssueTokens: client.CanIssueTokens,
+		CheckoutOnly:   client.CheckoutOnly,
 	}, token)
 
 	return created, err
 }
 
 func (m *Manager) createClient(ctx context.Context, client Client, token forgeauth.StaticToken) (Client, forgeauth.StaticToken, error) {
+	if client.CheckoutOnly && (client.AllConnections || client.CanIssueTokens || len(client.Connections) == 0) {
+		return Client{}, "", ErrInvalid
+	}
+
 	m.mu.Lock()
 	defer m.mu.Unlock()
 	if err := ctx.Err(); err != nil {
@@ -271,7 +282,7 @@ func (m *Manager) IssueToken(ctx context.Context, clientToken forgeauth.StaticTo
 	if err != nil {
 		return IssuedToken{}, err
 	}
-	if !client.CanIssueTokens {
+	if !client.CanIssueTokens || client.CheckoutOnly {
 		return IssuedToken{}, ErrForbidden
 	}
 

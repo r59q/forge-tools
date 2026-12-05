@@ -5,6 +5,8 @@ import (
 	"flag"
 	"fmt"
 	"strings"
+
+	"github.com/r59q/forge-tools/forge-tools-management/library/management"
 )
 
 // secureDefault is the default insecure setting: TLS to every backend.
@@ -71,6 +73,10 @@ func (s *settings) backendFlags(fs *flag.FlagSet, env environment) *transportSet
 	fs.StringVar(&s.connectorAddress, "connector-address", env("CONNECTOR_ADDRESS", ""), "optional forge-connector broker gRPC host:port")
 	fs.StringVar(&s.connectorTokenFile, "connector-admin-token-file", env("CONNECTOR_ADMIN_TOKEN_FILE", ""), "broker admin token file")
 	fs.StringVar(&s.connectorTokenEnv, "connector-admin-token-env", env("CONNECTOR_ADMIN_TOKEN_ENV", ""), "broker admin token variable name")
+	fs.StringVar(
+		&s.machineCheckoutProxyURL, "machine-checkout-proxy-url",
+		env("MACHINE_CHECKOUT_PROXY_URL", ""), "proxy origin for paired machines",
+	)
 	fs.StringVar(
 		&values.connector,
 		"connector-insecure",
@@ -209,11 +215,15 @@ func (s *settings) configureClients(clients []serviceClient) error {
 		explicit = explicit || c.file != "" || c.env != ""
 	}
 
-	if s.connectorAddress == "" && (s.connectorTokenFile != "" || s.connectorTokenEnv != "" || s.connectorInsecure || explicit) {
+	if s.connectorAddress == "" && (s.connectorTokenFile != "" || s.connectorTokenEnv != "" ||
+		s.connectorInsecure || explicit || s.machineCheckoutProxyURL != "") {
 		return errors.New("connector settings require connector-address")
 	}
 	if s.connectorAddress == "" {
 		return nil
+	}
+	if s.machineCheckoutProxyURL != "" && management.ValidateMachineCheckoutProxyURL(s.machineCheckoutProxyURL) != nil {
+		return errors.New("invalid machine-checkout-proxy-url")
 	}
 	if s.connectorTokenFile == "" && s.connectorTokenEnv == "" {
 		s.connectorTokenEnv = "FORGE_MANAGEMENT_CONNECTOR_ADMIN_TOKEN"

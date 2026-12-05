@@ -94,6 +94,40 @@ fails otherwise. Registration retries in the background until the broker
 answers, while the UI is already served; until then, those services return
 errors. Without a token setting, nothing is registered.
 
+### Machine checkout access
+
+Set `--machine-checkout-proxy-url` or
+`FORGE_MANAGEMENT_MACHINE_CHECKOUT_PROXY_URL` once to the HTTPS proxy origin
+reachable by workers. Loopback HTTP is supported for local tests. Configure
+the broker connection and trusted proxy client as above. Expose the proxy to
+workers and keep the broker and management APIs on the trusted network.
+
+The pairing coordinator uses the existing management operator bearer for these
+operations. It selects a nonempty list of connection IDs explicitly approved
+by the operator from `GET /v1/connections`. Each grant covers the repositories
+readable through those connections at the forge. Newly added connections
+require explicit approval.
+
+| REST endpoint | RPC | Body and result |
+| --- | --- | --- |
+| `PUT /v1/machine-checkouts/{machineId}` | `ProvisionMachineCheckout` | `{"connectionIds":["approved-connection-id"]}` returns `proxyUrl` and a fresh `token`. |
+| `DELETE /v1/machine-checkouts/{machineId}` | `WithdrawMachineCheckout` | Empty body. Returns `{}` once the grant is absent. |
+
+Use the stable pairing ID. Synthetic IDs like `worker-one` work for local
+testing. Management stores the grant in the broker under a reserved
+`machine-checkouts/<machineId>` name. A successful PUT replaces the old token.
+A retry after an interrupted PUT issues a fresh token. Send these operations
+through one management instance and serialize them with pairing lifecycle
+changes for the same machine.
+
+Provision after validating the one-time enrollment. Deliver `proxyUrl` and
+`token` to the worker in the private enrollment exchange response over TLS.
+Retrying enrollment after a lost response must replace or withdraw any prior
+grant. On unpairing, withdraw the grant and retry a failed withdrawal before
+reporting success. Broker deletion denies new requests even if the proxy has
+cached the forge credential. Already authorized transfers can finish.
+See the [pairing handoff](../../forge-chat/service/machines.md#checkout-access-handoff).
+
 ### Settings
 
 | Flag                                  | Environment variable                                 | Default                                                                 |

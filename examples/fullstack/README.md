@@ -128,6 +128,12 @@ To skip the manual steps, set `GITHUB_TOKEN` or `FORGEJO_TOKEN` before
 
 ## Working copies
 
+To test provisioning for paired machines, set
+`FORGE_MANAGEMENT_MACHINE_CHECKOUT_PROXY_URL` to a reachable HTTPS proxy
+origin and use the [management checkout grant API](../../forge-tools-management/service/README.md#machine-checkout-access).
+When the origin is configured, `scripts/integration-test.sh` exercises
+provisioning, discovery and withdrawal through it.
+
 The checkout API listens on `127.0.0.1:8088` (REST) and `127.0.0.1:9098`
 (gRPC). Send `Authorization: Bearer <FORGE_CHECKOUTS_TOKEN>` and create with
 `{"repository":{"source":"connection-id","path":"owner/repo"},"reference":"main"}`.

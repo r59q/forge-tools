@@ -167,6 +167,8 @@ message Client {
   bool can_issue_tokens = 4;
   // all_connections grants every connection, including ones created later.
   bool all_connections = 5;
+  // checkout_only restricts proxy traffic to Git fetch and connection discovery.
+  bool checkout_only = 6;
 }
 // CreateForgeRequest registers a provider and explicit API URL.
 message CreateForgeRequest {
@@ -274,6 +276,8 @@ message CreateClientRequest {
   // configuration. It needs at least 32 printable characters, without spaces,
   // and must be unique. When empty, the broker generates one.
   string token = 5;
+  // checkout_only requires explicit connections and forbids token issuance.
+  bool checkout_only = 6;
 }
 // CreateClientResponse is the only opportunity to obtain the new client token.
 message CreateClientResponse {
@@ -316,6 +320,9 @@ message IssueTokenResponse {
 message VerifyClientRequest {
   // connection_id is the requested connection.
   string connection_id = 1;
+  // git_fetch asks to verify access for Git upload-pack. Checkout-only clients
+  // are denied when this is false.
+  bool git_fetch = 2;
 }
 // VerifyClientResponse contains the verified client's grants.
 message VerifyClientResponse {

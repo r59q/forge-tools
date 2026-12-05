@@ -45,3 +45,24 @@ rechecks the credential and returns a connection handle. Stop serving the
 session when `Done()` closes, and call `Close()` on disconnect. Revocation,
 replacement by a new connection, and registry shutdown signal the handle.
 After a restart, enrolled workers appear offline until they reconnect.
+
+## Checkout access handoff
+
+The generated setup uses the one-time enrollment code to bootstrap checkout
+access. The pairing coordinator retains the connection IDs approved by the
+operator and uses the stable machine ID to call
+[management provisioning](../../forge-tools-management/service/README.md#machine-checkout-access)
+after validating enrollment. The worker supplies only its enrollment proof.
+
+The enrollment transport must relay the returned proxy origin and scoped token
+in the successful private exchange response. The bootstrap writes the token
+to a file with mode `0600`, readable by the local Checkouts service account.
+Mount it read-only and set `FORGE_CHECKOUTS_CONNECTOR_TOKEN_FILE` to its path
+and `FORGE_CHECKOUTS_CONNECTOR_URL` to the proxy origin. Keep the token out of
+the generated Compose text, URLs, command arguments and logs. Preserve the
+private file across restarts. On re-enrollment replace it with the newly issued
+token.
+
+The current exchange returns the machine identity and transport credential.
+The checkout grant can be exercised independently through management using a
+synthetic machine ID until the bootstrap consumes the additional configuration.

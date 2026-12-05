@@ -9,6 +9,7 @@ package management
 import (
 	"context"
 	"errors"
+	"sync"
 
 	"github.com/r59q/forge-tools/forge-repositories/library/repositories"
 )
@@ -50,6 +51,9 @@ type Config struct {
 	Pipelines PipelineReader
 	// Connector manages forge connections, such as a broker admin client.
 	Connector ConnectorAdmin
+	// MachineCheckoutProxyURL is the proxy origin reachable by paired machines.
+	// An empty value disables checkout grant provisioning.
+	MachineCheckoutProxyURL string
 	// Webhooks manages forge-reactor webhook sources.
 	Webhooks WebhookManager
 	// Events reads forge-reactor's event history.
@@ -65,6 +69,8 @@ type Client struct {
 	connector    ConnectorAdmin
 	webhooks     WebhookManager
 	events       EventReader
+	checkoutURL  string
+	checkoutMu   sync.Mutex
 }
 
 // New constructs a client for the configured capabilities.
@@ -73,6 +79,7 @@ func New(config Config) *Client {
 		repositories: config.Repositories,
 		issues:       config.Issues,
 		connector:    config.Connector,
+		checkoutURL:  config.MachineCheckoutProxyURL,
 		pipelines:    config.Pipelines,
 		webhooks:     config.Webhooks,
 		events:       config.Events,

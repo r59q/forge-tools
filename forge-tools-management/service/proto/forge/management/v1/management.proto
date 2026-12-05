@@ -132,6 +132,17 @@ service ManagementService {
   rpc GetEvent(GetEventRequest) returns (GetEventResponse) {
     option (google.api.http) = {get: "/v1/events/{id}"};
   }
+  // ProvisionMachineCheckout replaces a machine's fetch grant and returns a fresh token.
+  rpc ProvisionMachineCheckout(ProvisionMachineCheckoutRequest) returns (ProvisionMachineCheckoutResponse) {
+    option (google.api.http) = {
+      put: "/v1/machine-checkouts/{machine_id}"
+      body: "*"
+    };
+  }
+  // WithdrawMachineCheckout revokes the named machine's fetch grant.
+  rpc WithdrawMachineCheckout(WithdrawMachineCheckoutRequest) returns (WithdrawMachineCheckoutResponse) {
+    option (google.api.http) = {delete: "/v1/machine-checkouts/{machine_id}"};
+  }
 }
 
 // ListRepositoriesRequest lists the repositories of every connection.
@@ -458,3 +469,27 @@ message GetEventResponse {
   forge.reactor.v1.Event event = 1;
   repeated forge.reactor.v1.Delivery deliveries = 2;
 }
+
+// ProvisionMachineCheckoutRequest selects a machine and its explicit scope.
+message ProvisionMachineCheckoutRequest {
+  // machine_id is the stable identity assigned by pairing.
+  string machine_id = 1;
+  // connection_ids is the nonempty list of existing connections approved by the operator.
+  repeated string connection_ids = 2;
+}
+
+// ProvisionMachineCheckoutResponse contains private Checkouts configuration.
+message ProvisionMachineCheckoutResponse {
+  // proxy_url is the Forge Connector proxy origin reachable by the machine.
+  string proxy_url = 1;
+  // token is the fetch-only client token. Never log this response.
+  string token = 2;
+}
+
+// WithdrawMachineCheckoutRequest identifies the machine whose access is withdrawn.
+message WithdrawMachineCheckoutRequest {
+  string machine_id = 1;
+}
+
+// WithdrawMachineCheckoutResponse confirms that the grant is absent.
+message WithdrawMachineCheckoutResponse {}

@@ -269,6 +269,7 @@ services:
       FORGE_MANAGEMENT_CONNECTOR_ADDRESS: broker:9090
       FORGE_MANAGEMENT_CONNECTOR_INSECURE: "true"
       FORGE_MANAGEMENT_CONNECTOR_ADMIN_TOKEN: ${FORGE_BROKER_ADMIN_TOKEN:?set in .env}
+      FORGE_MANAGEMENT_MACHINE_CHECKOUT_PROXY_URL: ${FORGE_MANAGEMENT_MACHINE_CHECKOUT_PROXY_URL:-}
       # Registered in the broker at startup, for the proxy, repositories and
       # issues, checkouts, actions and reactor.
       FORGE_MANAGEMENT_PROXY_TOKEN: ${FORGE_PROXY_TOKEN:?set in .env}

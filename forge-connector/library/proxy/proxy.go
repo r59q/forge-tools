@@ -26,6 +26,12 @@ type Verifier interface {
 	VerifyClient(ctx context.Context, token forgeauth.StaticToken, id broker.ID) (broker.Client, error)
 }
 
+// gitFetchVerifier optionally distinguishes Git fetch from other verification.
+// Remote brokers use this to require an explicit fetch authorization.
+type gitFetchVerifier interface {
+	VerifyGitFetch(context.Context, forgeauth.StaticToken, broker.ID) (broker.Client, error)
+}
+
 // TokenIssuer retrieves forge credentials using the proxy's own authorized
 // broker client. It must not use the caller's token or require callers to have
 // CanIssueTokens. Service adapters bind that broker credential internally.
@@ -183,7 +189,7 @@ func (h *Handler) serveAPI(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	issued, err := h.issue(r.Context(), token, id, conn)
+	issued, err := h.issue(r.Context(), token, id, conn, false)
 	if err != nil {
 		dependencyError(w, err)
 		return
@@ -209,9 +215,23 @@ func (h *Handler) serveAPI(w http.ResponseWriter, r *http.Request) {
 // issue authorizes the caller's token for id, then issues the forge
 // credential. It fails closed if metadata changed between authorization and
 // issuance.
-func (h *Handler) issue(ctx context.Context, token string, id broker.ID, conn forgeauth.Connection) (broker.IssuedToken, error) {
-	if _, err := h.verifier.VerifyClient(ctx, forgeauth.StaticToken(token), id); err != nil {
+func (h *Handler) issue(
+	ctx context.Context,
+	token string,
+	id broker.ID,
+	conn forgeauth.Connection,
+	gitFetch bool,
+) (broker.IssuedToken, error) {
+	verify := h.verifier.VerifyClient
+	if fetchVerifier, ok := h.verifier.(gitFetchVerifier); gitFetch && ok {
+		verify = fetchVerifier.VerifyGitFetch
+	}
+	client, err := verify(ctx, forgeauth.StaticToken(token), id)
+	if err != nil {
 		return broker.IssuedToken{}, err
+	}
+	if client.CheckoutOnly && !gitFetch {
+		return broker.IssuedToken{}, broker.ErrForbidden
 	}
 
 	issued, err := h.issuer.IssueToken(ctx, id)

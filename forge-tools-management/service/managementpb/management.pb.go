@@ -2416,6 +2416,198 @@ func (x *GetEventResponse) GetDeliveries() []*reactorpb.Delivery {
 	return nil
 }
 
+// ProvisionMachineCheckoutRequest selects a machine and its explicit scope.
+type ProvisionMachineCheckoutRequest struct {
+	state protoimpl.MessageState `protogen:"open.v1"`
+	// machine_id is the stable identity assigned by pairing.
+	MachineId string `protobuf:"bytes,1,opt,name=machine_id,json=machineId,proto3" json:"machine_id,omitempty"`
+	// connection_ids is the nonempty list of existing connections approved by the operator.
+	ConnectionIds []string `protobuf:"bytes,2,rep,name=connection_ids,json=connectionIds,proto3" json:"connection_ids,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *ProvisionMachineCheckoutRequest) Reset() {
+	*x = ProvisionMachineCheckoutRequest{}
+	mi := &file_forge_management_v1_management_proto_msgTypes[40]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *ProvisionMachineCheckoutRequest) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*ProvisionMachineCheckoutRequest) ProtoMessage() {}
+
+func (x *ProvisionMachineCheckoutRequest) ProtoReflect() protoreflect.Message {
+	mi := &file_forge_management_v1_management_proto_msgTypes[40]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use ProvisionMachineCheckoutRequest.ProtoReflect.Descriptor instead.
+func (*ProvisionMachineCheckoutRequest) Descriptor() ([]byte, []int) {
+	return file_forge_management_v1_management_proto_rawDescGZIP(), []int{40}
+}
+
+func (x *ProvisionMachineCheckoutRequest) GetMachineId() string {
+	if x != nil {
+		return x.MachineId
+	}
+	return ""
+}
+
+func (x *ProvisionMachineCheckoutRequest) GetConnectionIds() []string {
+	if x != nil {
+		return x.ConnectionIds
+	}
+	return nil
+}
+
+// ProvisionMachineCheckoutResponse contains private Checkouts configuration.
+type ProvisionMachineCheckoutResponse struct {
+	state protoimpl.MessageState `protogen:"open.v1"`
+	// proxy_url is the Forge Connector proxy origin reachable by the machine.
+	ProxyUrl string `protobuf:"bytes,1,opt,name=proxy_url,json=proxyUrl,proto3" json:"proxy_url,omitempty"`
+	// token is the fetch-only client token. Never log this response.
+	Token         string `protobuf:"bytes,2,opt,name=token,proto3" json:"token,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *ProvisionMachineCheckoutResponse) Reset() {
+	*x = ProvisionMachineCheckoutResponse{}
+	mi := &file_forge_management_v1_management_proto_msgTypes[41]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *ProvisionMachineCheckoutResponse) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*ProvisionMachineCheckoutResponse) ProtoMessage() {}
+
+func (x *ProvisionMachineCheckoutResponse) ProtoReflect() protoreflect.Message {
+	mi := &file_forge_management_v1_management_proto_msgTypes[41]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use ProvisionMachineCheckoutResponse.ProtoReflect.Descriptor instead.
+func (*ProvisionMachineCheckoutResponse) Descriptor() ([]byte, []int) {
+	return file_forge_management_v1_management_proto_rawDescGZIP(), []int{41}
+}
+
+func (x *ProvisionMachineCheckoutResponse) GetProxyUrl() string {
+	if x != nil {
+		return x.ProxyUrl
+	}
+	return ""
+}
+
+func (x *ProvisionMachineCheckoutResponse) GetToken() string {
+	if x != nil {
+		return x.Token
+	}
+	return ""
+}
+
+// WithdrawMachineCheckoutRequest identifies the machine whose access is withdrawn.
+type WithdrawMachineCheckoutRequest struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	MachineId     string                 `protobuf:"bytes,1,opt,name=machine_id,json=machineId,proto3" json:"machine_id,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *WithdrawMachineCheckoutRequest) Reset() {
+	*x = WithdrawMachineCheckoutRequest{}
+	mi := &file_forge_management_v1_management_proto_msgTypes[42]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *WithdrawMachineCheckoutRequest) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*WithdrawMachineCheckoutRequest) ProtoMessage() {}
+
+func (x *WithdrawMachineCheckoutRequest) ProtoReflect() protoreflect.Message {
+	mi := &file_forge_management_v1_management_proto_msgTypes[42]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use WithdrawMachineCheckoutRequest.ProtoReflect.Descriptor instead.
+func (*WithdrawMachineCheckoutRequest) Descriptor() ([]byte, []int) {
+	return file_forge_management_v1_management_proto_rawDescGZIP(), []int{42}
+}
+
+func (x *WithdrawMachineCheckoutRequest) GetMachineId() string {
+	if x != nil {
+		return x.MachineId
+	}
+	return ""
+}
+
+// WithdrawMachineCheckoutResponse confirms that the grant is absent.
+type WithdrawMachineCheckoutResponse struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *WithdrawMachineCheckoutResponse) Reset() {
+	*x = WithdrawMachineCheckoutResponse{}
+	mi := &file_forge_management_v1_management_proto_msgTypes[43]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *WithdrawMachineCheckoutResponse) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*WithdrawMachineCheckoutResponse) ProtoMessage() {}
+
+func (x *WithdrawMachineCheckoutResponse) ProtoReflect() protoreflect.Message {
+	mi := &file_forge_management_v1_management_proto_msgTypes[43]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use WithdrawMachineCheckoutResponse.ProtoReflect.Descriptor instead.
+func (*WithdrawMachineCheckoutResponse) Descriptor() ([]byte, []int) {
+	return file_forge_management_v1_management_proto_rawDescGZIP(), []int{43}
+}
+
 var File_forge_management_v1_management_proto protoreflect.FileDescriptor
 
 const file_forge_management_v1_management_proto_rawDesc = "" +
@@ -2621,7 +2813,18 @@ const file_forge_management_v1_management_proto_rawDesc = "" +
 	"\x05event\x18\x01 \x01(\v2\x17.forge.reactor.v1.EventR\x05event\x12:\n" +
 	"\n" +
 	"deliveries\x18\x02 \x03(\v2\x1a.forge.reactor.v1.DeliveryR\n" +
-	"deliveries2\xef\x12\n" +
+	"deliveries\"g\n" +
+	"\x1fProvisionMachineCheckoutRequest\x12\x1d\n" +
+	"\n" +
+	"machine_id\x18\x01 \x01(\tR\tmachineId\x12%\n" +
+	"\x0econnection_ids\x18\x02 \x03(\tR\rconnectionIds\"U\n" +
+	" ProvisionMachineCheckoutResponse\x12\x1b\n" +
+	"\tproxy_url\x18\x01 \x01(\tR\bproxyUrl\x12\x14\n" +
+	"\x05token\x18\x02 \x01(\tR\x05token\"?\n" +
+	"\x1eWithdrawMachineCheckoutRequest\x12\x1d\n" +
+	"\n" +
+	"machine_id\x18\x01 \x01(\tR\tmachineId\"!\n" +
+	"\x1fWithdrawMachineCheckoutResponse2\xdb\x15\n" +
 	"\x11ManagementService\x12}\n" +
 	"\rListPipelines\x12).forge.management.v1.ListPipelinesRequest\x1a*.forge.management.v1.ListPipelinesResponse\"\x15\x82\xd3\xe4\x93\x02\x0f\x12\r/v1/pipelines\x12\x86\x01\n" +
 	"\vGetPipeline\x12'.forge.management.v1.GetPipelineRequest\x1a(.forge.management.v1.GetPipelineResponse\"$\x82\xd3\xe4\x93\x02\x1eb\bpipeline\x12\x12/v1/pipelines/{id}\x12x\n" +
@@ -2649,7 +2852,9 @@ const file_forge_management_v1_management_proto_rawDesc = "" +
 	"\n" +
 	"ListEvents\x12&.forge.management.v1.ListEventsRequest\x1a'.forge.management.v1.ListEventsResponse\"\x12\x82\xd3\xe4\x93\x02\f\x12\n" +
 	"/v1/events\x12p\n" +
-	"\bGetEvent\x12$.forge.management.v1.GetEventRequest\x1a%.forge.management.v1.GetEventResponse\"\x17\x82\xd3\xe4\x93\x02\x11\x12\x0f/v1/events/{id}BIZGgithub.com/r59q/forge-tools/forge-tools-management/service/managementpbb\x06proto3"
+	"\bGetEvent\x12$.forge.management.v1.GetEventRequest\x1a%.forge.management.v1.GetEventResponse\"\x17\x82\xd3\xe4\x93\x02\x11\x12\x0f/v1/events/{id}\x12\xb6\x01\n" +
+	"\x18ProvisionMachineCheckout\x124.forge.management.v1.ProvisionMachineCheckoutRequest\x1a5.forge.management.v1.ProvisionMachineCheckoutResponse\"-\x82\xd3\xe4\x93\x02':\x01*\x1a\"/v1/machine-checkouts/{machine_id}\x12\xb0\x01\n" +
+	"\x17WithdrawMachineCheckout\x123.forge.management.v1.WithdrawMachineCheckoutRequest\x1a4.forge.management.v1.WithdrawMachineCheckoutResponse\"*\x82\xd3\xe4\x93\x02$*\"/v1/machine-checkouts/{machine_id}BIZGgithub.com/r59q/forge-tools/forge-tools-management/service/managementpbb\x06proto3"
 
 var (
 	file_forge_management_v1_management_proto_rawDescOnce sync.Once
@@ -2663,76 +2868,80 @@ func file_forge_management_v1_management_proto_rawDescGZIP() []byte {
 	return file_forge_management_v1_management_proto_rawDescData
 }
 
-var file_forge_management_v1_management_proto_msgTypes = make([]protoimpl.MessageInfo, 40)
+var file_forge_management_v1_management_proto_msgTypes = make([]protoimpl.MessageInfo, 44)
 var file_forge_management_v1_management_proto_goTypes = []any{
-	(*ListRepositoriesRequest)(nil),     // 0: forge.management.v1.ListRepositoriesRequest
-	(*ListRepositoriesResponse)(nil),    // 1: forge.management.v1.ListRepositoriesResponse
-	(*Repository)(nil),                  // 2: forge.management.v1.Repository
-	(*ListIssuesRequest)(nil),           // 3: forge.management.v1.ListIssuesRequest
-	(*ListIssuesResponse)(nil),          // 4: forge.management.v1.ListIssuesResponse
-	(*Issue)(nil),                       // 5: forge.management.v1.Issue
-	(*ListConnectionsRequest)(nil),      // 6: forge.management.v1.ListConnectionsRequest
-	(*ListConnectionsResponse)(nil),     // 7: forge.management.v1.ListConnectionsResponse
-	(*Connection)(nil),                  // 8: forge.management.v1.Connection
-	(*AddConnectionRequest)(nil),        // 9: forge.management.v1.AddConnectionRequest
-	(*AddConnectionResponse)(nil),       // 10: forge.management.v1.AddConnectionResponse
-	(*TestConnectionRequest)(nil),       // 11: forge.management.v1.TestConnectionRequest
-	(*TestConnectionResponse)(nil),      // 12: forge.management.v1.TestConnectionResponse
-	(*RotateCredentialRequest)(nil),     // 13: forge.management.v1.RotateCredentialRequest
-	(*RotateCredentialResponse)(nil),    // 14: forge.management.v1.RotateCredentialResponse
-	(*RemoveConnectionRequest)(nil),     // 15: forge.management.v1.RemoveConnectionRequest
-	(*RemoveConnectionResponse)(nil),    // 16: forge.management.v1.RemoveConnectionResponse
-	(*ListPipelinesRequest)(nil),        // 17: forge.management.v1.ListPipelinesRequest
-	(*ListPipelinesResponse)(nil),       // 18: forge.management.v1.ListPipelinesResponse
-	(*GetPipelineRequest)(nil),          // 19: forge.management.v1.GetPipelineRequest
-	(*GetPipelineResponse)(nil),         // 20: forge.management.v1.GetPipelineResponse
-	(*ListJobsRequest)(nil),             // 21: forge.management.v1.ListJobsRequest
-	(*ListJobsResponse)(nil),            // 22: forge.management.v1.ListJobsResponse
-	(*GetJobRequest)(nil),               // 23: forge.management.v1.GetJobRequest
-	(*GetJobResponse)(nil),              // 24: forge.management.v1.GetJobResponse
-	(*ReadJobLogRequest)(nil),           // 25: forge.management.v1.ReadJobLogRequest
-	(*ReadJobLogResponse)(nil),          // 26: forge.management.v1.ReadJobLogResponse
-	(*Webhook)(nil),                     // 27: forge.management.v1.Webhook
-	(*ListWebhooksRequest)(nil),         // 28: forge.management.v1.ListWebhooksRequest
-	(*ListWebhooksResponse)(nil),        // 29: forge.management.v1.ListWebhooksResponse
-	(*AddWebhookRequest)(nil),           // 30: forge.management.v1.AddWebhookRequest
-	(*AddWebhookResponse)(nil),          // 31: forge.management.v1.AddWebhookResponse
-	(*RotateWebhookSecretRequest)(nil),  // 32: forge.management.v1.RotateWebhookSecretRequest
-	(*RotateWebhookSecretResponse)(nil), // 33: forge.management.v1.RotateWebhookSecretResponse
-	(*RemoveWebhookRequest)(nil),        // 34: forge.management.v1.RemoveWebhookRequest
-	(*RemoveWebhookResponse)(nil),       // 35: forge.management.v1.RemoveWebhookResponse
-	(*ListEventsRequest)(nil),           // 36: forge.management.v1.ListEventsRequest
-	(*ListEventsResponse)(nil),          // 37: forge.management.v1.ListEventsResponse
-	(*GetEventRequest)(nil),             // 38: forge.management.v1.GetEventRequest
-	(*GetEventResponse)(nil),            // 39: forge.management.v1.GetEventResponse
-	(*timestamppb.Timestamp)(nil),       // 40: google.protobuf.Timestamp
-	(*actionspb.Pipeline)(nil),          // 41: forge.actions.v1.Pipeline
-	(*actionspb.Job)(nil),               // 42: forge.actions.v1.Job
-	(*actionspb.Log)(nil),               // 43: forge.actions.v1.Log
-	(*reactorpb.Event)(nil),             // 44: forge.reactor.v1.Event
-	(*reactorpb.Delivery)(nil),          // 45: forge.reactor.v1.Delivery
+	(*ListRepositoriesRequest)(nil),          // 0: forge.management.v1.ListRepositoriesRequest
+	(*ListRepositoriesResponse)(nil),         // 1: forge.management.v1.ListRepositoriesResponse
+	(*Repository)(nil),                       // 2: forge.management.v1.Repository
+	(*ListIssuesRequest)(nil),                // 3: forge.management.v1.ListIssuesRequest
+	(*ListIssuesResponse)(nil),               // 4: forge.management.v1.ListIssuesResponse
+	(*Issue)(nil),                            // 5: forge.management.v1.Issue
+	(*ListConnectionsRequest)(nil),           // 6: forge.management.v1.ListConnectionsRequest
+	(*ListConnectionsResponse)(nil),          // 7: forge.management.v1.ListConnectionsResponse
+	(*Connection)(nil),                       // 8: forge.management.v1.Connection
+	(*AddConnectionRequest)(nil),             // 9: forge.management.v1.AddConnectionRequest
+	(*AddConnectionResponse)(nil),            // 10: forge.management.v1.AddConnectionResponse
+	(*TestConnectionRequest)(nil),            // 11: forge.management.v1.TestConnectionRequest
+	(*TestConnectionResponse)(nil),           // 12: forge.management.v1.TestConnectionResponse
+	(*RotateCredentialRequest)(nil),          // 13: forge.management.v1.RotateCredentialRequest
+	(*RotateCredentialResponse)(nil),         // 14: forge.management.v1.RotateCredentialResponse
+	(*RemoveConnectionRequest)(nil),          // 15: forge.management.v1.RemoveConnectionRequest
+	(*RemoveConnectionResponse)(nil),         // 16: forge.management.v1.RemoveConnectionResponse
+	(*ListPipelinesRequest)(nil),             // 17: forge.management.v1.ListPipelinesRequest
+	(*ListPipelinesResponse)(nil),            // 18: forge.management.v1.ListPipelinesResponse
+	(*GetPipelineRequest)(nil),               // 19: forge.management.v1.GetPipelineRequest
+	(*GetPipelineResponse)(nil),              // 20: forge.management.v1.GetPipelineResponse
+	(*ListJobsRequest)(nil),                  // 21: forge.management.v1.ListJobsRequest
+	(*ListJobsResponse)(nil),                 // 22: forge.management.v1.ListJobsResponse
+	(*GetJobRequest)(nil),                    // 23: forge.management.v1.GetJobRequest
+	(*GetJobResponse)(nil),                   // 24: forge.management.v1.GetJobResponse
+	(*ReadJobLogRequest)(nil),                // 25: forge.management.v1.ReadJobLogRequest
+	(*ReadJobLogResponse)(nil),               // 26: forge.management.v1.ReadJobLogResponse
+	(*Webhook)(nil),                          // 27: forge.management.v1.Webhook
+	(*ListWebhooksRequest)(nil),              // 28: forge.management.v1.ListWebhooksRequest
+	(*ListWebhooksResponse)(nil),             // 29: forge.management.v1.ListWebhooksResponse
+	(*AddWebhookRequest)(nil),                // 30: forge.management.v1.AddWebhookRequest
+	(*AddWebhookResponse)(nil),               // 31: forge.management.v1.AddWebhookResponse
+	(*RotateWebhookSecretRequest)(nil),       // 32: forge.management.v1.RotateWebhookSecretRequest
+	(*RotateWebhookSecretResponse)(nil),      // 33: forge.management.v1.RotateWebhookSecretResponse
+	(*RemoveWebhookRequest)(nil),             // 34: forge.management.v1.RemoveWebhookRequest
+	(*RemoveWebhookResponse)(nil),            // 35: forge.management.v1.RemoveWebhookResponse
+	(*ListEventsRequest)(nil),                // 36: forge.management.v1.ListEventsRequest
+	(*ListEventsResponse)(nil),               // 37: forge.management.v1.ListEventsResponse
+	(*GetEventRequest)(nil),                  // 38: forge.management.v1.GetEventRequest
+	(*GetEventResponse)(nil),                 // 39: forge.management.v1.GetEventResponse
+	(*ProvisionMachineCheckoutRequest)(nil),  // 40: forge.management.v1.ProvisionMachineCheckoutRequest
+	(*ProvisionMachineCheckoutResponse)(nil), // 41: forge.management.v1.ProvisionMachineCheckoutResponse
+	(*WithdrawMachineCheckoutRequest)(nil),   // 42: forge.management.v1.WithdrawMachineCheckoutRequest
+	(*WithdrawMachineCheckoutResponse)(nil),  // 43: forge.management.v1.WithdrawMachineCheckoutResponse
+	(*timestamppb.Timestamp)(nil),            // 44: google.protobuf.Timestamp
+	(*actionspb.Pipeline)(nil),               // 45: forge.actions.v1.Pipeline
+	(*actionspb.Job)(nil),                    // 46: forge.actions.v1.Job
+	(*actionspb.Log)(nil),                    // 47: forge.actions.v1.Log
+	(*reactorpb.Event)(nil),                  // 48: forge.reactor.v1.Event
+	(*reactorpb.Delivery)(nil),               // 49: forge.reactor.v1.Delivery
 }
 var file_forge_management_v1_management_proto_depIdxs = []int32{
 	2,  // 0: forge.management.v1.ListRepositoriesResponse.repositories:type_name -> forge.management.v1.Repository
 	5,  // 1: forge.management.v1.ListIssuesResponse.issues:type_name -> forge.management.v1.Issue
-	40, // 2: forge.management.v1.Issue.updated_at:type_name -> google.protobuf.Timestamp
+	44, // 2: forge.management.v1.Issue.updated_at:type_name -> google.protobuf.Timestamp
 	8,  // 3: forge.management.v1.ListConnectionsResponse.connections:type_name -> forge.management.v1.Connection
-	40, // 4: forge.management.v1.Connection.checked_at:type_name -> google.protobuf.Timestamp
+	44, // 4: forge.management.v1.Connection.checked_at:type_name -> google.protobuf.Timestamp
 	8,  // 5: forge.management.v1.AddConnectionResponse.connection:type_name -> forge.management.v1.Connection
 	8,  // 6: forge.management.v1.TestConnectionResponse.connection:type_name -> forge.management.v1.Connection
 	8,  // 7: forge.management.v1.RotateCredentialResponse.connection:type_name -> forge.management.v1.Connection
-	41, // 8: forge.management.v1.ListPipelinesResponse.pipelines:type_name -> forge.actions.v1.Pipeline
-	41, // 9: forge.management.v1.GetPipelineResponse.pipeline:type_name -> forge.actions.v1.Pipeline
-	42, // 10: forge.management.v1.ListJobsResponse.jobs:type_name -> forge.actions.v1.Job
-	42, // 11: forge.management.v1.GetJobResponse.job:type_name -> forge.actions.v1.Job
-	43, // 12: forge.management.v1.ReadJobLogResponse.log:type_name -> forge.actions.v1.Log
-	40, // 13: forge.management.v1.Webhook.created_at:type_name -> google.protobuf.Timestamp
+	45, // 8: forge.management.v1.ListPipelinesResponse.pipelines:type_name -> forge.actions.v1.Pipeline
+	45, // 9: forge.management.v1.GetPipelineResponse.pipeline:type_name -> forge.actions.v1.Pipeline
+	46, // 10: forge.management.v1.ListJobsResponse.jobs:type_name -> forge.actions.v1.Job
+	46, // 11: forge.management.v1.GetJobResponse.job:type_name -> forge.actions.v1.Job
+	47, // 12: forge.management.v1.ReadJobLogResponse.log:type_name -> forge.actions.v1.Log
+	44, // 13: forge.management.v1.Webhook.created_at:type_name -> google.protobuf.Timestamp
 	27, // 14: forge.management.v1.ListWebhooksResponse.webhooks:type_name -> forge.management.v1.Webhook
 	27, // 15: forge.management.v1.AddWebhookResponse.webhook:type_name -> forge.management.v1.Webhook
 	27, // 16: forge.management.v1.RotateWebhookSecretResponse.webhook:type_name -> forge.management.v1.Webhook
-	44, // 17: forge.management.v1.ListEventsResponse.events:type_name -> forge.reactor.v1.Event
-	44, // 18: forge.management.v1.GetEventResponse.event:type_name -> forge.reactor.v1.Event
-	45, // 19: forge.management.v1.GetEventResponse.deliveries:type_name -> forge.reactor.v1.Delivery
+	48, // 17: forge.management.v1.ListEventsResponse.events:type_name -> forge.reactor.v1.Event
+	48, // 18: forge.management.v1.GetEventResponse.event:type_name -> forge.reactor.v1.Event
+	49, // 19: forge.management.v1.GetEventResponse.deliveries:type_name -> forge.reactor.v1.Delivery
 	17, // 20: forge.management.v1.ManagementService.ListPipelines:input_type -> forge.management.v1.ListPipelinesRequest
 	19, // 21: forge.management.v1.ManagementService.GetPipeline:input_type -> forge.management.v1.GetPipelineRequest
 	21, // 22: forge.management.v1.ManagementService.ListJobs:input_type -> forge.management.v1.ListJobsRequest
@@ -2751,26 +2960,30 @@ var file_forge_management_v1_management_proto_depIdxs = []int32{
 	34, // 35: forge.management.v1.ManagementService.RemoveWebhook:input_type -> forge.management.v1.RemoveWebhookRequest
 	36, // 36: forge.management.v1.ManagementService.ListEvents:input_type -> forge.management.v1.ListEventsRequest
 	38, // 37: forge.management.v1.ManagementService.GetEvent:input_type -> forge.management.v1.GetEventRequest
-	18, // 38: forge.management.v1.ManagementService.ListPipelines:output_type -> forge.management.v1.ListPipelinesResponse
-	20, // 39: forge.management.v1.ManagementService.GetPipeline:output_type -> forge.management.v1.GetPipelineResponse
-	22, // 40: forge.management.v1.ManagementService.ListJobs:output_type -> forge.management.v1.ListJobsResponse
-	24, // 41: forge.management.v1.ManagementService.GetJob:output_type -> forge.management.v1.GetJobResponse
-	26, // 42: forge.management.v1.ManagementService.ReadJobLog:output_type -> forge.management.v1.ReadJobLogResponse
-	1,  // 43: forge.management.v1.ManagementService.ListRepositories:output_type -> forge.management.v1.ListRepositoriesResponse
-	4,  // 44: forge.management.v1.ManagementService.ListIssues:output_type -> forge.management.v1.ListIssuesResponse
-	7,  // 45: forge.management.v1.ManagementService.ListConnections:output_type -> forge.management.v1.ListConnectionsResponse
-	10, // 46: forge.management.v1.ManagementService.AddConnection:output_type -> forge.management.v1.AddConnectionResponse
-	12, // 47: forge.management.v1.ManagementService.TestConnection:output_type -> forge.management.v1.TestConnectionResponse
-	14, // 48: forge.management.v1.ManagementService.RotateCredential:output_type -> forge.management.v1.RotateCredentialResponse
-	16, // 49: forge.management.v1.ManagementService.RemoveConnection:output_type -> forge.management.v1.RemoveConnectionResponse
-	29, // 50: forge.management.v1.ManagementService.ListWebhooks:output_type -> forge.management.v1.ListWebhooksResponse
-	31, // 51: forge.management.v1.ManagementService.AddWebhook:output_type -> forge.management.v1.AddWebhookResponse
-	33, // 52: forge.management.v1.ManagementService.RotateWebhookSecret:output_type -> forge.management.v1.RotateWebhookSecretResponse
-	35, // 53: forge.management.v1.ManagementService.RemoveWebhook:output_type -> forge.management.v1.RemoveWebhookResponse
-	37, // 54: forge.management.v1.ManagementService.ListEvents:output_type -> forge.management.v1.ListEventsResponse
-	39, // 55: forge.management.v1.ManagementService.GetEvent:output_type -> forge.management.v1.GetEventResponse
-	38, // [38:56] is the sub-list for method output_type
-	20, // [20:38] is the sub-list for method input_type
+	40, // 38: forge.management.v1.ManagementService.ProvisionMachineCheckout:input_type -> forge.management.v1.ProvisionMachineCheckoutRequest
+	42, // 39: forge.management.v1.ManagementService.WithdrawMachineCheckout:input_type -> forge.management.v1.WithdrawMachineCheckoutRequest
+	18, // 40: forge.management.v1.ManagementService.ListPipelines:output_type -> forge.management.v1.ListPipelinesResponse
+	20, // 41: forge.management.v1.ManagementService.GetPipeline:output_type -> forge.management.v1.GetPipelineResponse
+	22, // 42: forge.management.v1.ManagementService.ListJobs:output_type -> forge.management.v1.ListJobsResponse
+	24, // 43: forge.management.v1.ManagementService.GetJob:output_type -> forge.management.v1.GetJobResponse
+	26, // 44: forge.management.v1.ManagementService.ReadJobLog:output_type -> forge.management.v1.ReadJobLogResponse
+	1,  // 45: forge.management.v1.ManagementService.ListRepositories:output_type -> forge.management.v1.ListRepositoriesResponse
+	4,  // 46: forge.management.v1.ManagementService.ListIssues:output_type -> forge.management.v1.ListIssuesResponse
+	7,  // 47: forge.management.v1.ManagementService.ListConnections:output_type -> forge.management.v1.ListConnectionsResponse
+	10, // 48: forge.management.v1.ManagementService.AddConnection:output_type -> forge.management.v1.AddConnectionResponse
+	12, // 49: forge.management.v1.ManagementService.TestConnection:output_type -> forge.management.v1.TestConnectionResponse
+	14, // 50: forge.management.v1.ManagementService.RotateCredential:output_type -> forge.management.v1.RotateCredentialResponse
+	16, // 51: forge.management.v1.ManagementService.RemoveConnection:output_type -> forge.management.v1.RemoveConnectionResponse
+	29, // 52: forge.management.v1.ManagementService.ListWebhooks:output_type -> forge.management.v1.ListWebhooksResponse
+	31, // 53: forge.management.v1.ManagementService.AddWebhook:output_type -> forge.management.v1.AddWebhookResponse
+	33, // 54: forge.management.v1.ManagementService.RotateWebhookSecret:output_type -> forge.management.v1.RotateWebhookSecretResponse
+	35, // 55: forge.management.v1.ManagementService.RemoveWebhook:output_type -> forge.management.v1.RemoveWebhookResponse
+	37, // 56: forge.management.v1.ManagementService.ListEvents:output_type -> forge.management.v1.ListEventsResponse
+	39, // 57: forge.management.v1.ManagementService.GetEvent:output_type -> forge.management.v1.GetEventResponse
+	41, // 58: forge.management.v1.ManagementService.ProvisionMachineCheckout:output_type -> forge.management.v1.ProvisionMachineCheckoutResponse
+	43, // 59: forge.management.v1.ManagementService.WithdrawMachineCheckout:output_type -> forge.management.v1.WithdrawMachineCheckoutResponse
+	40, // [40:60] is the sub-list for method output_type
+	20, // [20:40] is the sub-list for method input_type
 	20, // [20:20] is the sub-list for extension type_name
 	20, // [20:20] is the sub-list for extension extendee
 	0,  // [0:20] is the sub-list for field type_name
@@ -2787,7 +3000,7 @@ func file_forge_management_v1_management_proto_init() {
 			GoPackagePath: reflect.TypeOf(x{}).PkgPath(),
 			RawDescriptor: unsafe.Slice(unsafe.StringData(file_forge_management_v1_management_proto_rawDesc), len(file_forge_management_v1_management_proto_rawDesc)),
 			NumEnums:      0,
-			NumMessages:   40,
+			NumMessages:   44,
 			NumExtensions: 0,
 			NumServices:   1,
 		},

@@ -46,16 +46,17 @@ export function machineSetup({ machineId, enrollmentCode, expiresAt }, origin, e
 }
 
 function pairCommands(machineId) {
+  const project = `sinterguild-${machineId}`;
   return `(
   set +a +x
   set -e
   set -o pipefail
-  compose() { docker compose -p sinterguild-${machineId} -f compose.yaml "$@"; }
+  compose() { docker compose -p ${project} -f compose.yaml "$@"; }
   compose pull worker
   unset code
   read -rsp 'Paste the enrollment code and press Enter: ' code </dev/tty
   printf '\\n' >&2
-  printf '%s\\n' "$code" | compose run --rm --no-deps -T worker -enroll -replace
+  printf '%s\\n' "$code" | compose run --rm --no-deps -T --name ${project}-enroll worker -enroll -replace
   unset code
   compose pull agents checkouts
   compose up -d --force-recreate

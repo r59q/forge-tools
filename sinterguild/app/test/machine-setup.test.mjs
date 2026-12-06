@@ -42,7 +42,8 @@ test("pairing commands bootstrap from private terminal input and preserve volume
   assert.match(commands, /set \+a \+x\n *set -e\n *set -o pipefail/);
   assert.match(commands, /compose pull worker\n *unset code\n *read/);
   assert.match(commands, /read -rsp '[^']+' code <\/dev\/tty/);
-  assert.match(commands, /printf '%s\\n' "\$code" \| compose run --rm --no-deps -T worker -enroll -replace/);
+  const bootstrap = `compose run --rm --no-deps -T --name sinterguild-${enrollment.machineId}-enroll worker -enroll -replace`;
+  assert.ok(commands.includes(`printf '%s\\n' "$code" | ${bootstrap}`));
   assert.match(commands, /unset code\n *compose pull agents checkouts\n *compose up -d --force-recreate/);
   assert.doesNotMatch(commands, /--volumes|down|synthetic-pairing-credential/);
 });

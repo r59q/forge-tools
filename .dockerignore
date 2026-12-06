@@ -18,6 +18,7 @@
 **/reactor-data
 **/agents-data
 **/chat-data
+**/worker-data
 
 # Explorer importer staging and browser reports are not production assets.
 **/nudaui/.staging

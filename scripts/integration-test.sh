@@ -100,6 +100,14 @@ api "$machines" | jq -e '(.machines | type) == "array"' >/dev/null || fail "Sint
   fail "SinterGuild accepted chat authority for machine enrollment"
 [ "$(curl -sS -o /dev/null -w '%{http_code}' -X POST "$sinterguild_url/api/setup/v1/machine-enrollments/exchange")" = 404 ] ||
   fail "SinterGuild exposed worker exchange"
+[ "$(curl -sS -o /dev/null -w '%{http_code}' -H 'Content-Type: application/json' \
+  -d '{"enrollmentCode":"invalid-fixture"}' "$sinterguild_url/api/worker/v1/machine-enrollments/exchange")" = 401 ] ||
+  fail "SinterGuild worker enrollment authentication"
+[ "$(curl -sS -o /dev/null -w '%{http_code}' -H 'Connection: Upgrade' -H 'Upgrade: websocket' \
+  -H 'Sec-WebSocket-Protocol: forge-agents-h2-v1' \
+  -H 'Sec-WebSocket-Version: 13' -H 'Sec-WebSocket-Key: dGhlIHNhbXBsZSBub25jZQ==' \
+  "$sinterguild_url/api/worker/v1/machines/00000000000000000000000000000000/connect")" = 401 ] ||
+  fail "SinterGuild worker upgrade authentication"
 echo "ok: SinterGuild machine management boundary"
 
 # The reactor uses its configured webhook source and RabbitMQ, independent of forge state.

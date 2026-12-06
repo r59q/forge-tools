@@ -1,0 +1,31 @@
+# Join the Docker network of this machine's existing Agents deployment.
+services:
+  worker:
+    image: ghcr.io/r59q/forge-chat-service:latest
+    entrypoint: ["/usr/local/bin/forge-chat-worker"]
+    restart: unless-stopped
+    environment:
+      FORGE_WORKER_GATEWAY_URL: ${SINTERGUILD_URL:?set the public HTTPS origin}
+      FORGE_WORKER_AGENTS_URL: ${LOCAL_AGENTS_URL:-http://agents:8080}
+      FORGE_WORKER_DELEGATION_TOKEN_FILE: /run/secrets/agents-delegation
+    secrets:
+      - agents-token
+      - agents-delegation
+    volumes:
+      - worker-data:/worker-data
+    networks:
+      - local-agents
+
+secrets:
+  agents-token:
+    file: ${LOCAL_AGENTS_TOKEN_FILE:?set the local Agents service bearer file path}
+  agents-delegation:
+    file: ${LOCAL_AGENTS_DELEGATION_FILE:?set the local Agents delegation bearer file path}
+
+networks:
+  local-agents:
+    external: true
+    name: ${LOCAL_AGENTS_NETWORK:?set the local Agents Docker network}
+
+volumes:
+  worker-data:

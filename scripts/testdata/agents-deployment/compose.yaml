@@ -34,6 +34,28 @@ services:
     networks:
       - proxy
 
+  worker:
+    image: ${AGENTS_VOLUME_TEST_CHAT_IMAGE:?set by the test}
+    pull_policy: never
+    entrypoint: ["/usr/local/bin/forge-chat-worker"]
+    environment:
+      FORGE_WORKER_GATEWAY_URL: https://nginx
+      FORGE_WORKER_AGENTS_URL: http://worker-agents:8080
+      SSL_CERT_FILE: /fixture-ca.pem
+    volumes:
+      - worker-data:/worker-data
+      - ${AGENTS_VOLUME_TEST_DIR:?set by the test}/tls/cert.pem:/fixture-ca.pem:ro
+      - ${AGENTS_VOLUME_TEST_DIR:?set by the test}/worker-token:/run/secrets/agents-token:ro
+    networks: [proxy, worker-local]
+
+  worker-agents:
+    image: ${AGENTS_VOLUME_TEST_IMAGE:?set by the test}
+    pull_policy: never
+    entrypoint: ["node", "/fixture/worker-agents.cjs"]
+    volumes:
+      - ${AGENTS_VOLUME_TEST_FIXTURES:?set by the test}/worker-agents.cjs:/fixture/worker-agents.cjs:ro
+    networks: [worker-local]
+
   models:
     image: ${AGENTS_VOLUME_TEST_IMAGE:?set by the test}
     pull_policy: never
@@ -45,7 +67,12 @@ services:
         aliases:
           - api.openai.com
 
+volumes:
+  worker-data:
+
 networks:
+  worker-local:
+    internal: true
   default:
     internal: true
   proxy:

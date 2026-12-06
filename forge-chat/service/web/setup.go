@@ -17,12 +17,16 @@ func supportedClient(client string) bool {
 	return client == "codex" || client == "claude" || client == "gemini"
 }
 
-func (p *AgentProxy) setupRoutes(mux *http.ServeMux, chat forgeauth.Credentials) {
-	for _, pattern := range []string{
+func setupPatterns() []string {
+	return []string{
 		"GET /v1/clients", "POST /v1/clients/{client}/key/verify", "PUT /v1/clients/{client}/key",
 		"DELETE /v1/clients/{client}/key", "PUT /v1/clients/{client}/source", "POST /v1/clients/{client}/sign-in/start",
 		"GET /v1/clients/{client}/sign-in", "POST /v1/clients/{client}/sign-in/cancel", "POST /v1/clients/{client}/sign-in/sign-out",
-	} {
+	}
+}
+
+func (p *AgentProxy) setupRoutes(mux *http.ServeMux, chat forgeauth.Credentials) {
+	for _, pattern := range setupPatterns() {
 		agentRoute(mux, pattern, http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) { p.setup(w, r, chat) }))
 	}
 }

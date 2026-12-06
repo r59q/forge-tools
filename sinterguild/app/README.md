@@ -91,11 +91,10 @@ subscriber redeemed an invite from chat.
 The view accepts generated instructions on a create or retry response in an
 optional `instructions` object with `compose` and `commands` strings, a
 `prerequisites` string array, and a public `sinterGuildUrl`. The top-level
-`enrollmentCode` stays separate from these fields. The current Forge Chat
-service issues the code and expiry. Generated instructions and live worker
-pairing require a deployment that supplies the worker bootstrap and
-authenticated transport. The headless tests exercise those responses with
-synthetic data.
+`enrollmentCode` stays separate from these fields. Forge Chat issues the code and expiry.
+For a deployment without generated Compose instructions, use the
+[worker Compose example](../../examples/paired-worker/) to pair an existing
+local Agents service.
 
 ## Build and test
 
@@ -136,8 +135,9 @@ describes each route, the operator bearer and the additional subscriber
 proof for native sign-in and account-backed chat.
 
 Machine creation, listing, retry and revocation use the operator bearer under
-`/api/setup/v1/machines`. Workers send their one-time code directly to Forge
-Chat. See the [machine API](../../forge-chat/service/machines.md).
+`/api/setup/v1/machines`. Workers use `POST /api/worker/v1/machine-enrollments/exchange`
+and upgrade `GET /api/worker/v1/machines/{machineId}/connect` to a WebSocket.
+SinterGuild passes both to Forge Chat. See the [machine API](../../forge-chat/service/machines.md).
 
 Read the chat directory at `GET /api/chat/v1/chat-machines` or
 `GET /api/setup/v1/chat-machines`. Under the chat prefix, use

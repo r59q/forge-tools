@@ -2,6 +2,7 @@ import { readFile } from "node:fs/promises";
 import { createServer, request as httpRequest } from "node:http";
 import { request as httpsRequest } from "node:https";
 import { pipeline } from "node:stream/promises";
+import { workerUpgrade } from "./worker-ingress.mjs";
 
 const assets = new URL("./dist/web/", import.meta.url);
 const modules = /^\/(?:sinterguild\/(?:app|connection)|forge-chat\/frontend)\/src\/[a-z-]+\.(js|css)$/;
@@ -23,6 +24,7 @@ const setupRoutes = {
 const machines = "/api/setup/v1/machines";
 const machinePath = new RegExp(`^${machines}/[0-9a-f]{32}$`);
 const retryMachine = new RegExp(`^${machines}/[0-9a-f]{32}/retry$`);
+const exchange = "/v1/machine-enrollments/exchange";
 const invites = "/v1/subscriber-invites";
 const redeemInvite = `${invites}/redeem`;
 const chatPrefixes = [
@@ -39,7 +41,7 @@ const types = {
 export function createSinterGuild({ managementURL, chatURL }) {
   const management = new URL(managementURL);
   const chat = new URL(chatURL);
-  return createServer((req, res) => {
+  const server = createServer((req, res) => {
     res.setHeader("Cache-Control", "no-store");
     res.setHeader("X-Content-Type-Options", "nosniff");
     res.setHeader("Referrer-Policy", "no-referrer");
@@ -50,6 +52,8 @@ export function createSinterGuild({ managementURL, chatURL }) {
       else res.writeHead(502).end("Service unavailable");
     });
   });
+  server.on("upgrade", (req, socket, head) => workerUpgrade(req, socket, head, chat));
+  return server;
 }
 
 async function dispatch(req, res, management, chat) {
@@ -60,9 +64,8 @@ async function dispatch(req, res, management, chat) {
     const path = pathname.slice("/api/management".length);
     return forward(req, res, new URL(path + search, management));
   }
-  if (machineRoute(req.url, method)) {
-    return forward(req, res, new URL(pathname.slice("/api/setup".length), chat));
-  }
+  const machineAPI = machineEndpoint(req.url, method);
+  if (machineAPI) return forward(req, res, new URL(machineAPI, chat));
   for (const [prefix, routes, enrollment] of chatPrefixes) {
     if (!pathname.startsWith(prefix)) continue;
     const path = pathname.slice(prefix.length - 1);
@@ -85,6 +88,11 @@ async function dispatch(req, res, management, chat) {
 function localChatRoute(method, path, enrollment) {
   if (method === "GET") return path === directory;
   return method === "POST" && enrollment.includes(path);
+}
+
+function machineEndpoint(path, method) {
+  if (path === "/api/worker" + exchange && method === "POST") return exchange;
+  if (machineRoute(path, method)) return path.slice("/api/setup".length);
 }
 
 function machineRoute(path, method) {
@@ -110,9 +118,10 @@ async function serveAsset(req, res, file) {
 function forward(req, res, target, subscriber = false) {
   const headers = {};
   // Keep the public Host and browser origin metadata for the services' cross-origin checks.
-  for (const name of ["authorization", "content-type", "content-length", "accept", "host", "origin", "sec-fetch-site"]) {
+  for (const name of ["content-type", "content-length", "accept", "host", "origin", "sec-fetch-site"]) {
     if (req.headers[name]) headers[name] = req.headers[name];
   }
+  if (target.pathname !== exchange && req.headers.authorization) headers.authorization = req.headers.authorization;
   if (subscriber && req.headers["x-forge-subscriber-token"]) {
     headers["x-forge-subscriber-token"] = req.headers["x-forge-subscriber-token"];
   }

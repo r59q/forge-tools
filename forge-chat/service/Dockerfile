@@ -14,13 +14,16 @@ COPY forge-core/servicekit/ forge-core/servicekit/
 COPY forge-chat/service/ forge-chat/service/
 WORKDIR /src/forge-chat/service
 ARG TARGETOS TARGETARCH
-RUN mkdir -m 0700 -p /out/chat-data
+RUN mkdir -m 0700 -p /out/chat-data /out/worker-root/worker-data
 RUN --mount=type=cache,target=/go/pkg/mod --mount=type=cache,target=/root/.cache/go-build \
     CGO_ENABLED=0 GOOS=$TARGETOS GOARCH=$TARGETARCH \
-    go build -trimpath -ldflags="-s -w" -o /out/forge-chat-service ./cmd/forge-chat-service
+    go build -trimpath -ldflags="-s -w" -o /out/ ./cmd/forge-chat-service ./cmd/forge-chat-worker
 
 FROM gcr.io/distroless/static-debian13:nonroot@sha256:18f4cc26c9ffa7f20a359298be7deadac5c607c8e03a02b8119f1a5fc2f82c99
 COPY --from=backend /out/forge-chat-service /usr/local/bin/forge-chat-service
+COPY --from=backend /out/forge-chat-worker /usr/local/bin/forge-chat-worker
+# Copy the directory entry so fresh worker volumes inherit its owner and 0700 mode.
+COPY --from=backend --chown=65532:65532 /out/worker-root/ /
 COPY --from=backend --chown=65532:65532 /out/chat-data /chat-data
 COPY --from=frontend /frontend/dist/web /web
 ENV FORGE_CHAT_ASSETS=/web \

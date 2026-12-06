@@ -38,3 +38,6 @@ workspace-data/
 
 # Standalone chat metadata
 chat-data/
+
+# Paired worker identity
+worker-data/

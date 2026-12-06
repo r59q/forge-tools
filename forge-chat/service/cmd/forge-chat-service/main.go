@@ -13,6 +13,7 @@ import (
 
 	"github.com/r59q/forge-tools/forge-chat/service/api"
 	pb "github.com/r59q/forge-tools/forge-chat/service/chatpb"
+	"github.com/r59q/forge-tools/forge-chat/service/internal/workerlink"
 	"github.com/r59q/forge-tools/forge-chat/service/machines"
 	"github.com/r59q/forge-tools/forge-chat/service/store"
 	"github.com/r59q/forge-tools/forge-chat/service/web"
@@ -104,6 +105,9 @@ func run(ctx context.Context, s settings) (err error) {
 	}
 	defer func() { err = errors.Join(err, registry.Close()) }()
 
+	gateway := workerlink.NewGateway(registry)
+	proxy.Dispatch = gateway.Dispatch
+
 	metadata := api.NewMetadata(data, token, s.Timeout)
 	machineAPI := api.NewMachines(registry, token, proxy.Delegation.Operator, s.Timeout)
 	rest, err := api.REST(ctx, metadata, machineAPI)
@@ -117,7 +121,7 @@ func run(ctx context.Context, s settings) (err error) {
 			pb.RegisterChatServiceServer(g, metadata)
 			pb.RegisterMachineServiceServer(g, machineAPI)
 		},
-		Handler:      web.Handler(assets.FS(), rest, proxy, token),
+		Handler:      web.Handler(assets.FS(), gateway.Routes(rest), proxy, token),
 		WriteTimeout: s.Timeout + 10*time.Second,
 	}).Run(ctx)
 }

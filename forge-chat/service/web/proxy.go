@@ -90,7 +90,28 @@ func forwardAgents(w http.ResponseWriter, out *http.Request, transport http.Roun
 		ModifyResponse: publicResponse,
 		ErrorHandler:   dispatchError,
 	}
-	proxy.ServeHTTP(w, out)
+	proxy.ServeHTTP(agentResponse{ResponseWriter: w, header: make(http.Header)}, out)
+}
+
+// ReverseProxy can relay informational headers and late trailers outside
+// ModifyResponse. Commit only the final status and selected content type.
+type agentResponse struct {
+	http.ResponseWriter
+	header http.Header
+}
+
+func (w agentResponse) Header() http.Header { return w.header }
+
+func (w agentResponse) Unwrap() http.ResponseWriter { return w.ResponseWriter }
+
+func (w agentResponse) WriteHeader(status int) {
+	if status < 200 {
+		return
+	}
+	if value := w.header.Get("Content-Type"); value != "" {
+		w.ResponseWriter.Header().Set("Content-Type", value)
+	}
+	w.ResponseWriter.WriteHeader(status)
 }
 
 const streamPattern = "GET /v1/agents/{id}/stream"

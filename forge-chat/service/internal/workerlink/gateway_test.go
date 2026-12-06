@@ -7,6 +7,8 @@ import (
 	"io"
 	"net/http"
 	"net/http/httptest"
+	"net/http/httptrace"
+	"net/textproto"
 	"net/url"
 	"strings"
 	"testing"
@@ -103,6 +105,9 @@ func (f *fixture) start(t *testing.T, identity *pb.ExchangeMachineEnrollmentResp
 		}
 		body, _ := io.ReadAll(r.Body)
 		w.Header().Set("X-Private", "fixture-secret")
+		w.WriteHeader(http.StatusEarlyHints)
+		w.Header().Set("Trailer", "X-Private-Trailer")
+		defer w.Header().Set("X-Private-Trailer", "fixture-secret")
 		_, _ = fmt.Fprintf(w, "%s %s %s\n", label, r.URL.RequestURI(), body)
 		if strings.HasSuffix(r.URL.Path, "/stream") {
 			_ = http.NewResponseController(w).Flush()
@@ -139,7 +144,13 @@ func (f *fixture) request(t *testing.T, ctx context.Context, id, method, path, b
 	}
 	r.Header.Set("Authorization", "Bearer "+token)
 	r.Header.Set("Cookie", "private")
-	resp, err := f.central.Client().Do(r)
+	trace := &httptrace.ClientTrace{Got1xxResponse: func(_ int, h textproto.MIMEHeader) error {
+		if h.Get("X-Private") != "" {
+			t.Error("worker disclosed private informational headers")
+		}
+		return nil
+	}}
+	resp, err := f.central.Client().Do(r.WithContext(httptrace.WithClientTrace(ctx, trace)))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -152,6 +163,9 @@ func (f *fixture) request(t *testing.T, ctx context.Context, id, method, path, b
 func reply(t *testing.T, resp *http.Response, status int) string {
 	t.Helper()
 	body, err := io.ReadAll(resp.Body)
+	if len(resp.Trailer) != 0 {
+		t.Fatal("worker disclosed private trailers")
+	}
 	if err != nil || resp.StatusCode != status {
 		t.Fatalf("expected %d, received %d, read error %v", status, resp.StatusCode, err)
 	}

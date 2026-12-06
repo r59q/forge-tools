@@ -126,6 +126,16 @@ To skip the manual steps, set `GITHUB_TOKEN` or `FORGEJO_TOKEN` before
   `Authorization: Bearer <management token>`; see the
   [service API reference](../../forge-tools-management/service/README.md#api).
 
+## Connect a paired worker
+
+SinterGuild accepts worker enrollment and WebSocket upgrades under
+`/api/worker` on its existing HTTP port. A native worker on the same host
+can use `http://127.0.0.1:8098`. For remote workers, terminate HTTPS and
+forward upgrades as in the [production ingress](../../deploy/prod/README.md#paired-worker-ingress).
+Run the [worker Compose example](../paired-worker/) on each machine with its
+own local Agents deployment and bearer files. Enroll each once, then use
+its machine ID for client setup and chat.
+
 ## Working copies
 
 To test provisioning for paired machines, set

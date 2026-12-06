@@ -74,6 +74,34 @@ same command-line tools installed.
 node --test deploy/prod/*.test.mjs deploy/vault/*.test.mjs
 ```
 
+## Paired worker ingress
+
+Apply this once to the external nginx for the primary SinterGuild hostname.
+Place the map in the nginx `http` context and the location in that hostname's
+TLS server. SinterGuild already reaches Chat over the private Compose network.
+
+```nginx
+map $http_upgrade $worker_connection {
+    default upgrade;
+    ''      close;
+}
+
+location /api/worker/ {
+    proxy_pass http://sinterguild:8080;
+    proxy_http_version 1.1;
+    proxy_set_header Host $http_host;
+    proxy_set_header Upgrade $http_upgrade;
+    proxy_set_header Connection $worker_connection;
+    proxy_buffering off;
+    proxy_read_timeout 90s;
+}
+```
+
+Keep request bodies and Authorization headers out of proxy logs. Workers
+need outbound HTTPS to this origin. The [worker gateway](../../forge-chat/service/machines.md#connection-protocol)
+accepts the enrollment POST and authenticated WebSocket upgrade for every
+paired machine. Preserve the Chat volume across deployments.
+
 ## Set up agent clients
 
 Open the SinterGuild HTTPS URL and sign in with `FORGE_MANAGEMENT_TOKEN`.

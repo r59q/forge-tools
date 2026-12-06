@@ -12,7 +12,7 @@ RUN npm run build
 
 FROM node:24-alpine@sha256:8a32c8cf649a49915a66e81e7a609223c708d0adabf288ee3f4077d765542f85
 WORKDIR /app
-COPY sinterguild/app/server.mjs ./
+COPY sinterguild/app/server.mjs sinterguild/app/worker-ingress.mjs ./
 COPY --from=build /src/sinterguild/app/dist/web/ ./dist/web/
 ENV SINTERGUILD_HOST=0.0.0.0 SINTERGUILD_PORT=8080
 USER node

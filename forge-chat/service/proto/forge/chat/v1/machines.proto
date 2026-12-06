@@ -48,6 +48,8 @@ service MachineService {
 // CreateMachineRequest supplies the operator's display name for the machine.
 message CreateMachineRequest {
   string name = 1;
+  // Connection IDs approved for fetch-only checkout access on this machine.
+  repeated string connection_ids = 2;
 }
 
 // CreateMachineResponse contains the first one-time enrollment.
@@ -99,12 +101,17 @@ message RevokeMachineResponse {}
 // ExchangeMachineEnrollmentRequest proves possession of a one-time code.
 message ExchangeMachineEnrollmentRequest {
   string enrollment_code = 1;
+  // When set, the code must belong to this machine.
+  string machine_id = 2;
 }
 
 // ExchangeMachineEnrollmentResponse gives the worker its durable identity and secret.
 message ExchangeMachineEnrollmentResponse {
   string machine_id = 1;
   string machine_token = 2;
+  // Private, machine-scoped Connector access. Both fields are empty without checkout access.
+  string checkout_proxy_url = 3;
+  string checkout_token = 4;
 }
 
 // ListChatMachinesRequest selects the deployment's chat directory.

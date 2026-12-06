@@ -21,7 +21,8 @@ import (
 
 type settings struct {
 	gateway, agents, data, tokenFile, delegationFile string
-	enroll                                           bool
+	machine, localAuth, connectorAuth                string
+	enroll, replace                                  bool
 }
 
 func parse(args []string) (settings, error) {
@@ -38,10 +39,17 @@ func parse(args []string) (settings, error) {
 	value(&s.data, "data-dir", "DATA_DIR", "/worker-data", "private directory for the machine identity")
 	value(&s.tokenFile, "agents-token-file", "AGENTS_TOKEN_FILE", "/run/secrets/agents-token", "local Agents bearer file")
 	value(&s.delegationFile, "delegation-token-file", "DELEGATION_TOKEN_FILE", "", "optional local Agents delegation bearer file")
+	value(&s.machine, "machine-id", "MACHINE_ID", "", "expect this paired machine ID")
+	value(&s.localAuth, "local-auth-dir", "LOCAL_AUTH_DIR", "", "private volume for local service bearers")
+	value(&s.connectorAuth, "connector-auth-dir", "CONNECTOR_AUTH_DIR", "", "private volume for the Checkouts proxy grant")
 	flags.BoolVar(&s.enroll, "enroll", false, "read a one-time code from standard input, save the identity and exit")
+	flags.BoolVar(&s.replace, "replace", false, "replace the saved credential for the expected machine while enrolling")
 	err := flags.Parse(args)
 	if err == nil && flags.NArg() != 0 {
 		err = errors.New("unexpected worker arguments")
+	}
+	if err == nil && (s.replace && (!s.enroll || s.machine == "") || (s.localAuth == "") != (s.connectorAuth == "")) {
+		err = errors.New("invalid worker enrollment settings")
 	}
 	return s, err
 }
@@ -72,19 +80,14 @@ func run(ctx context.Context, s settings, stdin io.Reader) error {
 	}
 	defer func() { _ = root.Close() }()
 	i, err := loadIdentity(root, gateway)
-	if s.enroll && errors.Is(err, os.ErrNotExist) {
-		ctx, cancel := context.WithTimeout(ctx, 30*time.Second)
-		defer cancel()
-		i, err = exchange(ctx, gateway, stdin)
-		if err != nil {
-			return err
-		}
-		if saveIdentity(root, i) != nil {
-			return errors.New("cannot persist worker identity after enrollment. Use Retry pairing")
-		}
-		return nil
+	if err == nil && s.machine != "" && i.ID != s.machine {
+		return errors.New("saved worker identity is for a different machine")
 	}
-	if errors.Is(err, os.ErrNotExist) {
+	missing := errors.Is(err, os.ErrNotExist)
+	if s.enroll && (missing || err == nil && s.replace) {
+		return enroll(ctx, s, root, gateway, stdin, !missing)
+	}
+	if missing {
 		return errors.New("worker has no identity; pair with -enroll first")
 	}
 	if err != nil || s.enroll {

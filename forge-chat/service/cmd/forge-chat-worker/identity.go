@@ -62,22 +62,27 @@ func loadIdentity(root *os.Root, origin *url.URL) (identity, error) {
 	return i, nil
 }
 
-// Publish a fully synced credential without overwriting an existing identity.
-func saveIdentity(root *os.Root, i identity) error {
-	name := ".enrolling-" + rand.Text()
+// Publish a fully synced file and preserve an existing file unless replacing it.
+func writePrivate(root *os.Root, target string, write func(io.Writer) error, replace bool) error {
+	name := ".pending-" + rand.Text()
 	f, err := root.OpenFile(name, os.O_CREATE|os.O_EXCL|os.O_WRONLY, 0o600)
 	if err != nil {
 		return err
 	}
 	defer func() { _ = root.Remove(name) }()
-	err = json.NewEncoder(f).Encode(i)
+	err = write(f)
 	if err == nil {
 		err = f.Sync()
 	}
 	if err = errors.Join(err, f.Close()); err != nil {
 		return err
 	}
-	if err := root.Link(name, identityFile); err != nil {
+	if replace {
+		err = root.Rename(name, target)
+	} else {
+		err = root.Link(name, target)
+	}
+	if err != nil {
 		return err
 	}
 	dir, err := root.Open(".")
@@ -88,39 +93,48 @@ func saveIdentity(root *os.Root, i identity) error {
 	return dir.Sync()
 }
 
-func exchange(ctx context.Context, origin *url.URL, input io.Reader) (identity, error) {
+type enrollment struct {
+	identity
+	ProxyURL      string `json:"checkoutProxyUrl"`
+	CheckoutToken string `json:"checkoutToken"`
+}
+
+func exchange(ctx context.Context, origin *url.URL, input io.Reader, machine string) (enrollment, error) {
 	data, err := io.ReadAll(io.LimitReader(input, 1025))
 	code := strings.TrimSpace(string(data))
 	if err != nil || len(data) > 1024 || code == "" {
-		return identity{}, errors.New("invalid enrollment input")
+		return enrollment{}, errors.New("invalid enrollment input")
 	}
-	body, err := json.Marshal(map[string]string{"enrollmentCode": code})
+	body, err := json.Marshal(struct {
+		Code      string `json:"enrollmentCode"`
+		MachineID string `json:"machineId,omitempty"`
+	}{Code: code, MachineID: machine})
 	if err != nil {
-		return identity{}, errors.New("invalid enrollment input")
+		return enrollment{}, errors.New("invalid enrollment input")
 	}
 	endpoint := origin.JoinPath("/api/worker/v1/machine-enrollments/exchange")
 	req, err := http.NewRequestWithContext(ctx, http.MethodPost, endpoint.String(), bytes.NewReader(body))
 	if err != nil {
-		return identity{}, errors.New("invalid enrollment endpoint")
+		return enrollment{}, errors.New("invalid enrollment endpoint")
 	}
 	req.Header.Set("Content-Type", "application/json")
 	client := http.Client{CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }}
 	resp, err := client.Do(req)
 	if err != nil {
-		return identity{}, errors.New("cannot reach enrollment endpoint")
+		return enrollment{}, errors.New("cannot reach enrollment endpoint")
 	}
 	defer func() { _ = resp.Body.Close() }()
 	if resp.StatusCode != http.StatusOK {
-		return identity{}, errors.New("worker enrollment rejected")
+		return enrollment{}, errors.New("worker enrollment rejected")
 	}
 	data, err = io.ReadAll(io.LimitReader(resp.Body, 8193))
-	var i identity
+	var i enrollment
 	if err != nil || len(data) > 8192 || json.Unmarshal(data, &i) != nil {
-		return identity{}, errors.New("invalid enrollment response")
+		return enrollment{}, errors.New("invalid enrollment response")
 	}
 	i.Origin = origin.String()
 	if !i.valid(origin) {
-		return identity{}, errors.New("invalid machine credential in enrollment response")
+		return enrollment{}, errors.New("invalid machine credential in enrollment response")
 	}
 	return i, nil
 }

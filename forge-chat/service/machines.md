@@ -7,11 +7,11 @@ under `/api/worker`. Use HTTPS, or HTTP on loopback for local testing.
 
 | Caller | Method and Forge Chat path | Request | Success response |
 | --- | --- | --- | --- |
-| Operator | `POST /v1/machines` | `{"name":"Build worker"}` | `machineId`, `enrollmentCode`, `expiresAt` |
+| Operator | `POST /v1/machines` | `{"name":"Build worker","connectionIds":["approved-id"]}` | `machineId`, `enrollmentCode`, `expiresAt` |
 | Operator | `GET /v1/machines` | Empty | `{"machines":[{"machineId":"…","name":"Build worker","state":"waiting"}]}` |
 | Operator | `POST /v1/machines/{machineId}/retry` | Empty | Fresh enrollment with the same `machineId` |
 | Operator | `DELETE /v1/machines/{machineId}` | Empty | `{}` |
-| Worker | `POST /v1/machine-enrollments/exchange` | `{"enrollmentCode":"…"}` | `{"machineId":"…","machineToken":"…"}` |
+| Worker | `POST /v1/machine-enrollments/exchange` | `{"enrollmentCode":"…","machineId":"…"}`, with optional expected ID | `machineId`, `machineToken`, and for scoped workers `checkoutProxyUrl` and `checkoutToken` |
 | Worker | `GET /v1/machines/{machineId}/connect` | WebSocket upgrade with machine bearer | HTTP 101, subprotocol `forge-agents-h2-v1` |
 
 Send the [management operator bearer](client-setup.md#browser-authorization)
@@ -33,12 +33,15 @@ in JSON bodies and omit query parameters. Responses use `Cache-Control: no-store
 | `revoked` | The identity is retired. Create a new identity for a replacement. |
 
 Invalid or consumed codes and invalid management bearers return HTTP 401.
-Unknown IDs and ineligible retries return HTTP 400. Revoking a retired ID
-succeeds again. Status listings include retired machines and omit all credentials.
+Unknown IDs and ineligible retries return HTTP 400. A failed grant update
+returns HTTP 503. Revoking a retired ID succeeds again when its grant is
+absent. Status listings include retired machines and omit credentials.
 
 ## Worker invocation
 
 The Forge Chat service image includes `/usr/local/bin/forge-chat-worker`.
+Start with the [generated SinterGuild setup](../../sinterguild/app/README.md#add-a-machine)
+for a fresh machine.
 For a native build, run `go build ./cmd/forge-chat-worker` from this project.
 Point the worker at the public SinterGuild origin and its own local Agents
 service. Each flag also accepts the corresponding environment variable.
@@ -50,6 +53,9 @@ service. Each flag also accepts the corresponding environment variable.
 | `-data-dir` | `FORGE_WORKER_DATA_DIR` | `/worker-data` |
 | `-agents-token-file` | `FORGE_WORKER_AGENTS_TOKEN_FILE` | `/run/secrets/agents-token` |
 | `-delegation-token-file` | `FORGE_WORKER_DELEGATION_TOKEN_FILE` | Optional for shared chats, required for client setup and subscriber requests |
+| `-machine-id` | `FORGE_WORKER_MACHINE_ID` | Optional expected identity, required with `-replace` |
+| `-local-auth-dir` | `FORGE_WORKER_LOCAL_AUTH_DIR` | Optional private directory for generated local bearers |
+| `-connector-auth-dir` | `FORGE_WORKER_CONNECTOR_AUTH_DIR` | Optional private grant directory, set together with local auth |
 
 Set the Compose service's entry point to the worker binary. Mount a separate
 named volume at `/worker-data` on each machine. The image prepares this
@@ -71,9 +77,9 @@ docker compose up -d
 Enrollment atomically saves the ID, reconnect token and gateway origin in
 `identity.json` (mode `0600`). Both startup and repeated `-enroll` invocations
 reuse this file. Keep the volume private across container recreation.
-After a lost exchange or an operator retry, stop the worker and pair into a
-fresh identity directory with the replacement code. Preserve the Agents and
-Checkouts volumes. Revoke a lost machine from the central operator UI.
+For an operator retry, run `-enroll -replace` with the expected machine ID
+and restart the worker with the same volumes. Revoke a lost machine from
+the central operator UI.
 
 ## Connection protocol
 
@@ -108,21 +114,18 @@ reconnect after a gateway restart.
 
 ## Checkout access handoff
 
-The generated setup uses the one-time enrollment code to bootstrap checkout
-access. The pairing coordinator retains the connection IDs approved by the
-operator and uses the stable machine ID to call
+Set `FORGE_CHAT_CHECKOUT_MANAGEMENT_URL` to the internal Management REST
+base URL. Chat uses the bearer from `FORGE_CHAT_OPERATOR_TOKEN_FILE` to call
 [management provisioning](../../forge-tools-management/service/README.md#machine-checkout-access)
-after validating enrollment. The worker supplies only its enrollment proof.
+for the connection IDs saved at creation. Omit `connectionIds` to pair
+without Connector access. Chat provisions a fresh fetch-only grant after
+checking the enrollment code. Retry withdraws the previous grant and
+preserves the approved scope. Revocation withdraws the grant before retiring
+the identity and disconnecting its transport. Retry the operator action
+if Management is unavailable.
 
-The enrollment transport must relay the returned proxy origin and scoped token
-in the successful private exchange response. The bootstrap writes the token
-to a file with mode `0600`, readable by the local Checkouts service account.
-Mount it read-only and set `FORGE_CHECKOUTS_CONNECTOR_TOKEN_FILE` to its path
-and `FORGE_CHECKOUTS_CONNECTOR_URL` to the proxy origin. Keep the token out of
-the generated Compose text, URLs, command arguments and logs. Preserve the
-private file across restarts. On re-enrollment replace it with the newly issued
-token.
-
-The current exchange returns the machine identity and transport credential.
-The checkout grant can be exercised independently through management using a
-synthetic machine ID until the bootstrap consumes the additional configuration.
+The worker receives the grant in the private exchange response. In the
+generated setup, enrollment writes the proxy origin and token into the
+private Connector volume, mounted read-only by Checkouts. The token file
+has mode `0600`. The worker reconnect credential lives in its own volume.
+Keep both volumes private across container recreation.

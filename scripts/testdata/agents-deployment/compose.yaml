@@ -57,7 +57,11 @@ services:
     ports:
       - "127.0.0.1::443"
     networks:
-      - proxy
+      proxy:
+      paired-first:
+        aliases: ["${SINTER_HOSTNAME_PRIMARY:?set by the test}"]
+      paired-second:
+        aliases: ["${SINTER_HOSTNAME_PRIMARY:?set by the test}"]
 
   models:
     image: ${AGENTS_VOLUME_TEST_IMAGE:?set by the test}
@@ -75,3 +79,7 @@ networks:
     internal: true
   proxy:
     external: false
+  paired-first:
+    internal: true
+  paired-second:
+    internal: true

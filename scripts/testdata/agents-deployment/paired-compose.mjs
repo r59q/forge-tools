@@ -8,7 +8,6 @@ const {
   AGENTS_VOLUME_TEST_DIR: work,
   AGENTS_VOLUME_TEST_PROJECT: project,
   AGENTS_VOLUME_TEST_IMAGE: agentsImage,
-  SINTER_HOSTNAME_PRIMARY: host,
 } = process.env;
 const fixtures = fileURLToPath(new URL(".", import.meta.url));
 const production = fileURLToPath(new URL("../../../deploy/prod/compose.yaml", import.meta.url));
@@ -46,15 +45,14 @@ export function expireEnrollment(machineId) {
 // Keep the generated files intact. Inject local images and the test network
 // at the Docker CLI boundary, and answer Bash's hidden prompt on a PTY.
 export class WorkerProject {
-  constructor({ machineId, instructions }) {
+  constructor({ machineId, instructions }, slot) {
     assert.match(machineId, /^[0-9a-f]{32}$/);
     this.id = machineId;
     this.name = "sinterguild-" + machineId;
     this.dir = join(work, machineId);
-    this.nginx = central("ps", "-q", "nginx");
     this.env = {
       ...process.env,
-      PAIRED_FIXTURE_NETWORK: this.name,
+      PAIRED_FIXTURE_NETWORK: project + "_paired-" + slot,
       PAIRED_FIXTURE_OVERRIDE: join(fixtures, "worker.compose.yaml"),
       PAIRED_FIXTURE_DOCKER: execFileSync("sh", ["-c", "command -v docker"], { encoding: "utf8" }).trim(),
     };
@@ -82,9 +80,7 @@ exec "$PAIRED_FIXTURE_DOCKER" "$1" "$2" "$3" "$4" "$5" -f "$PAIRED_FIXTURE_OVERR
   }
 
   async pair(code, checkRedaction) {
-    docker(["network", "create", "--internal", this.name]);
     this.active = true;
-    docker(["network", "connect", "--alias", host, this.name, this.nginx]);
     const env = { ...this.env, PATH: this.dir + ":" + process.env.PATH };
     const child = spawn("timeout", ["90s", "script", "-qec", "bash pair.sh", "/dev/null"], {
       cwd: this.dir, env, stdio: ["pipe", "pipe", "pipe"],
@@ -131,15 +127,6 @@ exec "$PAIRED_FIXTURE_DOCKER" "$1" "$2" "$3" "$4" "$5" -f "$PAIRED_FIXTURE_OVERR
   }
 
   cleanup() {
-    if (!this.active) return;
-    try {
-      this.down({ volumes: true });
-    } finally {
-      try {
-        docker(["network", "disconnect", this.name, this.nginx]);
-      } finally {
-        docker(["network", "rm", this.name]);
-      }
-    }
+    if (this.active) this.down({ volumes: true });
   }
 }

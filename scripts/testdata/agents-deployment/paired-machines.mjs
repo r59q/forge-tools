@@ -49,10 +49,10 @@ function credentials(project) {
   `));
 }
 
-async function pair(enrollment, connection) {
+async function pair(enrollment, connection, slot) {
   assert.equal(enrollment.instructions.sinterGuildUrl, origin);
   assertRedacted(JSON.stringify(enrollment.instructions), "copied setup");
-  const project = new WorkerProject(enrollment);
+  const project = new WorkerProject(enrollment, slot);
   projects.push(project);
   await project.pair(enrollment.enrollmentCode, assertRedacted);
   await waitForMachine(project.id, "connected");
@@ -218,9 +218,9 @@ async function run() {
   await rejectCode(expired);
 
   const firstEnrollment = await enroll("First worker", firstConnection);
-  const first = await pair(firstEnrollment, firstConnection);
+  const first = await pair(firstEnrollment, firstConnection, "first");
   await rejectCode(firstEnrollment);
-  const second = await pair(await enroll("Second worker", secondConnection), secondConnection);
+  const second = await pair(await enroll("Second worker", secondConnection), secondConnection, "second");
   assert(new Set([first.grant, second.grant, ...first.local, ...second.local]).size === 8, "Each machine has separate credentials");
   console.log("ok: copied setup paired two isolated worker projects and rejected invalid enrollments");
 

@@ -23,8 +23,8 @@ Git origin and synthetic Codex and subscriber credentials. It runs the
 Compose file and Bash commands returned by SinterGuild, with local images,
 fixture trust and isolated Docker networks supplied by a test override. The
 test answers the hidden enrollment prompt on a pseudo-terminal. The central
-deployment is started once, and only its ingress is reachable from each
-worker network. No worker publishes a port.
+deployment starts with two private worker networks attached to nginx.
+Pairing leaves the central stack untouched, and no worker publishes a port.
 
 The check covers configured-upstream persistence, scoped checkouts, per-worker
 approval, live transcript and input, and reopening a chat after recreating

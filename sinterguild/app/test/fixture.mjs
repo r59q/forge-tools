@@ -38,7 +38,7 @@ async function serve(t, server) {
   return `http://127.0.0.1:${server.address().port}`;
 }
 
-function fixtureServer(token, handler, extraHandler) {
+export function fixtureServer(token, handler, extraHandler) {
   const requests = [];
   const server = createServer((req, res) => {
     requests.push({ method: req.method, url: req.url, headers: req.headers });
@@ -96,8 +96,19 @@ function chatFixture() {
       agents.push(agent);
       return send(res, 200, agent);
     }
-    if (requiresSubscriber(req, agents[0]) && !subscriber(req)) return send(res, 403, {});
-    if (req.url === `/v1/agents/${agentId}/stream?after=0` && agents.length) {
+    return openAgent(req, res);
+  }, req => {
+    if (req.url.startsWith("/v1/clients")) return setup.handle;
+    if ([invitesPath, redeemPath].includes(req.url)) return enrollment.handle;
+  });
+  return { ...service, creates, messages, streams, setup, enrollment };
+
+  async function openAgent(req, res) {
+    const agent = agents[0];
+    if (!agent) return send(res, 404, {});
+    if (requiresSubscriber(req, agent) && !subscriber(req)) return send(res, 403, {});
+    if (req.url === `/v1/agents/${agentId}`) return send(res, 200, agent);
+    if (req.url === `/v1/agents/${agentId}/stream?after=0`) {
       res.writeHead(200, { "Content-Type": "application/x-ndjson" });
       res.flushHeaders();
       events.forEach(event => res.write(event));
@@ -105,20 +116,16 @@ function chatFixture() {
       res.on("close", () => streams.delete(res));
       return;
     }
-    if (req.url === `/v1/agents/${agentId}/messages` && req.method === "POST" && agents.length) {
+    if (req.url === `/v1/agents/${agentId}/messages` && req.method === "POST") {
       const { text } = await readJSON(req);
       messages.push(text);
       events.push(event(1, "user", text), event(2, "assistant", reply));
       streams.forEach(stream => events.forEach(entry => stream.write(entry)));
-      const agent = Object.assign(agents[0], { state: "idle", turns: 1 });
+      Object.assign(agent, { state: "idle", turns: 1 });
       return send(res, 200, agent);
     }
     return send(res, 404, {});
-  }, req => {
-    if (req.url.startsWith("/v1/clients")) return setup.handle;
-    if ([invitesPath, redeemPath].includes(req.url)) return enrollment.handle;
-  });
-  return { ...service, creates, messages, streams, setup, enrollment };
+  }
 }
 
 function inviteFixture() {
@@ -232,11 +239,11 @@ function event(seq, role, text) {
   return JSON.stringify({ event: { seq: String(seq), kind: "message", turn: 1, role, text } }) + "\n";
 }
 
-function send(res, status, value) {
+export function send(res, status, value) {
   res.writeHead(status, { "Content-Type": "application/json" }).end(JSON.stringify(value));
 }
 
-async function readJSON(req) {
+export async function readJSON(req) {
   const parts = [];
   for await (const part of req) parts.push(part);
   return JSON.parse(Buffer.concat(parts).toString());

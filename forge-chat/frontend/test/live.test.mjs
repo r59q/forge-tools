@@ -44,7 +44,7 @@ test("reconnect from the last received sequence and drain a terminal turn", asyn
     async get() { return { state: "stopped" }; },
   };
   const transcript = new Transcript();
-  await followChat(provider, "chat", transcript, AbortSignal.timeout(3_000), {
+  await followChat(provider, { id: "chat" }, transcript, AbortSignal.timeout(3_000), {
     event() {}, agent() {}, status: status => statuses.push(status),
   });
   assert.deepEqual(attempts, ["0", "1", "1"]);
@@ -55,9 +55,10 @@ test("reconnect from the last received sequence and drain a terminal turn", asyn
 test("missing streams stop retrying", async () => {
   const statuses = [];
   const provider = {
+    async get() { return { state: "idle" }; },
     async *stream() { throw new ChatRequestError(404); },
   };
-  await followChat(provider, "chat", new Transcript(), AbortSignal.timeout(2_000), {
+  await followChat(provider, { id: "chat" }, new Transcript(), AbortSignal.timeout(2_000), {
     event() {}, agent() {}, status: status => statuses.push(status),
   });
   assert.equal(statuses.at(-1), "This chat is no longer available.");

@@ -1,10 +1,11 @@
+import { defaultMachine, isPairedMachineId, machineOffline } from "../../../forge-chat/frontend/src/index.js";
 import { clientStatuses } from "./client-status.js";
 import type { Client, ClientStatus } from "./client-status.js";
 
 /** An HTTP failure from the setup service. Response details are kept out of the UI. */
 export class SetupError extends Error {
-  constructor(readonly status: number) {
-    super(`Setup request failed (${status})`);
+  constructor(readonly status: number, readonly offline = false) {
+    super(offline ? "This machine is offline." : `Setup request failed (${status})`);
   }
 }
 
@@ -19,8 +20,10 @@ export class SetupAPI {
   private readonly path: string;
 
   constructor(private readonly token: string, private readonly signal?: AbortSignal, machineId?: string) {
-    if (machineId !== undefined && !/^[0-9a-f]{32}$/.test(machineId)) throw new Error("Invalid setup machine ID");
-    const machine = machineId ? `/chat-machines/${machineId}` : "";
+    if (machineId !== undefined && machineId !== defaultMachine && !isPairedMachineId(machineId)) {
+      throw new Error("Invalid setup machine ID");
+    }
+    const machine = isPairedMachineId(machineId) ? `/chat-machines/${machineId}` : "";
     this.path = `/api/setup/v1${machine}/clients`;
   }
 
@@ -67,8 +70,9 @@ export class SetupAPI {
       cache: "no-store", credentials: "omit", redirect: "error",
     });
     if (!response.ok) {
-      await response.body?.cancel();
-      throw new SetupError(response.status);
+      const offline = await machineOffline(response);
+      if (!response.bodyUsed) await response.body?.cancel();
+      throw new SetupError(response.status, offline);
     }
     return response;
   }

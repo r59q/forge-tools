@@ -4,7 +4,6 @@ import { chatLabel, stateLabel } from "./sidebar.js";
 import type { Agent, ChatMetadata, MetadataPatch } from "./types.js";
 
 export class ChatView {
-  readonly status = element("p", "stream-state");
   readonly element: HTMLElement;
   private readonly header = element("header", "chat-header");
   private readonly links = element("div", "chat-links");
@@ -21,14 +20,13 @@ export class ChatView {
     private readonly patch: (id: string, value: MetadataPatch) => Promise<boolean>,
     private readonly select: (id: string) => void,
   ) {
-    this.status.setAttribute("role", "status");
     this.composer = this.compose(send);
     this.element = element("section", "conversation", this.header, this.links, transcript, this.composer);
   }
 
-  renderHeader(agent: Agent, metadata?: ChatMetadata): void {
+  renderHeader(agent: Agent, metadata?: ChatMetadata, machine?: string): void {
     const state = element("span", "state-pill", stateLabel(agent.state));
-    const description = [agent.model, agent.effort, agent.workspace?.kind].filter(Boolean).join(" · ");
+    const description = [machine, agent.model, agent.effort, agent.workspace?.kind].filter(Boolean).join(" · ");
     const title = element("div", "chat-title", element("h1", "", chatLabel(agent)), element("p", "muted", description));
     const archive = button(metadata?.archived ? "Restore" : "Archive", () => {
       archive.disabled = true;
@@ -91,7 +89,7 @@ export class ChatView {
         this.updateComposer();
       });
     });
-    return element("footer", "composer-area", this.status, form);
+    return element("footer", "composer-area", form);
   }
 
   private updateComposer(): void {

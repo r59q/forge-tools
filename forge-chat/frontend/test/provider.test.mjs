@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { httpChat } from "../dist/src/index.js";
+import { ChatMachineOffline, ChatRequestError, httpChat } from "../dist/src/index.js";
 
 test("account billing sends subscriber proof only to agent routes", async t => {
   const requests = [];
@@ -31,4 +31,56 @@ test("account billing sends subscriber proof only to agent routes", async t => {
   ]);
   assert.ok(requests.every(({ authorization }) => authorization === "Bearer chat-proof"));
   assert.deepEqual(JSON.parse(requests[1].body), spec);
+});
+
+test("the machine owns every request when local IDs collide", async t => {
+  const first = "a".repeat(32);
+  const second = "b".repeat(32);
+  const requests = [];
+  t.mock.method(globalThis, "fetch", async (url, { method, headers, body }) => {
+    requests.push([method, url, headers.get("X-Forge-Subscriber-Token"), body]);
+    if (url.endsWith("/agents")) return Response.json({ id: "same", agents: [{ id: "same" }] });
+    if (url.endsWith("/chat-metadata")) return Response.json({ chats: [{ id: "same", archived: true }] });
+    if (url.includes("/stream")) return new Response('{"event":{"seq":"18"}}\n');
+    return Response.json({ id: "same", machineId: first });
+  });
+  const chat = httpChat({ token: () => "bearer", subscriberToken: () => "proof", machineIds: [first, second] });
+  const signal = new AbortController().signal;
+  const scopes = [undefined, first, second];
+  assert.deepEqual((await chat.agents(signal)).map(agent => agent.machineId), scopes);
+  assert.deepEqual((await chat.metadata(signal)).map(chat => chat.machineId), scopes);
+  requests.length = 0;
+  assert.equal((await chat.create({ client: "codex", machineId: second }, signal)).machineId, second);
+  assert.equal((await chat.get("same", signal, second)).machineId, second);
+  await chat.send("same", "hello", signal, second);
+  await chat.answer("same", "ask", { allow: true }, signal, second);
+  await chat.stop("same", signal, second);
+  await chat.update("same", { archived: true }, signal, second);
+  for await (const event of chat.stream("same", "17", signal, second)) assert.equal(event.seq, "18");
+  assert.equal((await chat.get("same", signal)).machineId, undefined);
+  const root = `/v1/chat-machines/${second}`;
+  assert.deepEqual(requests, [
+    ["POST", root + "/agents", "proof", '{"client":"codex"}'],
+    ["GET", root + "/agents/same", "proof", undefined],
+    ["POST", root + "/agents/same/messages", "proof", '{"text":"hello"}'],
+    ["POST", root + "/agents/same/inputs/ask", "proof", '{"allow":true}'],
+    ["POST", root + "/agents/same/stop", "proof", "{}"],
+    ["PATCH", root + "/chat-metadata/same", null, '{"archived":true}'],
+    ["GET", root + "/agents/same/stream?after=17", "proof", undefined],
+    ["GET", "/v1/agents/same", "proof", undefined],
+  ]);
+});
+
+test("an offline machine leaves the upstream available and addressed requests surface the failure", async t => {
+  const machine = "a".repeat(32);
+  t.mock.method(globalThis, "fetch", async url => {
+    if (url.includes(machine)) return Response.json({ code: "machine_offline" }, { status: 503 });
+    if (url.endsWith("/agents")) return Response.json({ agents: [{ id: "legacy" }] });
+    return new Response("unavailable", { status: 503 });
+  });
+  const chat = httpChat({ token: () => "bearer", machineIds: [machine] });
+  const signal = new AbortController().signal;
+  assert.deepEqual(await chat.agents(signal), [{ id: "legacy" }]);
+  await assert.rejects(chat.get("legacy", signal, machine), ChatMachineOffline);
+  await assert.rejects(chat.get("legacy", signal), ChatRequestError);
 });

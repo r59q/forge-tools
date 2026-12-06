@@ -40,3 +40,15 @@ The operator chooses a connection and path together. New chats use a forge
 checkout for that pair. Provide a nonempty selection to enable creation.
 The host supplies `provider` with chat access. The REST provider uses the
 [chat service token](../service/), which grants deployment-wide chat access.
+
+For machine-aware embeds, pass paired IDs as `httpChat({ token, machineIds })`
+to include them alongside the configured upstream. Provide `machines` in
+the mount options to list the destinations and load their ready clients.
+Agent and metadata results carry `machineId` for paired machines. Pass
+that ID when addressing an existing agent or creating a chat on the
+machine. An omitted ID uses the configured upstream.
+
+Supply `navigation` in the mount options to restore and publish chat
+addresses. Store both IDs in the address and supply tokens separately
+through the provider. When a worker goes offline, the open transcript
+automatically retries its address and resumes from the last received event.

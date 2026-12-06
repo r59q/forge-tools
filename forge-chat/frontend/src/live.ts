@@ -1,7 +1,7 @@
 import { isTerminal } from "./chats.js";
-import { ChatRequestError } from "./provider.js";
+import { ChatMachineOffline, ChatRequestError } from "./provider.js";
 import type { Transcript, TranscriptChange } from "./transcript.js";
-import type { Agent, ChatProvider } from "./types.js";
+import type { Agent, ChatAddress, ChatProvider } from "./types.js";
 
 /** Report changes from the current stream to its caller. */
 export interface LiveView {
@@ -12,21 +12,29 @@ export interface LiveView {
 
 /** Follow a transcript until aborted, deleted, unauthorized, or drained and terminal. */
 export async function followChat(
-  provider: ChatProvider, id: string, transcript: Transcript, signal: AbortSignal, view: LiveView,
+  provider: ChatProvider, { id, machineId }: ChatAddress, transcript: Transcript, signal: AbortSignal, view: LiveView,
 ): Promise<void> {
   let delay = 500;
   let draining = false;
+  let loaded = false;
   while (!signal.aborted) {
-    view.status("");
+    let status = "Reconnecting…";
     try {
-      for await (const event of provider.stream(id, transcript.after, signal)) {
+      if (!loaded) {
+        const agent = await provider.get(id, signal, machineId);
+        if (signal.aborted) return;
+        view.agent(agent);
+        view.status("");
+        loaded = true;
+      }
+      for await (const event of provider.stream(id, transcript.after, signal, machineId)) {
         if (signal.aborted) return;
         delay = 500;
         const change = transcript.append(event);
         if (change) view.event(change);
       }
       if (signal.aborted) return;
-      const agent = await provider.get(id, signal);
+      const agent = await provider.get(id, signal, machineId);
       if (signal.aborted) return;
       view.agent(agent);
       if (isTerminal(agent.state)) {
@@ -38,15 +46,24 @@ export async function followChat(
       }
     } catch (error) {
       if (signal.aborted) return;
-      if (error instanceof ChatRequestError && [401, 403, 404].includes(error.status)) {
-        view.status(error.status === 404 ? "This chat is no longer available." : "Chat access expired.");
+      if (error instanceof ChatMachineOffline) status = "This machine is offline. Reconnecting…";
+      const finalStatus = inaccessible(error);
+      if (finalStatus) {
+        view.status(finalStatus);
         return;
       }
     }
-    view.status("Reconnecting…");
+    loaded = false;
+    view.status(status);
     await pause(delay, signal);
     delay = Math.min(delay * 2, 8_000);
   }
+}
+
+function inaccessible(error: unknown): string | undefined {
+  if (!(error instanceof ChatRequestError)) return;
+  if (error.status === 404) return "This chat is no longer available.";
+  if ([401, 403].includes(error.status)) return "Chat access expired.";
 }
 
 function pause(ms: number, signal: AbortSignal): Promise<void> {

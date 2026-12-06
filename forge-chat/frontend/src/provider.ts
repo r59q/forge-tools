@@ -1,4 +1,5 @@
-import type { Agent, ChatMetadata, ChatProvider, InputAnswer, MetadataPatch, NewAgent, TranscriptEvent } from "./types.js";
+import { defaultMachine, isPairedMachineId } from "./address.js";
+import type { Agent, ChatAddress, ChatMetadata, ChatProvider, TranscriptEvent } from "./types.js";
 
 /** An HTTP status returned by forge-chat. */
 export class ChatRequestError extends Error {
@@ -7,53 +8,105 @@ export class ChatRequestError extends Error {
   }
 }
 
+/** The addressed worker has no live connection. */
+export class ChatMachineOffline extends Error {
+  constructor() {
+    super("This machine is offline.");
+  }
+}
+
+/** Recognize Forge Chat's offline response. Callers should discard its body. */
+export async function machineOffline(response: Response): Promise<boolean> {
+  if (response.status !== 503 || !response.headers.get("Content-Type")?.startsWith("application/json")) return false;
+  const body = await response.json().catch(() => undefined) as { code?: string } | undefined;
+  return body?.code === "machine_offline";
+}
+
 /** Configure the service address and how to obtain the browser-facing token. */
 export interface HTTPOptions {
   baseURL?: string;
   token: () => string;
   /** Optional subscriber proof for agent requests, including transcript streams. */
   subscriberToken?: () => string;
+  /** Paired machines to include in agent and metadata listings alongside the configured upstream. */
+  machineIds?: readonly string[];
 }
 
 /** Create a data source for forge-chat's REST and NDJSON API. */
 export function httpChat(options: HTTPOptions): ChatProvider {
-  const request = async (path: string, signal: AbortSignal, method = "GET", body?: unknown): Promise<Response> => {
-    const base = (options.baseURL ?? "").replace(/\/$/, "");
-    const headers = new Headers({ Authorization: `Bearer ${options.token()}` });
-    const subscriber = path.startsWith("/v1/agents") && options.subscriberToken?.();
-    if (subscriber) headers.set("X-Forge-Subscriber-Token", subscriber);
-    if (body !== undefined) headers.set("Content-Type", "application/json");
-    const response = await fetch(base + path, { method, headers, signal, body: JSON.stringify(body), redirect: "error" });
-    if (!response.ok) {
-      await response.body?.cancel();
-      throw new ChatRequestError(response.status);
-    }
-    return response;
-  };
-  const json = async <T>(path: string, signal: AbortSignal, method?: string, body?: unknown): Promise<T> =>
-    (await request(path, signal, method, body)).json();
-  const agentPath = (id: string) => `/v1/agents/${encodeURIComponent(id)}`;
+  const request = chatRequest(options);
+  const machines = [undefined, ...new Set(options.machineIds)];
+  const agents = "/agents";
+  const metadata = "/chat-metadata";
+  const agentPath = (id: string) => agents + "/" + encodeURIComponent(id);
+  const json = async <T>(path: string, signal: AbortSignal, machineId?: string, method?: string, body?: unknown): Promise<T> =>
+    (await request(path, signal, machineId, method, body)).json();
+  const entry = async <T extends ChatAddress>(
+    path: string, signal: AbortSignal, machineId?: string, method?: string, body?: unknown,
+  ): Promise<T> => addressed(await json<T>(path, signal, machineId, method, body), machineId);
 
   return {
-    async agents(signal) {
-      return (await json<{ agents?: Agent[] }>("/v1/agents", signal)).agents ?? [];
+    agents: signal => listAcross(machines, async machine =>
+      (await json<{ agents?: Agent[] }>(agents, signal, machine)).agents ?? []),
+    metadata: signal => listAcross(machines, async machine =>
+      (await json<{ chats?: ChatMetadata[] }>(metadata, signal, machine)).chats ?? []),
+    create({ machineId, ...body }, signal) {
+      return entry(agents, signal, machineId, "POST", body);
     },
-    async metadata(signal) {
-      return (await json<{ chats?: ChatMetadata[] }>("/v1/chat-metadata", signal)).chats ?? [];
-    },
-    create: (body: NewAgent, signal) => json("/v1/agents", signal, "POST", body),
-    get: (id, signal) => json(agentPath(id), signal),
-    send: (id, text, signal) => json(agentPath(id) + "/messages", signal, "POST", { text }),
-    answer: (id, requestId, body: InputAnswer, signal) =>
-      json(agentPath(id) + "/inputs/" + encodeURIComponent(requestId), signal, "POST", body),
-    stop: (id, signal) => json(agentPath(id) + "/stop", signal, "POST", {}),
-    update: (id, body: MetadataPatch, signal) => json("/v1/chat-metadata/" + encodeURIComponent(id), signal, "PATCH", body),
-    async *stream(id, after, signal) {
-      const response = await request(agentPath(id) + "/stream?after=" + encodeURIComponent(after), signal);
+    get: (id, signal, machine) => entry(agentPath(id), signal, machine),
+    send: (id, text, signal, machine) => entry(agentPath(id) + "/messages", signal, machine, "POST", { text }),
+    answer: (id, requestId, body, signal, machine) =>
+      entry(agentPath(id) + "/inputs/" + encodeURIComponent(requestId), signal, machine, "POST", body),
+    stop: (id, signal, machine) => entry(agentPath(id) + "/stop", signal, machine, "POST", {}),
+    update: (id, body, signal, machine) => entry(metadata + "/" + encodeURIComponent(id), signal, machine, "PATCH", body),
+    async *stream(id, after, signal, machine) {
+      const response = await request(agentPath(id) + "/stream?after=" + encodeURIComponent(after), signal, machine);
       if (!response.body) throw new Error("The service did not return a transcript stream");
       yield* readEvents(response.body);
     },
   };
+}
+
+function chatRequest(options: HTTPOptions) {
+  const base = (options.baseURL ?? "").replace(/\/$/, "");
+  return async (path: string, signal: AbortSignal, machineId?: string, method = "GET", body?: unknown): Promise<Response> => {
+    const headers = new Headers({ Authorization: `Bearer ${options.token()}` });
+    const subscriber = path.startsWith("/agents") && options.subscriberToken?.();
+    if (subscriber) headers.set("X-Forge-Subscriber-Token", subscriber);
+    if (body !== undefined) headers.set("Content-Type", "application/json");
+    const response = await fetch(base + machinePath(machineId) + path, {
+      method, headers, signal, body: JSON.stringify(body), redirect: "error", cache: "no-store",
+    });
+    if (!response.ok) {
+      if (await machineOffline(response)) throw new ChatMachineOffline();
+      if (!response.bodyUsed) await response.body?.cancel();
+      throw new ChatRequestError(response.status);
+    }
+    return response;
+  };
+}
+
+function machinePath(machineId: string | undefined): string {
+  if (machineId === undefined || machineId === defaultMachine) return "/v1";
+  if (!isPairedMachineId(machineId)) throw new Error("Invalid chat machine ID");
+  return "/v1/chat-machines/" + machineId;
+}
+
+function addressed<T extends ChatAddress>(entry: T, machineId: string | undefined): T {
+  const result = { ...entry };
+  if (isPairedMachineId(machineId)) result.machineId = machineId;
+  else delete result.machineId;
+  return result;
+}
+
+async function listAcross<T extends ChatAddress>(
+  machines: readonly (string | undefined)[], list: (machine: string | undefined) => Promise<T[]>,
+): Promise<T[]> {
+  const results = await Promise.allSettled(machines.map(async machine => (await list(machine)).map(entry => addressed(entry, machine))));
+  const available = results.filter(result => result.status === "fulfilled");
+  const first = results[0];
+  if (!available.length && first?.status === "rejected") throw first.reason;
+  return available.flatMap(result => result.value);
 }
 
 /** Decode complete NDJSON records, including records split across network chunks. */

@@ -11,7 +11,8 @@ add a forge connection, and confirm the repositories. In **Set up agent
 clients**, verify the readiness and billing method for each client. Set up
 an API key or connect a Forge subscriber to use supported provider account
 sign-in. Once a client is ready, enter the chat service token. Choose **New
-chat**, select a ready client and billing method, and pick a repository.
+chat**, choose the machine, select a ready client and billing method, and
+pick a repository.
 
 If you leave setup after adding a connection, sign in again to pick from
 the saved connections. You can add another connection from the picker or
@@ -21,6 +22,28 @@ The app saves the repository identities in local storage for this origin.
 Later visits start at chat sign-in. Reopen **Set up agent clients** from
 sign-in or chat using the management operator token. The chat token grants
 shared access. The repository selection only supplies choices for new chats.
+
+## Choose a machine and reopen a chat
+
+When more than one machine is available, choose one in **New chat**. The
+form checks that machine's shared clients and the connected subscriber's
+account clients. Switching machines keeps the chosen repository. Creation
+rechecks the selected client and billing method on the chosen machine.
+Use **Refresh machine readiness** after changing client setup or reconnecting
+a machine.
+
+Open a chat and bookmark or copy its address. The fragment
+`#chat/<machineId>/<agentId>` contains only the two public identifiers.
+Configured Agents chats use `default` for the machine ID and still appear
+in the chat list. After opening a bookmark or reloading, enter the chat
+service token and reconnect your Forge subscriber for account-backed chats.
+The address restores the original session, worktree and transcript even in
+a browser without a saved repository selection.
+
+If a paired machine is offline, its open chat shows an offline message and
+retries the same address. When the machine reconnects, the transcript
+continues after the last received event. Choosing another machine for a new
+chat leaves the open chat on its owning machine.
 
 ## Forge subscriber access
 

@@ -1,5 +1,6 @@
 import { loadRepositorySelection, mountRepositoryPicker } from "../../connection/src/repository-picker.js";
 import { mountConnectionSetup } from "../../connection/src/setup.js";
+import { chatNavigation } from "./chat-navigation.js";
 import { listConnections, managementTransport } from "./management.js";
 import { Workspace } from "./workspace.js";
 import { mountSignIn } from "./sign-in.js";
@@ -7,8 +8,10 @@ import { mountSignIn } from "./sign-in.js";
 const root = document.querySelector<HTMLElement>("#app")!;
 const deploymentId = "sinterguild";
 const selection = loadRepositorySelection(deploymentId);
-if (selection.length) new Workspace(root, selection).signIn();
-else openSetup();
+if (selection.length || chatNavigation.current()) {
+  const repositorySetup = selection.length ? undefined : openSetup;
+  new Workspace(root, selection, undefined, repositorySetup).signIn();
+} else openSetup();
 
 function openSetup(): void {
   mountSignIn(root, {

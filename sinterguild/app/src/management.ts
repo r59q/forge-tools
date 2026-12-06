@@ -8,8 +8,9 @@ export function managementTransport(token: string): typeof fetch {
 }
 
 /** Authenticate an operator and check whether any forge connections exist. */
-export async function listConnections(managementFetch: typeof fetch): Promise<unknown[] | undefined> {
-  const reply = await managementFetch("/v1/connections", { signal: AbortSignal.timeout(10_000) });
+export async function listConnections(managementFetch: typeof fetch, signal?: AbortSignal): Promise<unknown[] | undefined> {
+  const timeout = AbortSignal.timeout(10_000);
+  const reply = await managementFetch("/v1/connections", { signal: signal ? AbortSignal.any([signal, timeout]) : timeout });
   if (!reply.ok) {
     await reply.body?.cancel();
     if ([401, 403].includes(reply.status)) return;

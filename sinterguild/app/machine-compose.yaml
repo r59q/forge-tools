@@ -1,0 +1,60 @@
+name: sinterguild-__MACHINE_ID__
+services:
+  checkouts:
+    image: ghcr.io/r59q/forge-checkouts-service:latest
+    restart: unless-stopped
+    entrypoint: ["/bin/sh", "-ec"]
+    command:
+      - |
+        proxy_url=$$(cat /connector-auth/connector-url)
+        export FORGE_CHECKOUTS_CONNECTOR_URL="$$proxy_url"
+        exec /usr/local/bin/forge-checkouts-service
+    environment:
+      FORGE_CHECKOUTS_DATA_DIR: /data
+      FORGE_CHECKOUTS_TOKEN_FILE: /machine-auth/checkouts-token
+      FORGE_CHECKOUTS_CONNECTOR_TOKEN_FILE: /connector-auth/connector-token
+    volumes:
+      - checkouts-data:/data
+      - machine-auth:/machine-auth:ro
+      - connector-auth:/connector-auth:ro
+  agents:
+    image: ghcr.io/r59q/forge-agents-service:latest
+    restart: unless-stopped
+    depends_on: [checkouts]
+    environment:
+      FORGE_AGENTS_TOKEN_FILE: /machine-auth/agents-token
+      FORGE_AGENTS_DELEGATION_TOKEN_FILE: /machine-auth/agents-delegation
+      FORGE_AGENTS_CHECKOUTS_ADDR: checkouts:9090
+      FORGE_AGENTS_CHECKOUTS_INSECURE: "true"
+      FORGE_AGENTS_CHECKOUTS_TOKEN_FILE: /machine-auth/checkouts-token
+      FORGE_AGENTS_CHECKOUTS_DATA_DIR: /data
+      FORGE_AGENTS_CODEX_DEVICE_AUTH: "true"
+    volumes:
+      - agents-data:/agents-data
+      - checkouts-data:/data
+      - machine-auth:/machine-auth:ro
+  worker:
+    image: ghcr.io/r59q/forge-chat-service:latest
+    entrypoint: ["/usr/local/bin/forge-chat-worker"]
+    restart: unless-stopped
+    depends_on: [agents]
+    environment:
+      FORGE_WORKER_GATEWAY_URL: "__SINTERGUILD_URL__"
+      FORGE_WORKER_MACHINE_ID: "__MACHINE_ID__"
+      FORGE_WORKER_AGENTS_TOKEN_FILE: /machine-auth/agents-token
+      FORGE_WORKER_DELEGATION_TOKEN_FILE: /machine-auth/agents-delegation
+      FORGE_WORKER_LOCAL_AUTH_DIR: /machine-auth
+      FORGE_WORKER_CONNECTOR_AUTH_DIR: /connector-auth
+    volumes:
+      - worker-data:/worker-data
+      - machine-auth:/machine-auth
+      - connector-auth:/connector-auth
+      # The Chat image declares /chat-data even when running only its worker.
+      - type: tmpfs
+        target: /chat-data
+volumes:
+  agents-data:
+  checkouts-data:
+  worker-data:
+  machine-auth:
+  connector-auth:

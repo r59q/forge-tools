@@ -16,16 +16,17 @@ const headers = {
 
 test("public worker enrollment forwards only the body proof to the exchange endpoint", async t => {
   const calls = [];
+  const grant = { checkoutProxyUrl: "https://proxy.example.test", checkoutToken: "synthetic-fetch-only" };
   const server = createServer(async (req, res) => {
     calls.push({ path: req.url, body: await text(req), headers: req.headers });
-    res.writeHead(200).end("{}");
+    res.writeHead(200).end(JSON.stringify(grant));
   });
   const { url } = await startFixture(t, { server });
   const body = '{"enrollmentCode":"synthetic-code"}';
   const reply = await fetch(url + exchange, { method: "POST", body, headers: { authorization: headers.authorization } });
   assert.equal(reply.status, 200);
   assert.equal(reply.headers.get("cache-control"), "no-store");
-  await reply.body.cancel();
+  assert.deepEqual(await reply.json(), grant);
   for (const [method, path] of [["GET", exchange], ["POST", exchange + "?code=x"], ["POST", exchange + "/"], ["GET", connect],
     ["GET", "/api/worker/v1/machines"], ["GET", "/api/worker/v1/agents"]]) {
     const response = await fetch(url + path, { method });

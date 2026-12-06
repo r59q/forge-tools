@@ -151,14 +151,13 @@ function pairingFixture(machines) {
   const pending = new Map();
   const codes = [];
 
-  function issue(req, res, machineId) {
+  function issue(res, machineId) {
     const enrollmentCode = `synthetic-enrollment-${machineId}-${codes.length + 1}`;
     codes.push(enrollmentCode);
     pending.set(machineId, enrollmentCode);
     machines.get(machineId).state = "waiting";
     return send(res, 200, {
       machineId, enrollmentCode, expiresAt: new Date(Date.now() + 600_000).toISOString(),
-      instructions: workerInstructions(`http://${req.headers.host}/`),
     });
   }
 
@@ -172,12 +171,13 @@ function pairingFixture(machines) {
     if (req.url === setupMachines && req.method === "POST") {
       const machineId = [alphaId, betaId].find(id => !machines.has(id));
       if (!machineId) return send(res, 409, {});
-      const { name } = await readJSON(req);
+      const { name, connectionIds } = await readJSON(req);
       machines.set(machineId, machine(name, "codex", { state: "waiting", accountReady: false, existing: false }));
-      return issue(req, res, machineId);
+      machines.get(machineId).connectionIds = connectionIds;
+      return issue(res, machineId);
     }
     const [, machineId] = /^\/v1\/machines\/([^/]+)\/retry$/.exec(req.url) ?? [];
-    if (req.method === "POST" && machines.get(machineId)?.state === "expired") return issue(req, res, machineId);
+    if (req.method === "POST" && machines.get(machineId)?.state === "expired") return issue(res, machineId);
     return send(res, 404, {});
   }
 
@@ -193,14 +193,5 @@ function pairingFixture(machines) {
       pending.delete(machineId);
       machines.get(machineId).setOnline(true);
     },
-  };
-}
-
-export function workerInstructions(sinterGuildUrl) {
-  return {
-    compose: "services:\n  worker:\n    image: fixture/sinterguild-worker",
-    commands: "docker compose up -d",
-    prerequisites: ["Install Docker with Compose."],
-    sinterGuildUrl,
   };
 }

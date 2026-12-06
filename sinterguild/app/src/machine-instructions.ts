@@ -11,6 +11,7 @@ export function machineInstructions(
   if (instructions) {
     result.append(element("h3", "", "Prerequisites"),
       element("ul", "", ...instructions.prerequisites.map(item => element("li", "", item))),
+      element("p", "", "On the machine, save the Compose file as compose.yaml in its own directory. Run the commands from that directory."),
       copyField("Compose file", instructions.compose, signal, true),
       copyField("Commands", instructions.commands, signal, true));
   } else {

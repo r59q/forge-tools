@@ -21,6 +21,10 @@ services:
       FORGE_PROXY_DOWNLOAD_HOSTS: "*.blob.core.windows.net,*.actions.githubusercontent.com"
       # forge-code pushes its writes through the proxy.
       FORGE_PROXY_ALLOW_GIT_PUSH: "true"
+    networks:
+      default:
+      proxy:
+        aliases: [forge-connector-machine-proxy]
 
   # Manages connections and registers the broker clients below at startup.
   management:
@@ -32,6 +36,7 @@ services:
       FORGE_MANAGEMENT_CONNECTOR_INSECURE: "true"
       FORGE_MANAGEMENT_CONNECTOR_ADMIN_TOKEN: ${FORGE_BROKER_ADMIN_TOKEN:?set in .env}
       FORGE_MANAGEMENT_PROXY_TOKEN: ${FORGE_PROXY_TOKEN:?set in .env}
+      FORGE_MANAGEMENT_MACHINE_CHECKOUT_PROXY_URL: ${FORGE_MANAGEMENT_MACHINE_CHECKOUT_PROXY_URL:-}
       FORGE_MANAGEMENT_REPOSITORIES_CONNECTOR_TOKEN: ${FORGE_REPOSITORIES_CONNECTOR_TOKEN:?set in .env}
       FORGE_MANAGEMENT_ISSUES_CONNECTOR_TOKEN: ${FORGE_ISSUES_CONNECTOR_TOKEN:?set in .env}
       FORGE_MANAGEMENT_CHECKOUTS_CONNECTOR_TOKEN: ${FORGE_CHECKOUTS_CONNECTOR_TOKEN:?set in .env}
@@ -187,6 +192,7 @@ services:
       FORGE_CHAT_TOKEN: ${FORGE_CHAT_TOKEN:?set in .env}
       FORGE_CHAT_AGENTS_URL: http://agents:8080
       FORGE_CHAT_AGENTS_TOKEN: ${FORGE_AGENTS_TOKEN:?set in .env}
+      FORGE_CHAT_CHECKOUT_MANAGEMENT_URL: http://management:8080
       FORGE_CHAT_OPERATOR_TOKEN_FILE: /run/secrets/setup-operator
       FORGE_CHAT_DELEGATION_TOKEN_FILE: /run/secrets/agents-delegation
       FORGE_CHAT_SUBSCRIBERS_FILE: /run/secrets/agent-subscribers
@@ -210,6 +216,7 @@ services:
     environment:
       SINTERGUILD_MANAGEMENT_URL: http://management:8080
       SINTERGUILD_CHAT_URL: http://chat:8080
+      SINTERGUILD_PUBLIC_URL: https://${SINTER_HOSTNAME_PRIMARY:?set by deploy}
     ports:
       - "127.0.0.1:7385:8080"
     networks:

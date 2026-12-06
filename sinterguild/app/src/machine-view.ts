@@ -2,6 +2,7 @@ import { button, element, field, submit } from "../../../forge-chat/frontend/src
 import { MachineAPI } from "./machine-api.js";
 import type { Machine, MachineEnrollment } from "./machine-api.js";
 import { machineInstructions } from "./machine-instructions.js";
+import { checkoutScope } from "./machine-checkouts.js";
 import { setupDenied } from "./setup-api.js";
 
 interface MachineOptions {
@@ -31,6 +32,7 @@ class MachineView {
   private readonly api: MachineAPI;
   private readonly name = element("input", "");
   private readonly createButton = submit("Generate instructions");
+  private readonly checkouts: HTMLFieldSetElement;
   private readonly list = element("div", "machine-list");
   private readonly instructions = element("div", "");
   private readonly status = element("p", "");
@@ -45,6 +47,7 @@ class MachineView {
 
   constructor(private readonly options: MachineOptions) {
     this.api = new MachineAPI(options.operator, this.scope.signal);
+    this.checkouts = checkoutScope(options.operator, this.scope.signal);
     this.status.setAttribute("role", "status");
     this.status.textContent = "Checking machine status…";
     this.error.setAttribute("role", "alert");
@@ -93,7 +96,7 @@ class MachineView {
   private form(): HTMLFormElement {
     this.name.required = true;
     this.name.autocomplete = "off";
-    const form = element("form", "machine-create", field("Machine name", this.name), this.createButton);
+    const form = element("form", "machine-create", field("Machine name", this.name), this.checkouts, this.createButton);
     form.autocomplete = "off";
     form.addEventListener("submit", event => {
       event.preventDefault();
@@ -103,9 +106,11 @@ class MachineView {
         return;
       }
       void this.mutate("create", async () => {
-        const enrollment = await this.api.create(name);
+        const connections = [...this.checkouts.querySelectorAll<HTMLInputElement>("input:checked")].map(input => input.value);
+        const enrollment = await this.api.create(name, connections);
         if (this.scope.signal.aborted) return;
         this.name.value = "";
+        for (const input of this.checkouts.querySelectorAll<HTMLInputElement>("input:checked")) input.checked = false;
         this.showEnrollment(enrollment, name);
       });
     });
@@ -149,6 +154,7 @@ class MachineView {
     this.stopPolling();
     if (id && this.enrollment?.id === id) this.clearEnrollment();
     this.busy = this.name.disabled = this.createButton.disabled = true;
+    this.checkouts.disabled = true;
     this.error.textContent = "";
     this.renderMachines();
     try {
@@ -168,6 +174,7 @@ class MachineView {
 
   private afterMutation(): void {
     this.busy = this.name.disabled = this.createButton.disabled = false;
+    this.checkouts.disabled = false;
     this.checked = false;
     this.status.textContent = this.enrollment ? "Waiting for machine" : "Checking machine status…";
     this.renderMachines();

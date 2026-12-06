@@ -25,8 +25,10 @@ const (
 
 // CreateMachineRequest supplies the operator's display name for the machine.
 type CreateMachineRequest struct {
-	state         protoimpl.MessageState `protogen:"open.v1"`
-	Name          string                 `protobuf:"bytes,1,opt,name=name,proto3" json:"name,omitempty"`
+	state protoimpl.MessageState `protogen:"open.v1"`
+	Name  string                 `protobuf:"bytes,1,opt,name=name,proto3" json:"name,omitempty"`
+	// Connection IDs approved for fetch-only checkout access on this machine.
+	ConnectionIds []string `protobuf:"bytes,2,rep,name=connection_ids,json=connectionIds,proto3" json:"connection_ids,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -66,6 +68,13 @@ func (x *CreateMachineRequest) GetName() string {
 		return x.Name
 	}
 	return ""
+}
+
+func (x *CreateMachineRequest) GetConnectionIds() []string {
+	if x != nil {
+		return x.ConnectionIds
+	}
+	return nil
 }
 
 // CreateMachineResponse contains the first one-time enrollment.
@@ -494,8 +503,10 @@ func (*RevokeMachineResponse) Descriptor() ([]byte, []int) {
 type ExchangeMachineEnrollmentRequest struct {
 	state          protoimpl.MessageState `protogen:"open.v1"`
 	EnrollmentCode string                 `protobuf:"bytes,1,opt,name=enrollment_code,json=enrollmentCode,proto3" json:"enrollment_code,omitempty"`
-	unknownFields  protoimpl.UnknownFields
-	sizeCache      protoimpl.SizeCache
+	// When set, the code must belong to this machine.
+	MachineId     string `protobuf:"bytes,2,opt,name=machine_id,json=machineId,proto3" json:"machine_id,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
 }
 
 func (x *ExchangeMachineEnrollmentRequest) Reset() {
@@ -535,13 +546,23 @@ func (x *ExchangeMachineEnrollmentRequest) GetEnrollmentCode() string {
 	return ""
 }
 
+func (x *ExchangeMachineEnrollmentRequest) GetMachineId() string {
+	if x != nil {
+		return x.MachineId
+	}
+	return ""
+}
+
 // ExchangeMachineEnrollmentResponse gives the worker its durable identity and secret.
 type ExchangeMachineEnrollmentResponse struct {
-	state         protoimpl.MessageState `protogen:"open.v1"`
-	MachineId     string                 `protobuf:"bytes,1,opt,name=machine_id,json=machineId,proto3" json:"machine_id,omitempty"`
-	MachineToken  string                 `protobuf:"bytes,2,opt,name=machine_token,json=machineToken,proto3" json:"machine_token,omitempty"`
-	unknownFields protoimpl.UnknownFields
-	sizeCache     protoimpl.SizeCache
+	state        protoimpl.MessageState `protogen:"open.v1"`
+	MachineId    string                 `protobuf:"bytes,1,opt,name=machine_id,json=machineId,proto3" json:"machine_id,omitempty"`
+	MachineToken string                 `protobuf:"bytes,2,opt,name=machine_token,json=machineToken,proto3" json:"machine_token,omitempty"`
+	// Private, machine-scoped Connector access. Both fields are empty without checkout access.
+	CheckoutProxyUrl string `protobuf:"bytes,3,opt,name=checkout_proxy_url,json=checkoutProxyUrl,proto3" json:"checkout_proxy_url,omitempty"`
+	CheckoutToken    string `protobuf:"bytes,4,opt,name=checkout_token,json=checkoutToken,proto3" json:"checkout_token,omitempty"`
+	unknownFields    protoimpl.UnknownFields
+	sizeCache        protoimpl.SizeCache
 }
 
 func (x *ExchangeMachineEnrollmentResponse) Reset() {
@@ -584,6 +605,20 @@ func (x *ExchangeMachineEnrollmentResponse) GetMachineId() string {
 func (x *ExchangeMachineEnrollmentResponse) GetMachineToken() string {
 	if x != nil {
 		return x.MachineToken
+	}
+	return ""
+}
+
+func (x *ExchangeMachineEnrollmentResponse) GetCheckoutProxyUrl() string {
+	if x != nil {
+		return x.CheckoutProxyUrl
+	}
+	return ""
+}
+
+func (x *ExchangeMachineEnrollmentResponse) GetCheckoutToken() string {
+	if x != nil {
+		return x.CheckoutToken
 	}
 	return ""
 }
@@ -674,9 +709,10 @@ var File_forge_chat_v1_machines_proto protoreflect.FileDescriptor
 
 const file_forge_chat_v1_machines_proto_rawDesc = "" +
 	"\n" +
-	"\x1cforge/chat/v1/machines.proto\x12\rforge.chat.v1\x1a\x1cgoogle/api/annotations.proto\x1a\x1fgoogle/protobuf/timestamp.proto\"*\n" +
+	"\x1cforge/chat/v1/machines.proto\x12\rforge.chat.v1\x1a\x1cgoogle/api/annotations.proto\x1a\x1fgoogle/protobuf/timestamp.proto\"Q\n" +
 	"\x14CreateMachineRequest\x12\x12\n" +
-	"\x04name\x18\x01 \x01(\tR\x04name\"Y\n" +
+	"\x04name\x18\x01 \x01(\tR\x04name\x12%\n" +
+	"\x0econnection_ids\x18\x02 \x03(\tR\rconnectionIds\"Y\n" +
 	"\x15CreateMachineResponse\x12@\n" +
 	"\n" +
 	"enrollment\x18\x01 \x01(\v2 .forge.chat.v1.MachineEnrollmentR\n" +
@@ -705,13 +741,17 @@ const file_forge_chat_v1_machines_proto_rawDesc = "" +
 	"\x14RevokeMachineRequest\x12\x1d\n" +
 	"\n" +
 	"machine_id\x18\x01 \x01(\tR\tmachineId\"\x17\n" +
-	"\x15RevokeMachineResponse\"K\n" +
+	"\x15RevokeMachineResponse\"j\n" +
 	" ExchangeMachineEnrollmentRequest\x12'\n" +
-	"\x0fenrollment_code\x18\x01 \x01(\tR\x0eenrollmentCode\"g\n" +
+	"\x0fenrollment_code\x18\x01 \x01(\tR\x0eenrollmentCode\x12\x1d\n" +
+	"\n" +
+	"machine_id\x18\x02 \x01(\tR\tmachineId\"\xbc\x01\n" +
 	"!ExchangeMachineEnrollmentResponse\x12\x1d\n" +
 	"\n" +
 	"machine_id\x18\x01 \x01(\tR\tmachineId\x12#\n" +
-	"\rmachine_token\x18\x02 \x01(\tR\fmachineToken\"\x19\n" +
+	"\rmachine_token\x18\x02 \x01(\tR\fmachineToken\x12,\n" +
+	"\x12checkout_proxy_url\x18\x03 \x01(\tR\x10checkoutProxyUrl\x12%\n" +
+	"\x0echeckout_token\x18\x04 \x01(\tR\rcheckoutToken\"\x19\n" +
 	"\x17ListChatMachinesRequest\"N\n" +
 	"\x18ListChatMachinesResponse\x122\n" +
 	"\bmachines\x18\x01 \x03(\v2\x16.forge.chat.v1.MachineR\bmachines2\xda\x06\n" +

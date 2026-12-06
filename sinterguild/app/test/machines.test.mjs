@@ -11,12 +11,15 @@ const prefix = "/api/setup";
 
 test("machine management forwards only the caller bearer to Chat", async t => {
   const calls = [];
+  const publicURL = "https://sinterguild.example.test:8443";
   const server = createServer(async (req, res) => {
     const body = await text(req);
     calls.push({ path: req.url, method: req.method, headers: req.headers, body });
-    res.writeHead(req.headers.authorization === "Bearer " + operatorToken ? 200 : 401).end("{}");
+    const enrollment = { machineId: machine.split("/").at(-1), enrollmentCode: "synthetic-code", expiresAt: new Date().toISOString() };
+    const response = req.method === "POST" ? enrollment : {};
+    res.writeHead(req.headers.authorization === "Bearer " + operatorToken ? 200 : 401).end(JSON.stringify(response));
   });
-  const { url, management } = await startFixture(t, { server });
+  const { url, management } = await startFixture(t, { server }, publicURL);
   for (const [method, path, body] of [
     ["POST", machines, '{"name":"Builder"}'], ["GET", machines], ["POST", machine + "/retry"], ["DELETE", machine],
   ]) {
@@ -30,7 +33,12 @@ test("machine management forwards only the caller bearer to Chat", async t => {
       const reply = await fetch(url + prefix + path, { method, headers, body });
       assert.equal(reply.status, token === operatorToken ? 200 : 401);
       assert.equal(reply.headers.get("cache-control"), "no-store");
-      await reply.body.cancel();
+      const response = await reply.json();
+      if (token === operatorToken && method === "POST") {
+        assert.equal(response.enrollmentCode, "synthetic-code");
+        assert.equal(response.instructions.sinterGuildUrl, publicURL);
+        assert.ok(!response.instructions.compose.includes("synthetic-code"));
+      }
       const last = calls.at(-1);
       assert.equal(last.path, path);
       assert.equal(last.method, method);

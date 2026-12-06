@@ -3,7 +3,7 @@ import { test } from "node:test";
 import { chromium } from "playwright";
 import { chatToken, forgeToken, operatorToken, startFixture, subscriberToken, target } from "./fixture.mjs";
 import { assertCopied, assertPrivate, observeURLs } from "./journey-enrollment.mjs";
-import { alphaId, betaId, deviceCode, machineChatFixture, sharedId, workerInstructions } from "./machine-chat-fixture.mjs";
+import { alphaId, betaId, deviceCode, machineChatFixture, sharedId } from "./machine-chat-fixture.mjs";
 
 test("two paired Codex machines keep separate chats through reopening and reconnect", { timeout: 45_000 }, async t => {
   const { url, chat } = await startFixture(t, machineChatFixture({ pairing: true }));
@@ -43,6 +43,7 @@ test("two paired Codex machines keep separate chats through reopening and reconn
 
 async function openMachineSetup(page) {
   await signIn(page, "Management operator token", "Begin setup", operatorToken);
+  await page.getByLabel("Connection name (optional)").fill("Build forge");
   await signIn(page, "Access token", "Connect forge", forgeToken);
   await page.getByRole("checkbox", { name: new RegExp(target.path) }).check();
   await action(page, "Confirm selection").click();
@@ -52,9 +53,11 @@ async function openMachineSetup(page) {
 
 async function pairMachine(page, chat, id, name, { retry = false } = {}) {
   await page.getByLabel("Machine name").fill(name);
+  await page.getByRole("checkbox", { name: "Build forge" }).check();
   await action(page, "Generate instructions").click();
   const row = page.locator(".machine-row").filter({ has: page.getByRole("heading", { name, exact: true }) });
   await row.getByText("Waiting for machine", { exact: true }).waitFor();
+  assert.deepEqual(chat.machines.get(id).connectionIds, [target.sourceId]);
   assert.equal(await action(row, "Open client setup").count(), 0);
   const firstCode = await copySetup(page, chat, id);
   let code = firstCode;
@@ -77,8 +80,12 @@ async function pairMachine(page, chat, id, name, { retry = false } = {}) {
 }
 
 async function copySetup(page, chat, id) {
-  const { compose, commands, prerequisites, sinterGuildUrl } = workerInstructions(new URL("/", page.url()).href);
-  await page.getByText(prerequisites[0], { exact: true }).waitFor();
+  const sinterGuildUrl = new URL("/", page.url()).href;
+  await page.getByText(/Docker Engine with the Docker Compose v2 plugin/).waitFor();
+  const compose = await page.getByLabel("Compose file").inputValue();
+  const commands = await page.getByLabel("Commands").inputValue();
+  assert.ok(compose.startsWith(`name: sinterguild-${id}\n`));
+  assert.ok(commands.includes(`docker compose -p sinterguild-${id}`));
   await assertCopied(page, "Compose file", "Copy compose file", compose);
   await assertCopied(page, "Commands", "Copy commands", commands);
   await assertCopied(page, "SinterGuild URL", "Copy sinterguild url", sinterGuildUrl);

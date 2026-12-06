@@ -14,7 +14,7 @@ COPY forge-core/servicekit/ forge-core/servicekit/
 COPY forge-chat/service/ forge-chat/service/
 WORKDIR /src/forge-chat/service
 ARG TARGETOS TARGETARCH
-RUN mkdir -m 0700 -p /out/chat-data /out/worker-root/worker-data
+RUN mkdir -m 0700 -p /out/chat-data /out/worker-root/worker-data +    /out/worker-root/machine-auth /out/worker-root/connector-auth
 RUN --mount=type=cache,target=/go/pkg/mod --mount=type=cache,target=/root/.cache/go-build \
     CGO_ENABLED=0 GOOS=$TARGETOS GOARCH=$TARGETARCH \
     go build -trimpath -ldflags="-s -w" -o /out/ ./cmd/forge-chat-service ./cmd/forge-chat-worker

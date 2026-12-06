@@ -7,6 +7,7 @@ import (
 	"crypto/sha256"
 	"database/sql"
 	"encoding/hex"
+	"encoding/json"
 	"errors"
 	"strings"
 	"sync"
@@ -36,10 +37,16 @@ type Registry struct {
 	// Serialize changes that involve both a durable credential and a live transport.
 	mu     sync.Mutex
 	active map[string]*Connection
+	grants CheckoutGrants
 }
 
 // Open opens the machine registry. Connection observations start empty on every restart.
 func Open(ctx context.Context, dir string) (*Registry, error) {
+	return OpenWithCheckouts(ctx, dir, nil)
+}
+
+// OpenWithCheckouts opens the registry with management of scoped checkout grants.
+func OpenWithCheckouts(ctx context.Context, dir string, grants CheckoutGrants) (*Registry, error) {
 	db, err := privatedb.Open(dir, "machines.db")
 	if err != nil {
 		return nil, ErrStorage
@@ -48,12 +55,15 @@ func Open(ctx context.Context, dir string) (*Registry, error) {
 	// machine credential. Revocation clears both.
 	_, err = db.ExecContext(ctx, `CREATE TABLE IF NOT EXISTS machines (
 		id TEXT PRIMARY KEY, name TEXT NOT NULL, digest BLOB UNIQUE, expires INTEGER
+	) STRICT;
+	CREATE TABLE IF NOT EXISTS checkout_scopes (
+		machine_id TEXT PRIMARY KEY, connections TEXT NOT NULL
 	) STRICT`)
 	if err != nil {
 		_ = db.Close()
 		return nil, ErrStorage
 	}
-	return &Registry{db: db, active: make(map[string]*Connection)}, nil
+	return &Registry{db: db, active: make(map[string]*Connection), grants: grants}, nil
 }
 
 // Close signals all active connections and closes the database.
@@ -67,7 +77,7 @@ func (r *Registry) Close() error {
 }
 
 // Create assigns a stable machine ID and issues its first ten-minute enrollment.
-func (r *Registry) Create(ctx context.Context, name string) (*pb.MachineEnrollment, error) {
+func (r *Registry) Create(ctx context.Context, name string, connections ...string) (*pb.MachineEnrollment, error) {
 	if strings.ContainsFunc(name, unicode.IsControl) {
 		return nil, ErrName
 	}
@@ -75,11 +85,39 @@ func (r *Registry) Create(ctx context.Context, name string) (*pb.MachineEnrollme
 	if name == "" || !utf8.ValidString(name) || utf8.RuneCountInString(name) > 80 {
 		return nil, ErrName
 	}
+	if err := r.validateScope(connections); err != nil {
+		return nil, err
+	}
 	var raw [16]byte
 	_, _ = rand.Read(raw[:])
 	id := hex.EncodeToString(raw[:])
-	return r.enroll(ctx, id, `INSERT INTO machines (digest, expires, id, name)
+	return r.create(ctx, id, name, connections)
+}
+
+func (r *Registry) create(ctx context.Context, id, name string, connections []string) (*pb.MachineEnrollment, error) {
+	tx, err := r.db.BeginTx(ctx, nil)
+	if err != nil {
+		return nil, ErrStorage
+	}
+	defer func() { _ = tx.Rollback() }()
+	e, err := enroll(ctx, tx, id, `INSERT INTO machines (digest, expires, id, name)
 		VALUES (?, unixepoch() + 600, ?, ?) RETURNING expires`, name)
+	if err != nil {
+		return nil, err
+	}
+	if len(connections) > 0 {
+		scope, err := json.Marshal(connections)
+		if err != nil {
+			return nil, ErrStorage
+		}
+		if _, err := tx.ExecContext(ctx, "INSERT INTO checkout_scopes VALUES (?, ?)", id, string(scope)); err != nil {
+			return nil, ErrStorage
+		}
+	}
+	if tx.Commit() != nil {
+		return nil, ErrStorage
+	}
+	return e, nil
 }
 
 // Retry supersedes the enrollment or offline credential, preserving the ID and name.
@@ -89,15 +127,22 @@ func (r *Registry) Retry(ctx context.Context, id string) (*pb.MachineEnrollment,
 	if r.active[id] != nil {
 		return nil, ErrUnavailable
 	}
-	return r.enroll(ctx, id, `UPDATE machines SET digest = ?, expires = unixepoch() + 600
+	if err := r.withdrawCheckout(ctx, id); err != nil {
+		return nil, err
+	}
+	return enroll(ctx, r.db, id, `UPDATE machines SET digest = ?, expires = unixepoch() + 600
 		WHERE id = ? AND digest IS NOT NULL RETURNING expires`)
 }
 
-func (r *Registry) enroll(ctx context.Context, id, query string, args ...any) (*pb.MachineEnrollment, error) {
+type queryRower interface {
+	QueryRowContext(context.Context, string, ...any) *sql.Row
+}
+
+func enroll(ctx context.Context, db queryRower, id, query string, args ...any) (*pb.MachineEnrollment, error) {
 	code := rand.Text()
 	proof := sha256.Sum256([]byte(code))
 	var expires int64
-	err := r.db.QueryRowContext(ctx, query, append([]any{proof[:], id}, args...)...).Scan(&expires)
+	err := db.QueryRowContext(ctx, query, append([]any{proof[:], id}, args...)...).Scan(&expires)
 	if err != nil {
 		return nil, rowError(err, ErrUnavailable)
 	}
@@ -108,21 +153,23 @@ func (r *Registry) enroll(ctx context.Context, id, query string, args ...any) (*
 
 // Exchange atomically consumes a live enrollment and returns the machine's durable credential.
 func (r *Registry) Exchange(ctx context.Context, code string) (*pb.ExchangeMachineEnrollmentResponse, error) {
-	token := rand.Text()
-	proof, credential := sha256.Sum256([]byte(code)), sha256.Sum256([]byte(token))
-	var id string
-	err := r.db.QueryRowContext(ctx, `UPDATE machines SET digest = ?, expires = NULL
-		WHERE digest = ? AND expires > unixepoch() RETURNING id`, credential[:], proof[:]).Scan(&id)
-	if err != nil {
-		return nil, rowError(err, ErrCredential)
-	}
-	return &pb.ExchangeMachineEnrollmentResponse{MachineId: id, MachineToken: token}, nil
+	return r.ExchangeFor(ctx, code, "")
+}
+
+// ExchangeFor consumes an enrollment, with an optional expected machine ID.
+func (r *Registry) ExchangeFor(ctx context.Context, code, expected string) (*pb.ExchangeMachineEnrollmentResponse, error) {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	return r.exchange(ctx, code, expected)
 }
 
 // Revoke retires the identity permanently, invalidates its secrets and signals its connection.
 func (r *Registry) Revoke(ctx context.Context, id string) error {
 	r.mu.Lock()
 	defer r.mu.Unlock()
+	if err := r.withdrawCheckout(ctx, id); err != nil {
+		return err
+	}
 	var revoked string
 	err := r.db.QueryRowContext(ctx, "UPDATE machines SET digest = NULL, expires = NULL WHERE id = ? RETURNING id", id).Scan(&revoked)
 	if err != nil {

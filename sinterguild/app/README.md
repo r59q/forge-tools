@@ -71,30 +71,31 @@ subscriber redeemed an invite from chat.
 ## Add a machine
 
 1. Sign in as a management operator and open **Set up agent clients** →
-   **Add a machine**. Enter a recognizable name and select **Generate
-   instructions**.
-2. On the machine, install the listed prerequisites, save the copied
-   Compose file as directed, and run the copied commands. Use the displayed
-   SinterGuild URL and enter the enrollment code at the worker’s private
-   prompt. The code expires after ten minutes and can be used once. Keep it
-   out of URLs, shell history, and logs.
+   **Add a machine**. Enter a name, select any forge connections this
+   machine can fetch from, and choose **Generate instructions**.
+2. On the machine, save the copied file as `compose.yaml` in its own
+   directory. With Docker Engine, Compose v2 and Bash, run the copied
+   commands there. Paste the separate enrollment code at the private
+   prompt. The code expires after ten minutes and can be used once.
+   The machine needs outbound HTTPS to GHCR, SinterGuild, the Connector
+   proxy for private checkouts, and any providers you use. The central
+   deployment needs the [one-time ingress setup](../../deploy/prod/README.md#paired-worker-ingress).
 3. Keep the page open until **Waiting for machine** changes to
    **Connected**. If the code expires, use **Retry pairing**. If the machine
    is disconnected, check its worker service and network. Retrying replaces
-   its existing enrollment or offline credential. **Revoke pairing**
-   retires the machine identity and disconnects any active session.
+   its existing enrollment or offline credential. Run the new commands
+   from the same directory to preserve local data. **Revoke pairing**
+   withdraws Connector access, retires the identity and disconnects its
+   session.
 4. Choose **Open client setup** for the connected machine. Its client
    readiness is checked separately. Reuse your connected Forge subscriber
    and complete Codex device approval on each machine that needs it. Return
    with **Back to machines** to select another machine.
 
-The view accepts generated instructions on a create or retry response in an
-optional `instructions` object with `compose` and `commands` strings, a
-`prerequisites` string array, and a public `sinterGuildUrl`. The top-level
-`enrollmentCode` stays separate from these fields. Forge Chat issues the code and expiry.
-For a deployment without generated Compose instructions, use the
-[worker Compose example](../../examples/paired-worker/) to pair an existing
-local Agents service.
+Each project runs Agents, Checkouts and the outbound worker with no
+published ports. Named volumes retain the reconnect credential, local
+service credentials, sessions, worktrees and private Codex profiles.
+Keep those volumes when recreating the containers.
 
 ## Build and test
 
@@ -123,6 +124,7 @@ first to free that port, or choose another local port.
 | `SINTERGUILD_PORT` | `8098` |
 | `SINTERGUILD_MANAGEMENT_URL` | `http://127.0.0.1:8083` |
 | `SINTERGUILD_CHAT_URL` | `http://127.0.0.1:8097` |
+| `SINTERGUILD_PUBLIC_URL` | HTTPS origin from the request Host, or HTTP on loopback. Set explicitly behind ingress that changes Host. |
 
 Build the container from the repository root with
 `docker build -f sinterguild/app/Dockerfile -t sinterguild-app .`.
@@ -135,7 +137,14 @@ describes each route, the operator bearer and the additional subscriber
 proof for native sign-in and account-backed chat.
 
 Machine creation, listing, retry and revocation use the operator bearer under
-`/api/setup/v1/machines`. Workers use `POST /api/worker/v1/machine-enrollments/exchange`
+`/api/setup/v1/machines`. Send `name` and optional `connectionIds` to create
+a machine. Both create and `POST /api/setup/v1/machines/{machineId}/retry`
+return Chat's `machineId`, `enrollmentCode` and `expiresAt` with an
+`instructions` object. It contains `compose` and `commands` strings, a
+`prerequisites` string array, and the public `sinterGuildUrl`. Copy the
+enrollment code separately. The responses use `Cache-Control: no-store`.
+
+Workers use `POST /api/worker/v1/machine-enrollments/exchange`
 and upgrade `GET /api/worker/v1/machines/{machineId}/connect` to a WebSocket.
 SinterGuild passes both to Forge Chat. See the [machine API](../../forge-chat/service/machines.md).
 

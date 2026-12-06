@@ -188,10 +188,10 @@ func TestIdentityIsBoundToGateway(t *testing.T) {
 	}
 	defer func() { _ = root.Close() }()
 	i := identity{Origin: "https://first.example", ID: strings.Repeat("a", 32), Token: "secret-token"}
-	if err := saveIdentity(root, i); err != nil {
+	if err := persistIdentity(root, i, false); err != nil {
 		t.Fatal(err)
 	}
-	if err := saveIdentity(root, i); err == nil {
+	if err := persistIdentity(root, i, false); err == nil {
 		t.Fatal("overwrote an existing identity")
 	}
 	u, _ := origin("https://second.example", true)

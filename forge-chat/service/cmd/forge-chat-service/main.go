@@ -25,18 +25,19 @@ type settings struct {
 	servicekit.Settings
 	access                                        delegationFiles
 	assets, data, agentsTokenFile, agentsTokenEnv string
-	agentsURL                                     *url.URL
+	agentsURL, managementURL                      *url.URL
 	streamTimeout                                 time.Duration
 }
 
 func parse(args []string, getenv func(string) string, help io.Writer) (settings, error) {
 	var s settings
-	var upstream, streamTimeout string
+	var upstream, management, streamTimeout string
 	extra := func(flags *flag.FlagSet, env servicekit.Env) {
 		s.access.flags(flags, env)
 		flags.StringVar(&s.assets, "assets", env("ASSETS", "../frontend/dist/web"), "directory of prebuilt app assets")
 		flags.StringVar(&s.data, "data-dir", env("DATA_DIR", "./chat-data"), "directory for chat metadata, subscribers and machines")
 		flags.StringVar(&upstream, "agents-url", env("AGENTS_URL", "http://127.0.0.1:8096"), "forge-agents REST base URL")
+		flags.StringVar(&management, "checkout-management-url", env("CHECKOUT_MANAGEMENT_URL", ""), "internal Management REST URL")
 		flags.StringVar(&s.agentsTokenFile, "agents-token-file", env("AGENTS_TOKEN_FILE", ""), "file containing the upstream bearer token")
 		flags.StringVar(&s.agentsTokenEnv, "agents-token-env", env("AGENTS_TOKEN_ENV", ""), "name of the upstream token variable")
 		flags.StringVar(&streamTimeout, "stream-timeout", env("STREAM_TIMEOUT", "11m"), "maximum duration of a forwarded stream")
@@ -59,6 +60,12 @@ func parse(args []string, getenv func(string) string, help io.Writer) (settings,
 		return settings{}, errors.New("invalid chat settings")
 	}
 	s.agentsURL, err = agentsURL(upstream)
+	if err == nil && management != "" {
+		s.managementURL, err = agentsURL(management)
+		if err != nil {
+			return settings{}, errors.New("invalid checkout management URL")
+		}
+	}
 	return s, err
 }
 
@@ -99,7 +106,14 @@ func run(ctx context.Context, s settings) (err error) {
 	if registry := proxy.Delegation.Subscribers; registry != nil {
 		defer func() { err = errors.Join(err, registry.Close()) }()
 	}
-	registry, err := machines.Open(ctx, s.data)
+	var grants machines.CheckoutGrants
+	if s.managementURL != nil {
+		grants, err = openCheckoutManagement(s.managementURL, proxy.Delegation.Operator)
+		if err != nil {
+			return err
+		}
+	}
+	registry, err := machines.OpenWithCheckouts(ctx, s.data, grants)
 	if err != nil {
 		return err
 	}

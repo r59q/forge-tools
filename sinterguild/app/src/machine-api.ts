@@ -52,8 +52,9 @@ export class MachineAPI {
   }
 
   /** Register a new machine and issue an enrollment code. */
-  async create(name: string): Promise<MachineEnrollment> {
-    return parseEnrollment(await this.request(machinesPath, "POST", this.signal, { name }));
+  async create(name: string, connectionIds: string[] = []): Promise<MachineEnrollment> {
+    const body = connectionIds.length ? { name, connectionIds } : { name };
+    return parseEnrollment(await this.request(machinesPath, "POST", this.signal, body));
   }
 
   /** Replace the credentials for a machine that has no live connection. */
@@ -69,7 +70,9 @@ export class MachineAPI {
     await response.body?.cancel();
   }
 
-  private async request(path: string, method: string, signal: AbortSignal, body?: { name: string }): Promise<Response> {
+  private async request(
+    path: string, method: string, signal: AbortSignal, body?: { name: string; connectionIds?: string[] },
+  ): Promise<Response> {
     const headers = new Headers({ Authorization: `Bearer ${this.token}` });
     if (body) headers.set("Content-Type", "application/json");
     const response = await fetch(path, {

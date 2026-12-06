@@ -190,6 +190,7 @@ services:
       FORGE_CHAT_AGENTS_URL: http://agents:8080
       FORGE_CHAT_AGENTS_TOKEN: ${FORGE_AGENTS_TOKEN:?set in .env}
       FORGE_CHAT_OPERATOR_TOKEN_FILE: /run/secrets/setup-operator
+      FORGE_CHAT_CHECKOUT_MANAGEMENT_URL: http://management:8080
       FORGE_CHAT_DELEGATION_TOKEN_FILE: /run/secrets/agents-delegation
       FORGE_CHAT_SUBSCRIBERS_FILE: /run/secrets/agent-subscribers
     secrets:

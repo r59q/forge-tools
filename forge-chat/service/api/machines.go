@@ -40,8 +40,10 @@ func operatorCall[T any](ctx context.Context, s *Machines, fn func(context.Conte
 
 func machineCode(err error) codes.Code {
 	switch {
-	case errors.Is(err, machines.ErrName):
+	case errors.Is(err, machines.ErrName), errors.Is(err, machines.ErrScope):
 		return codes.InvalidArgument
+	case errors.Is(err, machines.ErrCheckout):
+		return codes.Unavailable
 	case errors.Is(err, machines.ErrUnavailable):
 		return codes.FailedPrecondition
 	case errors.Is(err, machines.ErrCredential):
@@ -54,7 +56,7 @@ func machineCode(err error) codes.Code {
 // CreateMachine names a machine and returns its initial enrollment.
 func (s *Machines) CreateMachine(ctx context.Context, req *pb.CreateMachineRequest) (*pb.CreateMachineResponse, error) {
 	return operatorCall(ctx, s, func(ctx context.Context, r *machines.Registry) (*pb.CreateMachineResponse, error) {
-		e, err := r.Create(ctx, req.GetName())
+		e, err := r.Create(ctx, req.GetName(), req.GetConnectionIds()...)
 		return &pb.CreateMachineResponse{Enrollment: e}, err
 	})
 }
@@ -90,7 +92,7 @@ func (s *Machines) ExchangeMachineEnrollment(
 ) (*pb.ExchangeMachineEnrollmentResponse, error) {
 	ctx, cancel := context.WithTimeout(ctx, s.timeout)
 	defer cancel()
-	identity, err := s.registry.Exchange(ctx, req.GetEnrollmentCode())
+	identity, err := s.registry.ExchangeFor(ctx, req.GetEnrollmentCode(), req.GetMachineId())
 	if err != nil {
 		return nil, servicekit.Status(machineCode(err))
 	}

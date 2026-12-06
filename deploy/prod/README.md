@@ -102,6 +102,27 @@ need outbound HTTPS to this origin. The [worker gateway](../../forge-chat/servic
 accepts the enrollment POST and authenticated WebSocket upgrade for every
 paired machine. Preserve the Chat volume across deployments.
 
+For private checkouts, configure a second HTTPS hostname that workers can
+reach. Set `FORGE_MANAGEMENT_MACHINE_CHECKOUT_PROXY_URL` in the central
+`.env` to that origin and redeploy once. On that hostname's nginx TLS
+server, expose the Connector discovery and Git routes only.
+
+```nginx
+location ~ ^/(?:connections$|g/) {
+    proxy_pass http://forge-connector-machine-proxy:8081;
+    proxy_set_header Host $http_host;
+    proxy_redirect http://$http_host/ https://$http_host/;
+}
+
+location / {
+    return 404;
+}
+```
+
+Keep the management API and broker on the internal network. The same
+ingress serves every paired machine. Each grant limits fetches to the
+connections the operator selects during pairing.
+
 ## Set up agent clients
 
 Open the SinterGuild HTTPS URL and sign in with `FORGE_MANAGEMENT_TOKEN`.

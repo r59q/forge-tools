@@ -85,12 +85,13 @@ type testWorker struct {
 	stop          context.CancelFunc
 	done          chan struct{}
 	streamStopped chan struct{}
+	nextRecord    chan struct{}
 }
 
 func (f *fixture) start(t *testing.T, identity *pb.ExchangeMachineEnrollmentResponse, label string) *testWorker {
 	t.Helper()
 	ctx, stop := context.WithCancel(t.Context())
-	worker := &testWorker{stop: stop, done: make(chan struct{}), streamStopped: make(chan struct{}, 2)}
+	worker := &testWorker{stop: stop, done: make(chan struct{}), streamStopped: make(chan struct{}, 2), nextRecord: make(chan struct{})}
 	local := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		want := "Bearer local-" + label
 		if r.Header.Get("X-Forge-Operator") == "true" {
@@ -111,6 +112,12 @@ func (f *fixture) start(t *testing.T, identity *pb.ExchangeMachineEnrollmentResp
 		_, _ = fmt.Fprintf(w, "%s %s %s\n", label, r.URL.RequestURI(), body)
 		if strings.HasSuffix(r.URL.Path, "/stream") {
 			_ = http.NewResponseController(w).Flush()
+			select {
+			case <-worker.nextRecord:
+				_, _ = fmt.Fprintln(w, label+" next")
+				_ = http.NewResponseController(w).Flush()
+			case <-r.Context().Done():
+			}
 			<-r.Context().Done()
 			worker.streamStopped <- struct{}{}
 		}
@@ -206,6 +213,10 @@ func TestTwoOutboundWorkers(t *testing.T) {
 	if got := reply(t, resp, 200); !strings.Contains(got, "codex") || strings.Contains(got, "secret") {
 		t.Fatal("invalid projected setup response")
 	}
+	close(one.nextRecord)
+	if line, err := stream.ReadString('\n'); err != nil || line != "one next\n" {
+		t.Fatal("second record did not arrive on the open stream")
+	}
 	one.stop()
 	await(t, one.done)
 	if _, err := io.ReadAll(stream); err == nil {
@@ -229,8 +240,13 @@ func TestReplacementRevocationAndRestart(t *testing.T) {
 	f := newFixture(t, dir)
 	id := f.identity(t)
 	first := f.start(t, id, "first")
+	oldStream := f.stream(t, t.Context(), id.MachineId, "first")
 	f.start(t, id, "replacement")
 	await(t, first.done)
+	await(t, first.streamStopped)
+	if _, err := io.ReadAll(oldStream); err == nil {
+		t.Fatal("replacement did not interrupt the old stream")
+	}
 	f.message(t, id.MachineId, "replacement")
 	if err := f.reg.Close(); err != nil {
 		t.Fatal(err)
@@ -240,10 +256,15 @@ func TestReplacementRevocationAndRestart(t *testing.T) {
 	f.state(t, id.MachineId, "offline")
 	active := f.start(t, id, "reconnected")
 	f.message(t, id.MachineId, "reconnected")
+	revokedStream := f.stream(t, t.Context(), id.MachineId, "reconnected")
 	if err := f.reg.Revoke(t.Context(), id.MachineId); err != nil {
 		t.Fatal(err)
 	}
 	await(t, active.done)
+	await(t, active.streamStopped)
+	if _, err := io.ReadAll(revokedStream); err == nil {
+		t.Fatal("revocation did not interrupt the stream")
+	}
 	f.state(t, id.MachineId, "revoked")
 	err := Connect(t.Context(), f.origin, id.MachineId, id.MachineToken, http.NotFoundHandler())
 	if err == nil || strings.Contains(err.Error(), id.MachineToken) {

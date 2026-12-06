@@ -44,7 +44,8 @@ It serves HTTP on 8080, gRPC on 9090, and stores metadata in `/chat-data`.
 
 ## API
 
-The operator can enroll and revoke workers through the [machine API](machines.md).
+The same image packages the outbound worker for machines behind NAT. See the
+[worker entry point, enrollment API and transport](machines.md).
 
 ### Addressing a chat
 

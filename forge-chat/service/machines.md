@@ -2,8 +2,8 @@
 
 Forge Chat serves the REST API below and the equivalent gRPC
 [MachineService](proto/forge/chat/v1/machines.proto). SinterGuild exposes
-the four operator operations under `/api/setup`. The worker exchanges its
-code directly with Forge Chat over HTTPS (or loopback for local testing).
+the four operator operations under `/api/setup` and the two worker operations
+under `/api/worker`. Use HTTPS, or HTTP on loopback for local testing.
 
 | Caller | Method and Forge Chat path | Request | Success response |
 | --- | --- | --- | --- |
@@ -12,6 +12,7 @@ code directly with Forge Chat over HTTPS (or loopback for local testing).
 | Operator | `POST /v1/machines/{machineId}/retry` | Empty | Fresh enrollment with the same `machineId` |
 | Operator | `DELETE /v1/machines/{machineId}` | Empty | `{}` |
 | Worker | `POST /v1/machine-enrollments/exchange` | `{"enrollmentCode":"…"}` | `{"machineId":"…","machineToken":"…"}` |
+| Worker | `GET /v1/machines/{machineId}/connect` | WebSocket upgrade with machine bearer | HTTP 101, subprotocol `forge-agents-h2-v1` |
 
 Send the [management operator bearer](client-setup.md#browser-authorization)
 in the Authorization header. Each creation allocates a unique stable ID.
@@ -35,24 +36,75 @@ Invalid or consumed codes and invalid management bearers return HTTP 401.
 Unknown IDs and ineligible retries return HTTP 400. Revoking a retired ID
 succeeds again. Status listings include retired machines and omit all credentials.
 
-## Transport integration
+## Worker invocation
 
-Use one `machines.Registry` per running Chat instance and retain `machines.db`
-in the configured Chat data directory. It stores only credential digests.
-`Verify(ctx, id, token)` checks the claimed identity without changing status.
-When a transport session is established, call `Connect(ctx, id, token)`. It
-rechecks the credential and returns a connection handle. Stop serving the
-session when `Done()` closes, and call `Close()` on disconnect. Revocation,
-replacement by a new connection, and registry shutdown signal the handle.
-After a restart, enrolled workers appear offline until they reconnect.
+The Forge Chat service image includes `/usr/local/bin/forge-chat-worker`.
+For a native build, run `go build ./cmd/forge-chat-worker` from this project.
+Point the worker at the public SinterGuild origin and its own local Agents
+service. Each flag also accepts the corresponding environment variable.
 
-The [chat directory and addressing API](README.md#addressing-a-chat) uses
-these stable IDs. Bind `web.AgentProxy.Dispatch` to the authenticated session
-for the supplied ID. It receives a relative Agents request with a cancellable
-context and returns an HTTP response whose body may stream. Return
-`web.ErrMachineOffline` if that session is absent. The service currently
-ships without an outbound worker transport, so enrolled workers stay offline
-until one is integrated. The configured Agents upstream works independently.
+| Flag | Environment | Default |
+| --- | --- | --- |
+| `-gateway-url` | `FORGE_WORKER_GATEWAY_URL` | Required HTTPS origin |
+| `-agents-url` | `FORGE_WORKER_AGENTS_URL` | `http://agents:8080` |
+| `-data-dir` | `FORGE_WORKER_DATA_DIR` | `/worker-data` |
+| `-agents-token-file` | `FORGE_WORKER_AGENTS_TOKEN_FILE` | `/run/secrets/agents-token` |
+| `-delegation-token-file` | `FORGE_WORKER_DELEGATION_TOKEN_FILE` | Optional for shared chats, required for client setup and subscriber requests |
+
+Set the Compose service's entry point to the worker binary. Mount a separate
+named volume at `/worker-data` on each machine. The image prepares this
+directory with mode `0700` for UID/GID `65532:65532`. Share the local
+bearer files only with this machine's Agents service. Configure Agents with
+`FORGE_AGENTS_TOKEN_FILE` and `FORGE_AGENTS_DELEGATION_TOKEN_FILE` respectively.
+Generate distinct tokens for each role on each machine.
+
+Pair once using Bash in a private terminal with shell tracing disabled.
+The code goes through standard input.
+
+```bash
+read -rsp 'Enrollment code: ' code && echo
+printf '%s\n' "$code" | docker compose run --rm --no-deps -T worker -enroll
+unset code
+docker compose up -d
+```
+
+Enrollment atomically saves the ID, reconnect token and gateway origin in
+`identity.json` (mode `0600`). Both startup and repeated `-enroll` invocations
+reuse this file. Keep the volume private across container recreation.
+After a lost exchange or an operator retry, stop the worker and pair into a
+fresh identity directory with the replacement code. Preserve the Agents and
+Checkouts volumes. Revoke a lost machine from the central operator UI.
+
+## Connection protocol
+
+The worker opens a TLS WebSocket to
+`/api/worker/v1/machines/{machineId}/connect` with its durable token in
+`Authorization: Bearer …`. SinterGuild strips the worker prefix. Chat
+authenticates the ID and token, negotiates `forge-agents-h2-v1`, then sends
+the HTTP/2 client preface. Binary WebSocket messages carry the ordered
+HTTP/2 byte stream. The worker serves HTTP/2 on this connection and
+forwards the [chat and client operations](README.md#addressing-a-chat) to
+its fixed local Agents origin.
+
+Each HTTP/2 stream carries one request and response. DATA frames carry
+incremental transcript bytes, and stream resets propagate cancellation.
+The local hop uses a worker-specific service bearer for shared requests
+and a worker-specific delegation bearer for verified operator or subscriber
+assertions. Browser proofs, central bearers and upstream private headers
+stay at their respective boundaries.
+
+The gateway registers a session after an HTTP/2 PING succeeds. Idle peers
+exchange PINGs after 25 seconds and time out after another 10 seconds.
+The worker reconnects with backoff up to 30 seconds. An authenticated
+replacement or revocation closes the old connection, including active calls.
+A mid-response disconnect interrupts the body. The caller can resume a
+transcript from its last complete sequence. New calls to an offline worker
+return HTTP 503 with `{"code":"machine_offline"}`. Calls are never replayed
+on another connection.
+
+Run one Chat instance per persistent Chat data directory. Its
+`machines.db` holds credential digests. Live routes are rebuilt as workers
+reconnect after a gateway restart.
 
 ## Checkout access handoff
 

@@ -2,9 +2,16 @@
 # Exercises the production setup and chat routes with disposable volumes and credentials.
 set -Eeuo pipefail
 
-export AGENTS_VOLUME_TEST_IMAGE=${1:?usage: agents-volume-test.sh AGENTS_IMAGE CHAT_IMAGE SINTERGUILD_IMAGE}
+if (( $# != 7 )); then
+  echo "usage: agents-volume-test.sh AGENTS CHAT SINTERGUILD CHECKOUTS BROKER PROXY MANAGEMENT" >&2
+  exit 2
+fi
+export AGENTS_VOLUME_TEST_IMAGE=$1
 export AGENTS_VOLUME_TEST_CHAT_IMAGE=${2:?set a local Forge Chat image}
 export AGENTS_VOLUME_TEST_APP_IMAGE=${3:?set a local SinterGuild image}
+export AGENTS_VOLUME_TEST_CHECKOUTS_IMAGE=$4 AGENTS_VOLUME_TEST_BROKER_IMAGE=$5
+export AGENTS_VOLUME_TEST_PROXY_IMAGE=$6 AGENTS_VOLUME_TEST_MANAGEMENT_IMAGE=$7
+docker image inspect "$@" nginx:1.28-alpine >/dev/null
 repo=$(cd "$(dirname "$0")/.." && pwd)
 base="$repo/deploy/prod/compose.yaml"
 fixtures="$repo/scripts/testdata/agents-deployment"
@@ -12,6 +19,7 @@ work=$(mktemp -d)
 export AGENTS_VOLUME_TEST_DIR="$work" AGENTS_VOLUME_TEST_FIXTURES="$fixtures"
 project="agents-volume-test-${work##*.}"
 project=${project,,}
+export AGENTS_VOLUME_TEST_PROJECT="$project"
 image_container=
 host=sinter.test.invalid
 operator=volume-test-operator
@@ -45,22 +53,31 @@ trap 'printf "Agents deployment check failed at line %s\n" "$LINENO" >&2' ERR
 digest() { printf '%s' "$1" | sha256sum | cut -d' ' -f1; }
 
 prepare_fixtures() {
-  # Supply dummy values for unrelated services in the production model.
-  sed -nE 's/.*\$\{([A-Z_]+):\?.*/\1=volume-test.invalid/p' "$base" | sort -u > "$work/env"
+  # Isolate the production model from the caller's deployment environment.
+  local name
+  while IFS= read -r name; do
+    unset "$name"
+    printf '%s=volume-test-placeholder-%s\n' "$name" "$name"
+  done < <(grep -oE '\$\{[A-Z_]+:[?]' "$base" | sed -E 's/^..(.*):.$/\1/' | sort -u) > "$work/env"
   export SINTER_HOSTNAME_PRIMARY="$host" FORGE_MANAGEMENT_TOKEN="$operator" FORGE_CHAT_TOKEN="$chat"
   export FORGE_AGENTS_TOKEN=volume-test-agents FORGE_AGENTS_DELEGATION_TOKEN=volume-test-delegation
+  export FORGE_BROKER_KEY FORGE_BROKER_ADMIN_TOKEN=volume-test-broker-admin
+  FORGE_BROKER_KEY=$(openssl rand -base64 32)
+  export FORGE_PROXY_TOKEN=volume-test-connector-proxy-credential
+  export FORGE_MANAGEMENT_MACHINE_CHECKOUT_PROXY_URL="https://$host"
   export AGENTS_VOLUME_TEST_DEPLOYMENT_KEY=
   printf 'FORGE_CHAT_SUBSCRIBERS_JSON={"alice":"%s","bob":"%s"}\n' \
     "$(digest "$alice")" "$(digest "$bob")" >> "$work/env"
   # Use only the synthetic registry, even when invoked from an operator shell.
   unset FORGE_CHAT_SUBSCRIBERS_JSON FORGE_AGENTS_CODEX_DEVICE_AUTH FORGE_AGENTS_CLAUDE_ASSISTED_LOGIN
 
-  (umask 022; printf 'volume-test-worker-local\n' > "$work/worker-token")
   mkdir -m 755 "$work/cli" "$work/tls"
   install -m 755 "$repo/forge-agents/service/cmd/forge-agents-service/testdata/codex-credential.sh" "$work/cli/"
+  install -m 755 "$fixtures/paired-codex.cjs" "$work/paired-codex.cjs"
+  install -m 644 "$fixtures/git.cjs" "$work/git.cjs"
   install -m 644 "$fixtures/models.cjs" "$work/tls/"
   openssl req -x509 -newkey rsa:2048 -nodes -days 1 -subj '/CN=agents-volume-test' \
-    -addext "subjectAltName=DNS:$host,DNS:api.openai.com,DNS:nginx" \
+    -addext "subjectAltName=DNS:$host,DNS:api.openai.com" \
     -keyout "$work/tls/key.pem" -out "$work/tls/cert.pem" > "$work/openssl.log" 2>&1
   chmod 644 "$work/tls/key.pem" "$work/tls/cert.pem"
 }
@@ -117,23 +134,6 @@ wait_for_setup() {
     sleep 1
   done
   request GET "$clients" 200 "$operator"
-}
-
-assert_worker_ingress() {
-  local machines=/api/setup/v1/machines machine listing attempt
-  request POST "$machines" 200 "$operator" "" '{"name":"Image worker"}'
-  machine=$(jq -er .machineId "$work/body")
-  listing="/api/chat/v1/chat-machines/$machine/agents"
-  jq -er .enrollmentCode "$work/body" | compose run --rm --no-deps -T worker -enroll
-  compose up -d --no-deps worker-agents worker
-  for ((attempt = 0; attempt < 30; attempt++)); do
-    if request GET "$listing" 200 "$chat" 2>/dev/null; then break; fi
-    sleep 1
-  done
-  assert_json '.agents[0].id == "worker-chat"'
-  request DELETE "$machines/$machine" 200 "$operator"
-  request GET "$listing" 503 "$chat"
-  assert_json '.code == "machine_offline"'
 }
 
 assert_account_scope() {
@@ -195,7 +195,7 @@ image_container=$(docker create "$AGENTS_VOLUME_TEST_IMAGE")
 metadata=$(docker export "$image_container" | tar --numeric-owner -tvf - agents-data)
 [[ $metadata == "drwx------ 65532/65532 "* ]]
 
-compose up -d --no-deps agents chat sinterguild models
+compose up -d --no-deps agents chat sinterguild models broker proxy management git
 compose up -d --no-deps nginx
 port=$(compose port nginx 443)
 port=${port##*:}
@@ -205,7 +205,6 @@ assert_json 'any(.clients[]; .client == "codex" and .state == "needs_setup" and 
   and any(.clients[]; .client == "claude" and .canSaveKey and (.canSignIn | not))
   and any(.clients[]; .client == "gemini" and .canSaveKey and (.canSignIn | not))'
 assert_private_volume
-assert_worker_ingress
 
 request PUT "$clients/codex/key" 401 "$chat" "$alice" "$saved_key"
 TEST_ORIGIN=https://other.test.invalid request PUT "$clients/codex/key" 403 "$operator" "" "$saved_key"
@@ -271,7 +270,10 @@ request POST "$agents" 200 "$chat" "" '{"client":"codex","credentialSource":"env
 assert_json '.credentialSource == "environment"'
 turn "$(jq -er .id "$work/body")" environment 1
 
-compose logs --no-color agents chat sinterguild nginx models worker worker-agents > "$work/logs"
+compose logs --no-color agents chat sinterguild nginx models broker proxy management git > "$work/logs"
 assert_redacted "$work/logs"
 assert_no_device_code "$work/logs"
 echo "ok: public setup, credential selection, subscriber scope and recreated Agents volume"
+
+AGENTS_VOLUME_TEST_PORT=$port AGENTS_VOLUME_TEST_SUBSCRIBER=$alice \
+  node "$fixtures/paired-machines.mjs" "$account_agent"

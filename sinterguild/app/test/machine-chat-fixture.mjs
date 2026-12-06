@@ -1,43 +1,54 @@
+import assert from "node:assert/strict";
 import { chatToken, fixtureServer, operatorToken, readJSON, send, subscriberToken } from "./fixture.mjs";
 
 export const alphaId = "a".repeat(32);
 export const betaId = "b".repeat(32);
 export const sharedId = "same";
 const directory = "/v1/chat-machines";
+const setupMachines = "/v1/machines";
 const session = `/agents/${sharedId}`;
 
-export function machineChatFixture() {
-  const alpha = machine("Alpha", "codex");
-  const beta = machine("Beta", "claude");
-  const legacy = machine("Legacy", "gemini");
-  alpha.agent = undefined;
-  const machines = new Map([["default", legacy], [alphaId, alpha], [betaId, beta]]);
-  const listing = (_req, res) => send(res, 200, { machines: [...machines].map(([machineId, { name, online }]) => {
-    const state = online ? "connected" : "offline";
-    return { machineId, name, state: machineId === "default" ? "configured" : state };
-  }) });
-  const service = fixtureServer(chatToken, async (req, res) => {
+export function machineChatFixture({ pairing = false } = {}) {
+  const legacy = machine("Legacy", "gemini", { existing: !pairing });
+  const machines = new Map([["default", legacy]]);
+  if (!pairing) {
+    machines.set(alphaId, machine("Alpha", "codex", { existing: false }));
+    machines.set(betaId, machine("Beta", "claude"));
+  }
+  const pairings = pairing ? pairingFixture(machines) : undefined;
+  const service = fixtureServer(chatToken, request, req => {
+    if (pairings && (req.url === setupMachines || req.url.startsWith(setupMachines + "/"))) return pairings.handle;
+    if (req.headers.authorization === `Bearer ${operatorToken}` && (req.url === directory || req.url.includes("/clients"))) {
+      return (req, res) => request(req, res);
+    }
+  });
+  return { ...service, alpha: machines.get(alphaId), beta: machines.get(betaId), legacy, machines, pairings };
+
+  async function request(req, res) {
     const url = new URL(req.url, "http://localhost");
-    if (url.pathname === directory) return listing(req, res);
+    if (url.pathname === directory) return send(res, 200, {
+      machines: listedMachines(machines).filter(({ state }) => !["waiting", "expired"].includes(state)),
+    });
     const [, machineId, path] = /^\/v1\/chat-machines\/([^/]+)(\/.*)$/.exec(url.pathname) ?? ["", "default", url.pathname.slice(3)];
     const target = machines.get(machineId);
     if (!target) return send(res, 404, {});
     await handle(target, req, res, path, url.searchParams);
-  }, req => {
-    if (req.url === directory && req.headers.authorization === `Bearer ${operatorToken}`) return listing;
-  });
-  return { ...service, alpha, beta, legacy };
+  }
 }
 
-function machine(name, client) {
+function listedMachines(machines) {
+  return [...machines].map(([machineId, { name, state }]) => ({
+    machineId, name, state: machineId === "default" ? "configured" : state,
+  }));
+}
+
+function machine(name, client, { state = "connected", accountReady = true, existing = true } = {}) {
   const worktree = `${name} worktree`;
   const target = {
-    name, online: true, client, worktree, accountReady: true, streams: new Set(), events: [], creates: [], messages: [], answers: [],
-    agent: {
-      id: sharedId, client, state: "idle", updatedAt: "2026-01-01T00:00:00Z", workspace: { kind: "checkout", checkout: worktree },
-    },
+    name, state, client, worktree, accountReady, streams: new Set(), events: [], creates: [], messages: [], answers: [],
+    agent: existing ? agentOn({ client }, worktree) : undefined,
     setOnline(online) {
-      target.online = online;
+      target.state = online ? "connected" : "offline";
       if (!online) target.streams.forEach(stream => stream.end());
     },
     append(kind, fields) {
@@ -47,16 +58,26 @@ function machine(name, client) {
       target.streams.forEach(stream => stream.write(line));
     },
   };
-  target.append("message", { role: "assistant", text: `Transcript from ${worktree}` });
+  if (existing) seedTranscript(target);
   return target;
+}
+
+function seedTranscript(target) {
+  target.append("message", { role: "assistant", text: `Transcript from ${target.worktree}` });
+}
+
+function agentOn(spec, worktree) {
+  return { ...spec, id: sharedId, state: "idle", updatedAt: "2026-01-01T00:00:00Z",
+    workspace: { kind: "checkout", checkout: worktree } };
 }
 
 async function handle(target, req, res, path, query) {
   const proof = req.headers["x-forge-subscriber-token"] === subscriberToken;
   if (path === "/chat-metadata") return send(res, 200, { chats: [] });
   if (path === "/clients" && query.has("source") && !proof) return send(res, 403, {});
-  if (!target.online) return send(res, 503, { code: "machine_offline" });
+  if (target.state !== "connected") return send(res, 503, { code: "machine_offline" });
   if (path === "/clients") return readiness(target, res, query.has("source"));
+  if (path.startsWith("/clients/codex/sign-in")) return signIn(target, req, res, path, proof);
   return handleAgent(target, req, res, path, query, proof);
 }
 
@@ -71,6 +92,7 @@ async function handleAgent(target, req, res, path, query, proof) {
   if (path === session + "/messages") {
     const { text } = await readJSON(req);
     target.messages.push(text);
+    target.append("message", { role: "user", text });
     target.append("message", { role: "assistant", text: `Reply from ${agent.workspace.checkout}` });
     return send(res, 200, agent);
   }
@@ -83,19 +105,37 @@ async function handleAgent(target, req, res, path, query, proof) {
   return send(res, 404, {});
 }
 
-function readiness({ name, client, accountReady }, res, account) {
+function readiness({ client, accountReady }, res, account) {
   const source = account ? "account" : "saved";
-  const ready = name === "Alpha" ? account && accountReady : !account;
-  const clients = [{ client, source, state: ready ? "ready" : "needs_setup", deploymentKey: false, canSaveKey: true, canSignIn: false }];
+  const ready = client === "codex" ? account && accountReady : !account;
+  const clients = [{ client, source, state: ready ? "ready" : "needs_setup", deploymentKey: false,
+    canSaveKey: true, canSignIn: client === "codex" }];
   return send(res, 200, { clients });
+}
+
+function signIn(target, req, res, path, proof) {
+  if (!proof || req.headers.authorization !== `Bearer ${operatorToken}`) return send(res, 403, {});
+  if (path.endsWith("/start") && req.method === "POST") {
+    target.signInStarted = true;
+    return send(res, 200, { phase: "pending", instruction: `Approve synthetic Codex device code ${deviceCode(target)}.` });
+  }
+  if (path === "/clients/codex/sign-in" && req.method === "GET" && target.signInStarted) {
+    if (target.accountReady) return send(res, 200, { phase: "completed" });
+    return send(res, 200, { phase: "pending", instruction: `Approve synthetic Codex device code ${deviceCode(target)}.` });
+  }
+  return send(res, 404, {});
+}
+
+export function deviceCode({ name }) {
+  return `SYNTHETIC-${name.toUpperCase().replaceAll(" ", "-")}`;
 }
 
 async function create(target, req, res, proof) {
   const spec = await readJSON(req);
   if (spec.credentialSource === "account" && !proof) return send(res, 403, {});
+  if (!target.agent) seedTranscript(target);
   target.creates.push(spec);
-  target.agent = { ...spec, id: sharedId, state: "idle", updatedAt: "2026-01-01T00:00:00Z",
-    workspace: { kind: "checkout", checkout: target.worktree } };
+  target.agent = agentOn(spec, target.worktree);
   return send(res, 200, target.agent);
 }
 
@@ -105,4 +145,62 @@ function stream(target, res, after) {
   target.events.slice(after).forEach(line => res.write(line));
   target.streams.add(res);
   res.on("close", () => target.streams.delete(res));
+}
+
+function pairingFixture(machines) {
+  const pending = new Map();
+  const codes = [];
+
+  function issue(req, res, machineId) {
+    const enrollmentCode = `synthetic-enrollment-${machineId}-${codes.length + 1}`;
+    codes.push(enrollmentCode);
+    pending.set(machineId, enrollmentCode);
+    machines.get(machineId).state = "waiting";
+    return send(res, 200, {
+      machineId, enrollmentCode, expiresAt: new Date(Date.now() + 600_000).toISOString(),
+      instructions: workerInstructions(`http://${req.headers.host}/`),
+    });
+  }
+
+  async function handle(req, res) {
+    if (req.headers.authorization !== `Bearer ${operatorToken}` || req.headers["x-forge-subscriber-token"]) {
+      return send(res, 403, {});
+    }
+    if (req.url === setupMachines && req.method === "GET") {
+      return send(res, 200, { machines: listedMachines(machines).filter(({ machineId }) => machineId !== "default") });
+    }
+    if (req.url === setupMachines && req.method === "POST") {
+      const machineId = [alphaId, betaId].find(id => !machines.has(id));
+      if (!machineId) return send(res, 409, {});
+      const { name } = await readJSON(req);
+      machines.set(machineId, machine(name, "codex", { state: "waiting", accountReady: false, existing: false }));
+      return issue(req, res, machineId);
+    }
+    const [, machineId] = /^\/v1\/machines\/([^/]+)\/retry$/.exec(req.url) ?? [];
+    if (req.method === "POST" && machines.get(machineId)?.state === "expired") return issue(req, res, machineId);
+    return send(res, 404, {});
+  }
+
+  return {
+    handle, codes,
+    expire(machineId) {
+      assert.ok(pending.delete(machineId));
+      machines.get(machineId).state = "expired";
+    },
+    connect(machineId, code) {
+      assert.ok(pending.has(machineId));
+      assert.equal(pending.get(machineId), code);
+      pending.delete(machineId);
+      machines.get(machineId).setOnline(true);
+    },
+  };
+}
+
+export function workerInstructions(sinterGuildUrl) {
+  return {
+    compose: "services:\n  worker:\n    image: fixture/sinterguild-worker",
+    commands: "docker compose up -d",
+    prerequisites: ["Install Docker with Compose."],
+    sinterGuildUrl,
+  };
 }

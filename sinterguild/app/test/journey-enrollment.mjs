@@ -5,7 +5,7 @@ export async function createInvite(page, subscriberId) {
   await action(page, "Create subscriber invite").tap();
   await page.getByLabel("Stable subscriber ID").fill(subscriberId);
   const { inviteCode } = await submitEnrollment(page, "Create invite", `/api/setup${invitesPath}`);
-  const code = await copySecret(page, "Invite code", "Copy invite code", inviteCode);
+  const code = await assertCopied(page, "Invite code", "Copy invite code", inviteCode);
   await action(page, "Back to client setup").tap();
   return code;
 }
@@ -13,7 +13,7 @@ export async function createInvite(page, subscriberId) {
 export async function redeemInvite(page, inviteCode, origin) {
   await enterCode(page, inviteCode);
   const { subscriberToken } = await submitEnrollment(page, "Redeem invite", `/api/${origin}${redeemPath}`);
-  const saved = await copySecret(page, "Forge subscriber token", "Copy subscriber token", subscriberToken);
+  const saved = await assertCopied(page, "Forge subscriber token", "Copy subscriber token", subscriberToken);
   await action(page, origin === "chat" ? "Continue to chats" : "Continue to client setup").tap();
   await action(page, "Disconnect Forge subscriber").waitFor();
   assert.equal(await page.getByLabel("Forge subscriber token").count(), 0);
@@ -74,15 +74,15 @@ async function submitEnrollment(page, actionName, path) {
   return response.json();
 }
 
-async function copySecret(page, label, name, secret) {
-  assert.ok(secret);
+export async function assertCopied(page, label, name, expected) {
   const value = page.getByLabel(label);
   await value.waitFor();
-  assert.equal(await value.inputValue(), secret);
-  await action(page, name).tap();
-  await page.getByRole("status").getByText("Copied to clipboard.").waitFor();
+  assert.equal(await value.inputValue(), expected);
+  const copy = action(page, name);
+  await copy.tap();
+  await copy.locator("..").getByRole("status").getByText("Copied to clipboard.").waitFor();
   const copied = await page.evaluate(() => navigator.clipboard.readText());
-  assert.equal(copied, secret);
+  assert.equal(copied, expected);
   return copied;
 }
 

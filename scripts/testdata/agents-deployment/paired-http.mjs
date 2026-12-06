@@ -58,8 +58,9 @@ export async function exchange(method, path, options = {}) {
   const chunks = [];
   for await (const chunk of reply) chunks.push(chunk);
   const text = Buffer.concat(chunks).toString();
-  const want = options.status ?? 200;
-  assert.equal(reply.statusCode, want, method + " " + path);
+  const expected = [options.status ?? 200].flat();
+  assert(expected.includes(reply.statusCode),
+    method + " " + path + " returned HTTP " + reply.statusCode + ", expected " + expected.join(" or "));
   // Only an authorized enrollment reply or a pending device login may carry
   // its respective one-time code.
   const value = reply.headers["content-type"]?.startsWith("application/json") && text ? JSON.parse(text) : undefined;

@@ -25,6 +25,7 @@ async function login() {
   while (!existsSync("/fixture/approval/complete")) await delay(50);
   writeFileSync(authFile, JSON.stringify({
     auth_mode: "chatgpt",
+    fixture_profile_id: randomUUID(),
     tokens: { access_token: secret, refresh_token: secret + "-refresh", id_token: secret + "-id" },
   }), { mode: 0o600 });
 }
@@ -57,7 +58,8 @@ async function turn() {
   const exec = args.indexOf("exec");
   assert(exec >= 0);
   assert(home.includes("/credentials/") && home.includes("/account-"));
-  assert(JSON.parse(readFileSync(authFile)).tokens.access_token === secret);
+  const auth = JSON.parse(readFileSync(authFile));
+  assert(auth.tokens.access_token === secret && auth.fixture_profile_id);
   assert.equal(readFileSync("fixture.txt", "utf8"), "paired deployment fixture\n");
   const prompt = readFileSync(0, "utf8").trim();
   const resume = args[exec + 1] === "resume";
@@ -69,7 +71,7 @@ async function turn() {
   emit("turn.started");
   const answer = await ask("Confirm " + prompt);
   const revision = execFileSync("git", ["rev-parse", "HEAD"], { encoding: "utf8" }).trim();
-  const details = { prompt, answer, machine, session, resume, revision, cwd: process.cwd(), profile: home };
+  const details = { prompt, answer, machine, session, resume, revision, cwd: process.cwd(), profile: auth.fixture_profile_id };
   console.error(secret);
   emit("item.completed", {
     item: { id: "reply", type: "agent_message", text: JSON.stringify(details) + " " + secret },

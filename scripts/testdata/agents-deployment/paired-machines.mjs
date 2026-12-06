@@ -56,6 +56,7 @@ async function pair(enrollment, connection) {
   projects.push(project);
   await project.pair(enrollment.enrollmentCode, assertRedacted);
   await waitForMachine(project.id, "connected");
+  await waitFor("worker Agents to serve requests", () => accountState({ project }, "needs_setup"));
   const { identity, grant, local } = credentials(project);
   assert(identity.machineId === project.id && identity.origin === origin, "Persisted machine identity");
   [identity.machineToken, grant, ...local].forEach(rememberSecret);
@@ -69,7 +70,8 @@ function setupPath(machine) {
 }
 
 async function accountState(machine, want) {
-  const listing = await exchange("GET", setupPath(machine) + "/clients?source=account", { proof });
+  const listing = await exchange("GET", setupPath(machine) + "/clients?source=account", { proof, status: [200, 502, 503] });
+  if (!listing?.clients) return false;
   const codex = listing.clients.find(client => client.client === "codex");
   assert(codex?.source === "account" && codex.canSignIn, "Worker exposes Codex account setup");
   return codex.state === want;
@@ -135,7 +137,7 @@ async function openChat(machine, revision) {
   await exchange("GET", machine.path, { status: 403 });
   Object.assign(machine, await turn(machine, revision, 1));
   assert.match(machine.details.session, /^[a-f0-9-]{36}$/);
-  assert.match(machine.details.profile, /^\/agents-data\/credentials\/[^/]+\/account-/);
+  assert.match(machine.details.profile, /^[a-f0-9-]{36}$/);
 }
 
 async function assertAccessible(machine) {
@@ -158,11 +160,11 @@ async function recreate(first, second, revision) {
   first.project.assertNoPublishedPorts();
   assert(first.project.compose("ps", "-q").split("\n").every(id => !previous.includes(id)), "Worker containers were recreated");
   await waitForMachine(first.project.id, "connected");
+  await waitFor("recreated worker to reopen its approved profile", () => accountState(first, "ready"));
   const { identity, grant } = credentials(first.project);
   assert(identity.machineId === first.project.id && identity.machineToken === first.identity.machineToken &&
     grant === first.grant, "Recreated worker retained its machine identity and checkout grant");
   await assertAccessible(first);
-  assert(await accountState(first, "ready"), "Worker reopened its approved profile");
   await withTranscript(first.path, 0, proof, async (until, events) => {
     await until(event => event.seq === first.transcript.at(-1).seq);
     assert.deepEqual(events, first.transcript, "Reopened transcript");
@@ -206,10 +208,9 @@ async function run() {
     JSON.parse(central("exec", "-T", "git", "node", "/fixture/git.cjs", "seed"));
   assert(firstConnection && secondConnection && firstConnection !== secondConnection, "Seeded distinct Connector connections");
   await waitFor("Connector proxy registration", async () => {
-    const response = await exchange("GET", "/api/management/v1/connections", { token: operator });
-    return response.connections?.length === 2;
+    const response = await exchange("GET", "/connections", { token: proxy, status: [200, 401, 503] });
+    return response?.connections?.length === 2;
   });
-  await exchange("GET", "/connections", { token: proxy });
   await exchange("POST", machines, { proof, status: 401, body: { name: "Unauthorized worker" } });
   const expired = await enroll("Expired worker", firstConnection);
   expireEnrollment(expired.machineId);
@@ -231,7 +232,8 @@ async function run() {
   await createChat(first, secondConnection, 404);
   await openChat(first, revision);
   await openChat(second, revision);
-  assert(first.details.cwd !== second.details.cwd && first.details.session !== second.details.session, "Distinct worktrees and sessions");
+  assert(first.details.cwd !== second.details.cwd && first.details.session !== second.details.session &&
+    first.details.profile !== second.details.profile, "Distinct worktrees, sessions and approved profiles");
 
   await recreate(first, second, revision);
   console.log("ok: scoped checkout, independent approval, live input and transcript recovery");
@@ -257,7 +259,8 @@ try {
   // Avoid printing request bodies, Docker output or assertion values.
   const message = error.message.split("\n", 1)[0];
   assertRedacted(message, "test failure");
-  console.error("Paired deployment check failed at " + (error.stack?.split("\n").find(line => line.includes(" at ")) ?? "unknown location").trim());
+  const location = error.stack?.split("\n").find(line => line.trimStart().startsWith("at "));
+  console.error("Paired deployment check failed " + (location?.trim() ?? "at unknown location"));
   console.error(message);
   process.exitCode = 1;
 } finally {

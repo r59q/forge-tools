@@ -72,7 +72,8 @@ subscriber redeemed an invite from chat.
 
 1. Sign in as a management operator and open **Set up agent clients** →
    **Add a machine**. Enter a name, select any forge connections this
-   machine can fetch from, and choose **Generate instructions**.
+   machine can fetch from, and choose **Generate instructions**. Each
+   connection shows its ID, including connections without a name.
 2. On the machine, save the copied file as `compose.yaml` in its own
    directory. With Docker Engine, Compose v2 and Bash, run the copied
    commands there. Paste the separate enrollment code at the private

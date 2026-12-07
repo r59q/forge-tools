@@ -9,6 +9,7 @@ const alphaAddress = `#chat/${alphaId}/${sharedId}`;
 
 test("machine selection and bookmarks preserve the session through sign-in, reload and reconnect", { timeout: 35_000 }, async t => {
   const { url, chat } = await startFixture(t, machineChatFixture());
+  chat.beta.name = chat.alpha.name;
   const browser = await chromium.launch({ executablePath: process.env.CHROMIUM_EXECUTABLE });
   t.after(() => browser.close());
   const page = await browser.newPage();
@@ -71,9 +72,9 @@ async function createOnAlpha(page, chat) {
   await repository.check();
   assert.ok(await create.isDisabled());
   assert.equal(chat.requests.filter(({ url }) => url.includes("/clients?source=account")).length, 1, "only subscriber sign-in checked readiness");
-  await machine.selectOption(betaId);
+  await machine.selectOption({ label: `Alpha · ${betaId}` });
   await clientOption(page, "Claude Code · Saved API key").waitFor({ state: "attached" });
-  await machine.selectOption(alphaId);
+  await machine.selectOption({ label: `Alpha · ${alphaId}` });
   await clientOption(page, "Codex · Provider account").waitFor({ state: "attached" });
   assert.ok(await repository.isChecked());
   chat.alpha.accountReady = false;
@@ -108,7 +109,7 @@ async function openAccountBookmark(page, bookmark) {
 }
 
 async function switchHistory(page, url) {
-  await page.getByRole("button", { name: /claude code · same · Beta/i }).click();
+  await page.getByRole("button", { name: new RegExp(`claude code · same · Alpha · ${betaId}`, "i") }).click();
   await transcript(page, "Transcript from Beta worktree").waitFor();
   assert.equal(page.url(), `${url}/#chat/${betaId}/${sharedId}`);
   await page.getByRole("button", { name: /gemini · same/ }).click();

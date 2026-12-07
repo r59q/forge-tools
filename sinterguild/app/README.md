@@ -25,7 +25,8 @@ shared access. The repository selection only supplies choices for new chats.
 
 ## Choose a machine and reopen a chat
 
-When more than one machine is available, choose one in **New chat**. The
+When more than one machine is available, choose one in **New chat**.
+If names repeat, match the ID in the menu to the ID in **Machine connections**. The
 form checks that machine's shared clients and the connected subscriber's
 account clients. Switching machines keeps the chosen repository. Creation
 rechecks the selected client and billing method on the chosen machine.

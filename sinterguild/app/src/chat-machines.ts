@@ -26,7 +26,15 @@ export async function chatMachines(token: string, signal?: AbortSignal): Promise
       targets.set(machineId, { id: machineId, label: name });
     }
   }
-  return [...targets.values()];
+  const names = new Set<string>();
+  const repeated = new Set<string>();
+  for (const { label } of targets.values()) {
+    if (names.has(label)) repeated.add(label);
+    names.add(label);
+  }
+  return [...targets.values()].map(machine => repeated.has(machine.label)
+    ? { ...machine, label: `${machine.label} · ${machine.id}` }
+    : machine);
 }
 
 /** Read shared and subscriber billing choices for the selected machine. */

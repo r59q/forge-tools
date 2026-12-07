@@ -113,14 +113,14 @@ test("client setup scopes keys, readiness and Codex approval to the selected mac
   const delayed = delayedResponse();
   await setupMachineRoutes(page, calls, delayed);
   await connectSubscriber(page);
-  await chooseMachine(page, "Add a machine", "Build worker");
+  await chooseMachine(page, "Add a machine", first);
   await page.getByText("Account · Needs setup · Provider account").waitFor();
   await updateKeys(page);
   await action(page, "Start provider sign-in").click();
   await page.getByText(device, { exact: true }).waitFor();
   const poll = await delayed.request.promise;
   const cancelled = page.waitForEvent("requestfailed", request => request === poll);
-  await chooseMachine(page, "Back to machines", "Review worker");
+  await chooseMachine(page, "Back to machines", second);
   await cancelled;
   delayed.release.resolve();
   await page.getByText("Account · Ready · Provider account").waitFor();
@@ -144,10 +144,10 @@ test("switching machines cancels unfinished readiness checks", { timeout: 20_000
     }
     return route.fulfill({ json: { clients: [] } });
   });
-  await chooseMachine(page, "Add a machine", "Build worker");
+  await chooseMachine(page, "Add a machine", first);
   const old = await delayed.request.promise;
   const cancelled = page.waitForEvent("requestfailed", request => request === old);
-  await chooseMachine(page, "Back to machines", "Review worker");
+  await chooseMachine(page, "Back to machines", second);
   await cancelled;
   delayed.release.resolve();
   await page.getByRole("button", { name: "Refresh readiness" }).and(page.locator("button:enabled")).waitFor();
@@ -221,7 +221,7 @@ function delayedResponse() {
 function routeConnectedMachines(page) {
   return routePairings(page, route => route.fulfill({ json: { machines: [
     { machineId: first, name: "Build worker", state: "connected" },
-    { machineId: second, name: "Review worker", state: "connected" },
+    { machineId: second, name: "Build worker", state: "connected" },
   ] } }));
 }
 
@@ -263,11 +263,12 @@ async function connectSubscriber(page) {
   await action(page, "Disconnect Forge subscriber").waitFor();
 }
 
-async function chooseMachine(page, entry, name) {
+async function chooseMachine(page, entry, id) {
   await action(page, entry).click();
-  const row = page.locator(".machine-row").filter({ has: page.getByRole("heading", { name, exact: true }) });
+  const row = page.locator(".machine-row").filter({ has: page.getByText(id, { exact: true }) });
   await action(row, "Open client setup").click();
-  await page.getByText(`Client readiness for ${name}`).waitFor();
+  await page.getByText("Client readiness for Build worker").waitFor();
+  await page.getByText(id, { exact: true }).waitFor();
 }
 
 async function updateKeys(page) {

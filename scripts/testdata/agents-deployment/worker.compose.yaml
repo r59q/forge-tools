@@ -1,0 +1,31 @@
+# Test-only substitutions for the generated Compose file.
+services:
+  worker:
+    image: ${AGENTS_VOLUME_TEST_CHAT_IMAGE:?set by the test}
+    pull_policy: never
+    environment:
+      SSL_CERT_FILE: /fixture-ca.pem
+    volumes:
+      - ${AGENTS_VOLUME_TEST_DIR:?set by the test}/tls/cert.pem:/fixture-ca.pem:ro
+
+  agents:
+    image: ${AGENTS_VOLUME_TEST_IMAGE:?set by the test}
+    pull_policy: never
+    environment:
+      FORGE_AGENTS_CODEX_PATH: /fixture/paired-codex.cjs
+    volumes:
+      - ${AGENTS_VOLUME_TEST_DIR:?set by the test}/paired-codex.cjs:/fixture/paired-codex.cjs:ro
+      - ./approval:/fixture/approval:ro
+
+  checkouts:
+    image: ${AGENTS_VOLUME_TEST_CHECKOUTS_IMAGE:?set by the test}
+    pull_policy: never
+    environment:
+      SSL_CERT_FILE: /fixture-ca.pem
+    volumes:
+      - ${AGENTS_VOLUME_TEST_DIR:?set by the test}/tls/cert.pem:/fixture-ca.pem:ro
+
+networks:
+  default:
+    external: true
+    name: ${PAIRED_FIXTURE_NETWORK:?set by the test}

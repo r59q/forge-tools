@@ -24,37 +24,44 @@ services:
     restart: "no"
     ports: !reset []
 
+  broker:
+    image: ${AGENTS_VOLUME_TEST_BROKER_IMAGE:?set by the test}
+    pull_policy: never
+    restart: "no"
+
+  proxy:
+    image: ${AGENTS_VOLUME_TEST_PROXY_IMAGE:?set by the test}
+    pull_policy: never
+    restart: "no"
+
+  management:
+    image: ${AGENTS_VOLUME_TEST_MANAGEMENT_IMAGE:?set by the test}
+    pull_policy: never
+    restart: "no"
+
+  git:
+    image: ${AGENTS_VOLUME_TEST_IMAGE:?set by the test}
+    pull_policy: never
+    entrypoint: ["node", "/fixture/git.cjs"]
+    environment:
+      FORGE_BROKER_ADMIN_TOKEN: ${FORGE_BROKER_ADMIN_TOKEN:?set by the test}
+    volumes:
+      - ${AGENTS_VOLUME_TEST_DIR:?set by the test}/git.cjs:/fixture/git.cjs:ro
+
   nginx:
     image: nginx:1.28-alpine
+    pull_policy: never
     volumes:
       - ${AGENTS_VOLUME_TEST_FIXTURES:?set by the test}/nginx.conf:/etc/nginx/conf.d/default.conf:ro
       - ${AGENTS_VOLUME_TEST_DIR:?set by the test}/tls:/fixture/tls:ro
     ports:
       - "127.0.0.1::443"
     networks:
-      - proxy
-
-  worker:
-    image: ${AGENTS_VOLUME_TEST_CHAT_IMAGE:?set by the test}
-    pull_policy: never
-    entrypoint: ["/usr/local/bin/forge-chat-worker"]
-    environment:
-      FORGE_WORKER_GATEWAY_URL: https://nginx
-      FORGE_WORKER_AGENTS_URL: http://worker-agents:8080
-      SSL_CERT_FILE: /fixture-ca.pem
-    volumes:
-      - worker-data:/worker-data
-      - ${AGENTS_VOLUME_TEST_DIR:?set by the test}/tls/cert.pem:/fixture-ca.pem:ro
-      - ${AGENTS_VOLUME_TEST_DIR:?set by the test}/worker-token:/run/secrets/agents-token:ro
-    networks: [proxy, worker-local]
-
-  worker-agents:
-    image: ${AGENTS_VOLUME_TEST_IMAGE:?set by the test}
-    pull_policy: never
-    entrypoint: ["node", "/fixture/worker-agents.cjs"]
-    volumes:
-      - ${AGENTS_VOLUME_TEST_FIXTURES:?set by the test}/worker-agents.cjs:/fixture/worker-agents.cjs:ro
-    networks: [worker-local]
+      proxy:
+      paired-first:
+        aliases: ["${SINTER_HOSTNAME_PRIMARY:?set by the test}"]
+      paired-second:
+        aliases: ["${SINTER_HOSTNAME_PRIMARY:?set by the test}"]
 
   models:
     image: ${AGENTS_VOLUME_TEST_IMAGE:?set by the test}
@@ -67,13 +74,12 @@ services:
         aliases:
           - api.openai.com
 
-volumes:
-  worker-data:
-
 networks:
-  worker-local:
-    internal: true
   default:
     internal: true
   proxy:
     external: false
+  paired-first:
+    internal: true
+  paired-second:
+    internal: true

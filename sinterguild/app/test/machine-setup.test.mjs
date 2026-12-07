@@ -37,7 +37,10 @@ test("the public origin and expiry come from the deployment and enrollment", () 
 
 test("pairing commands bootstrap from private terminal input and preserve volumes", () => {
   const { commands } = machineSetup(enrollment, origin).instructions;
-  assert.equal(spawnSync("bash", ["-n"], { input: commands }).status, 0);
+  const script = /^bash <<'SINTERGUILD_ENROLL'\n([\s\S]+)\nSINTERGUILD_ENROLL$/.exec(commands);
+  assert.ok(script, "Run the enrollment script in Bash regardless of the current shell");
+  const syntax = spawnSync("bash", ["-n", "-c", script[1]], { encoding: "utf8" });
+  assert.equal(syntax.status, 0, syntax.stderr);
   assert.match(commands, new RegExp(`docker compose -p sinterguild-${enrollment.machineId} -f compose.yaml`));
   assert.match(commands, /set \+a \+x\n *set -e\n *set -o pipefail/);
   assert.match(commands, /compose pull worker\n *unset code\n *read/);

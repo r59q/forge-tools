@@ -3,7 +3,7 @@ import { isIP } from "node:net";
 
 const template = await readFile(new URL("./machine-compose.yaml", import.meta.url), "utf8");
 const prerequisites = [
-  "Docker Engine with the Docker Compose v2 plugin, permission to run Docker, and a Bash terminal.",
+  "Docker Engine with the Docker Compose v2 plugin, permission to run Docker, and Bash installed.",
   "Outbound HTTPS to GHCR, SinterGuild (including WebSocket upgrades), the deployment’s Connector proxy, and the providers you use.",
   "The SinterGuild administrator must complete the one-time worker and Connector ingress setup in deploy/prod/README.md.",
 ];
@@ -47,18 +47,18 @@ export function machineSetup({ machineId, enrollmentCode, expiresAt }, origin, e
 
 function pairCommands(machineId) {
   const project = `sinterguild-${machineId}`;
-  return `(
-  set +a +x
-  set -e
-  set -o pipefail
-  compose() { docker compose -p ${project} -f compose.yaml "$@"; }
-  compose pull worker
-  unset code
-  read -rsp 'Paste the enrollment code and press Enter: ' code </dev/tty
-  printf '\\n' >&2
-  printf '%s\\n' "$code" | compose run --rm --no-deps -T --name ${project}-enroll worker -enroll -replace
-  unset code
-  compose pull agents checkouts
-  compose up -d --force-recreate
-)`;
+  return `bash <<'SINTERGUILD_ENROLL'
+set +a +x
+set -e
+set -o pipefail
+compose() { docker compose -p ${project} -f compose.yaml "$@"; }
+compose pull worker
+unset code
+read -rsp 'Paste the enrollment code and press Enter: ' code </dev/tty
+printf '\\n' >&2
+printf '%s\\n' "$code" | compose run --rm --no-deps -T --name ${project}-enroll worker -enroll -replace
+unset code
+compose pull agents checkouts
+compose up -d --force-recreate
+SINTERGUILD_ENROLL`;
 }

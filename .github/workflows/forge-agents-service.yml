@@ -93,12 +93,14 @@ jobs:
       - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
         with:
           node-version: '24'
-      - run: docker build -f forge-agents/service/Dockerfile -t forge-agents-volume-test .
+      - id: agents-image
+        run: docker build -f forge-agents/service/Dockerfile -t forge-agents-volume-test .
       - name: Verify the pinned Claude credential modes
         run: docker run --rm -i --network none --entrypoint node forge-agents-volume-test < forge-agents/service/testdata/claude-image.cjs
       - name: Verify the pinned Gemini key mode
         run: docker run --rm -i --network none --entrypoint node forge-agents-volume-test < forge-agents/service/testdata/gemini-image.cjs
       - name: Verify configured and generated deployments through TLS ingress
+        if: ${{ !cancelled() && steps.agents-image.outcome == 'success' }}
         run: |
           docker build -f forge-chat/service/Dockerfile -t forge-chat-volume-test .
           docker build -f sinterguild/app/Dockerfile -t sinterguild-volume-test .

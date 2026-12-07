@@ -12,6 +12,16 @@ const exec = promisify(execFile);
 const key = "synthetic-gemini-image-key";
 const mcpToken = "synthetic-mcp-token";
 
+function reportFailure(error) {
+  const detail = [error.stack, error.stderr, error.stdout].filter(Boolean).join("\n");
+  if (process.env.GITHUB_ACTIONS === "true") {
+    const annotation = detail.replaceAll("%", "%25").replaceAll("\r", "%0D").replaceAll("\n", "%0A");
+    console.error("::error::" + annotation);
+    return;
+  }
+  console.error(detail);
+}
+
 async function reply(req, res, seen) {
   const body = await Array.fromAsync(req);
   if (req.url === "/mcp") {
@@ -58,7 +68,12 @@ async function configure(home) {
 
 async function probe(home) {
   const seen = {};
-  const server = createServer((req, res) => void reply(req, res, seen).catch(error => res.destroy(error)));
+  const server = createServer((req, res) => {
+    void reply(req, res, seen).catch(error => {
+      reportFailure(error);
+      res.destroy(error);
+    });
+  });
   server.listen(0, "127.0.0.1");
   await once(server, "listening");
   try {
@@ -99,6 +114,6 @@ async function probe(home) {
     await rm(home, { recursive: true, force: true });
   }
 })().catch(error => {
-  console.error(error.message);
+  reportFailure(error);
   process.exitCode = 1;
 });

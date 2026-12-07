@@ -98,7 +98,7 @@ jobs:
       - name: Verify the pinned Claude credential modes
         run: docker run --rm -i --network none --entrypoint node forge-agents-volume-test < forge-agents/service/testdata/claude-image.cjs
       - name: Verify the pinned Gemini key mode
-        run: docker run --rm -i --network none --entrypoint node forge-agents-volume-test < forge-agents/service/testdata/gemini-image.cjs
+        run: docker run --rm -i --network none -e GITHUB_ACTIONS --entrypoint node forge-agents-volume-test < forge-agents/service/testdata/gemini-image.cjs
       - name: Verify configured and generated deployments through TLS ingress
         if: ${{ !cancelled() && steps.agents-image.outcome == 'success' }}
         run: |

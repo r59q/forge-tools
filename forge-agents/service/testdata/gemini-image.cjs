@@ -2,7 +2,7 @@
 const assert = require("node:assert/strict");
 const { execFile } = require("node:child_process");
 const { once } = require("node:events");
-const { mkdtemp, mkdir, writeFile, rm } = require("node:fs/promises");
+const { access, constants, mkdtemp, mkdir, writeFile, rm } = require("node:fs/promises");
 const { createServer } = require("node:http");
 const { tmpdir } = require("node:os");
 const { join } = require("node:path");
@@ -11,6 +11,7 @@ const { promisify } = require("node:util");
 const exec = promisify(execFile);
 const key = "synthetic-gemini-image-key";
 const mcpToken = "synthetic-mcp-token";
+const settingsPath = "/etc/forge-agents/gemini.json";
 
 function reportFailure(error) {
   const detail = [error.stack, error.stderr, error.stdout].filter(Boolean).join("\n");
@@ -91,13 +92,14 @@ async function probe(home) {
       GEMINI_API_KEY: key, GOOGLE_GEMINI_BASE_URL: endpoint, GEMINI_API_KEY_AUTH_MECHANISM: "x-goog-api-key",
       GEMINI_CLI_CUSTOM_HEADERS: "", NO_BROWSER: "true", NODE_TLS_REJECT_UNAUTHORIZED: "1",
       HTTPS_PROXY: "", https_proxy: "", HTTP_PROXY: "", http_proxy: "",
-      GEMINI_CLI_SYSTEM_SETTINGS_PATH: "/etc/forge-agents/gemini.json",
+      GEMINI_CLI_SYSTEM_SETTINGS_PATH: settingsPath,
       FORGE_AGENTS_GEMINI_MCP_URL: endpoint + "/mcp",
       FORGE_AGENTS_GEMINI_MCP_TOKEN: mcpToken,
       FORGE_AGENTS_GEMINI_MCP_TIMEOUT: "10000",
     };
     assert.equal(process.getuid(), 65532);
     assert.equal(process.getgid(), 65532);
+    await access(settingsPath, constants.R_OK);
     assert.equal((await exec("gemini", ["--version"], { env, cwd: work })).stdout.trim(), "0.68.0");
     const result = exec("gemini", ["--output-format", "stream-json", "--approval-mode", "default", "--skip-trust",
       "--model", "gemini-2.5-flash"], { env, cwd: work, timeout: 30000 });

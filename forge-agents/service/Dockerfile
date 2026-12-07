@@ -37,11 +37,12 @@ RUN apk add --no-cache git ca-certificates ripgrep libgcc libstdc++ && \
       @google/gemini-cli@0.68.0 && \
     npm cache clean --force && \
     addgroup -g 65532 agent && adduser -D -u 65532 -G agent -h /home/agent agent
+# Create a searchable directory before COPY applies the settings file's mode.
+# Set /agents-data to 0700 before Docker uses it to initialize fresh volumes.
+RUN install -d -m 0755 -o 0 -g 0 /etc/forge-agents && \
+    install -d -m 0700 -o 65532 -g 65532 /agents-data
 COPY --from=build /out/forge-agents-service /usr/local/bin/forge-agents-service
 COPY --chown=0:0 --chmod=0644 forge-agents/service/gemini-settings.json /etc/forge-agents/gemini.json
-# Docker initializes fresh volumes from this directory. Set its mode here
-# because COPY of a directory's contents can create the destination as 0755.
-RUN install -d -m 0700 -o 65532 -g 65532 /agents-data
 VOLUME ["/agents-data"]
 # Client processes receive their own private HOME under the data volume.
 ENV HOME=/home/agent \

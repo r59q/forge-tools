@@ -23,8 +23,14 @@ function reportFailure(error) {
 }
 
 async function reply(req, res, seen) {
+  const isMCP = req.url === "/mcp";
+  if (isMCP && req.method !== "POST") {
+    res.writeHead(405, { allow: "POST" }).end();
+    return;
+  }
+
   const body = await Array.fromAsync(req);
-  if (req.url === "/mcp") {
+  if (isMCP) {
     assert.equal(req.headers.authorization, "Bearer " + mcpToken);
     const request = JSON.parse(Buffer.concat(body));
     if (request.method === "initialize") {
@@ -70,6 +76,7 @@ async function probe(home) {
   const seen = {};
   const server = createServer((req, res) => {
     void reply(req, res, seen).catch(error => {
+      seen.requestFailed = true;
       reportFailure(error);
       res.destroy(error);
     });

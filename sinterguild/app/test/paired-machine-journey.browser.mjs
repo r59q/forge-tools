@@ -43,7 +43,6 @@ test("two paired Codex machines keep separate chats through reopening and reconn
 
 async function openMachineSetup(page) {
   await signIn(page, "Management operator token", "Begin setup", operatorToken);
-  await page.getByLabel("Connection name (optional)").fill("Build forge");
   await signIn(page, "Access token", "Connect forge", forgeToken);
   await page.getByRole("checkbox", { name: new RegExp(target.path) }).check();
   await action(page, "Confirm selection").click();
@@ -53,7 +52,7 @@ async function openMachineSetup(page) {
 
 async function pairMachine(page, chat, id, name, { retry = false } = {}) {
   await page.getByLabel("Machine name").fill(name);
-  await page.getByRole("checkbox", { name: "Build forge" }).check();
+  await page.getByRole("checkbox", { name: target.sourceId, exact: true }).check();
   await action(page, "Generate instructions").click();
   const row = page.locator(".machine-row").filter({ has: page.getByRole("heading", { name, exact: true }) });
   await row.getByText("Waiting for machine", { exact: true }).waitFor();

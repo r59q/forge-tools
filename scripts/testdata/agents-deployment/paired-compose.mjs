@@ -24,11 +24,6 @@ export function central(...args) {
     "-f", production, "-f", join(fixtures, "compose.yaml"), ...args]);
 }
 
-export function withVolumes(container, code, ...args) {
-  return docker(["run", "--rm", "--pull", "never", "--network", "none",
-    "--volumes-from", container + ":ro", "--entrypoint", "node", agentsImage, "-e", code, ...args]);
-}
-
 export function expireEnrollment(machineId) {
   docker(["run", "--rm", "--pull", "never", "--network", "none",
     "--volumes-from", central("ps", "-q", "chat"), "--entrypoint", "node", agentsImage, "-e", `
@@ -77,6 +72,14 @@ exec "$PAIRED_FIXTURE_DOCKER" "$1" "$2" "$3" "$4" "$5" -f "$PAIRED_FIXTURE_OVERR
   compose(...args) {
     return docker(["compose", "-p", this.name, "-f", "compose.yaml",
       "-f", this.env.PAIRED_FIXTURE_OVERRIDE, ...args], { cwd: this.dir, env: this.env });
+  }
+
+  inspectWorkerData(code) {
+    // The worker also mounts a tmpfs and fixture CA. Inspect only its durable volumes.
+    const volumes = ["worker-data", "connector-auth", "machine-auth"].flatMap(name =>
+      ["--volume", `${this.name}_${name}:/${name}:ro`]);
+    return docker(["run", "--rm", "--pull", "never", "--network", "none", ...volumes,
+      "--entrypoint", "node", agentsImage, "-e", code]);
   }
 
   async pair(code, checkRedaction) {

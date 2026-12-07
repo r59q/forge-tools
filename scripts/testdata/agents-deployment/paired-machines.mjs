@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { randomBytes } from "node:crypto";
-import { central, expireEnrollment, withVolumes, WorkerProject } from "./paired-compose.mjs";
+import { central, expireEnrollment, WorkerProject } from "./paired-compose.mjs";
 import { assertRedacted, deviceCode, exchange, origin, rememberSecret, waitFor, withTranscript } from "./paired-http.mjs";
 
 const [configuredChat] = process.argv.slice(2);
@@ -38,7 +38,7 @@ function waitForMachine(machine, want) {
 }
 
 function credentials(project) {
-  return JSON.parse(withVolumes(project.compose("ps", "-q", "worker"), `
+  return JSON.parse(project.inspectWorkerData(`
     const { readFileSync } = require("node:fs");
     const read = path => readFileSync(path, "utf8").trim();
     console.log(JSON.stringify({

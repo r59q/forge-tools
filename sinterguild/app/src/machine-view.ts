@@ -125,7 +125,8 @@ class MachineView {
   private machineRow(machine: Machine): HTMLElement {
     const { machineId, name, state } = machine;
     const [label, detail] = connection[state];
-    const row = element("section", "machine-row", element("h3", "", name), element("p", "", this.checked ? label : "Status unavailable"));
+    const row = element("section", "machine-row", element("h3", "", name), element("small", "", machineId),
+      element("p", "", this.checked ? label : "Status unavailable"));
     if (this.checked) row.append(element("p", "", detail));
     const actions = element("div", "setup-actions");
     if (state === "connected" && this.checked) {
@@ -138,7 +139,7 @@ class MachineView {
     }
     if (state !== "revoked") {
       actions.append(button("Revoke pairing", () => {
-        if (window.confirm(`Revoke pairing for ${name}?`)) {
+        if (window.confirm(`Revoke pairing for ${name} (${machineId})?`)) {
           void this.mutate("revoke", () => this.api.revoke(machineId), machineId);
         }
       }));

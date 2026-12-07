@@ -25,7 +25,8 @@ shared access. The repository selection only supplies choices for new chats.
 
 ## Choose a machine and reopen a chat
 
-When more than one machine is available, choose one in **New chat**. The
+When more than one machine is available, choose one in **New chat**.
+If names repeat, match the ID in the menu to the ID in **Machine connections**. The
 form checks that machine's shared clients and the connected subscriber's
 account clients. Switching machines keeps the chosen repository. Creation
 rechecks the selected client and billing method on the chosen machine.
@@ -72,7 +73,8 @@ subscriber redeemed an invite from chat.
 
 1. Sign in as a management operator and open **Set up agent clients** →
    **Add a machine**. Enter a name, select any forge connections this
-   machine can fetch from, and choose **Generate instructions**.
+   machine can fetch from, and choose **Generate instructions**. Each
+   connection shows its ID, including connections without a name.
 2. On the machine, save the copied file as `compose.yaml` in its own
    directory. With Docker Engine, Compose v2 and Bash, run the copied
    commands there. Paste the separate enrollment code at the private

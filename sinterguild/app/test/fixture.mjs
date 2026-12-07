@@ -61,7 +61,7 @@ function managementFixture() {
       attempts.push(details);
       if (details.credential !== forgeToken) return send(res, 400, { message: `Rejected ${details.credential}` });
       const id = details.name === "Personal" ? personal.sourceId : target.sourceId;
-      const connection = { id, name: details.name, status: "ok" };
+      const connection = { id, name: details.name || undefined, status: "ok" };
       connections.push(connection);
       return send(res, 200, connection);
     }

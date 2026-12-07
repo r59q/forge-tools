@@ -55,7 +55,9 @@ class ClientSetup {
     this.notice.setAttribute("role", "status");
     this.error.setAttribute("role", "alert");
     this.element = element("main", "client-setup", element("h1", "", "Set up agent clients"));
-    if (options.machine) this.element.append(element("p", "", `Client readiness for ${options.machine.name}`));
+    if (options.machine) {
+      this.element.append(element("p", "", `Client readiness for ${options.machine.name}`), element("small", "", options.machine.machineId));
+    }
     this.element.append(this.actions, this.notice, this.error, this.cards);
   }
 

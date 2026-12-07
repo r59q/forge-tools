@@ -3,7 +3,7 @@ import { listConnections, managementTransport } from "./management.js";
 
 interface Connection {
   id: string;
-  name: string;
+  name?: string;
   status: string;
 }
 
@@ -34,12 +34,14 @@ async function showConnections(details: HTMLElement, operator: string, signal: A
 
 function isAvailable(value: unknown): value is Connection {
   const { id, name, status } = (value ?? {}) as Connection;
-  return status === "ok" && typeof name === "string" && typeof id === "string" && /^[A-Za-z0-9_-]{1,64}$/.test(id);
+  return status === "ok" && (name === undefined || typeof name === "string")
+    && typeof id === "string" && /^[A-Za-z0-9_-]{1,64}$/.test(id);
 }
 
 function choice({ id, name }: Connection): HTMLLabelElement {
   const input = element("input", "");
   input.type = "checkbox";
   input.value = id;
-  return element("label", "", input, ` ${name}`);
+  const label = name?.trim() ? `${name} · ${id}` : id;
+  return element("label", "", input, ` ${label}`);
 }

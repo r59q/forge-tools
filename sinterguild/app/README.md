@@ -101,11 +101,31 @@ Keep those volumes when recreating the containers.
 
 ## Build and test
 
-From this folder with Node.js 24 or newer:
+From this folder with Node.js 24, install the dependencies and start the
+Next.js development server with hot reload:
 
 ```sh
 npm ci --ignore-scripts
+npm run dev
+```
+
+For production, stop the development server and run:
+
+```sh
+npm run build
+npm start
+```
+
+The App Router exports a static shell. After hydration, the browser opens
+repository setup or chat sign-in from its saved selection and chat fragment.
+Both launch commands use the same API gateway. In production it also
+serves the exported HTML and bundles without a Next.js runtime.
+
+Run the checks against a fresh production build:
+
+```sh
 npm run lint
+npm run build
 npm test
 npx playwright install chromium
 npm run test:browser
@@ -115,7 +135,7 @@ Set `CHROMIUM_EXECUTABLE` to use an installed Chromium. The headless browser
 tests use deterministic management and chat services and synthetic
 enrollment responses.
 
-Run `npm start` after building. By default the app listens at
+By default the app listens at
 `http://127.0.0.1:8098/` and forwards to the management and chat ports
 published by the full-stack example. Stop the Compose SinterGuild container
 first to free that port, or choose another local port.

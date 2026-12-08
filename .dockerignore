@@ -6,6 +6,8 @@
 **/.env.*
 **/bin
 **/dist
+sinterguild/app/.next
+sinterguild/app/out
 **/node_modules
 **/*.db
 **/*.db-*

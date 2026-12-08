@@ -32,6 +32,8 @@ test("machine selection and bookmarks preserve the session through sign-in, relo
   assert.deepEqual(chat.beta.messages, []);
 
   const fresh = await browser.newPage();
+  const errors = [];
+  fresh.on("pageerror", error => errors.push(error.message));
   fresh.setDefaultTimeout(5_000);
   await fresh.goto(bookmark);
   assert.equal(await fresh.evaluate(() => localStorage.length), 0);
@@ -43,6 +45,7 @@ test("machine selection and bookmarks preserve the session through sign-in, relo
   await reopenOffline(fresh, chat);
   assert.equal(fresh.url(), bookmark);
   assert.equal(chat.alpha.creates.length, 1, "opening a bookmark never creates a replacement worktree");
+  assert.deepEqual(errors, [], "the bookmarked shell hydrates and restores browser history");
   assert.deepEqual(chat.beta.answers, []);
   assert.deepEqual(chat.legacy.messages, []);
   assert.ok(chat.requests.every(({ url }) => !url.includes(chatToken) && !url.includes(subscriberToken)));

@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { readChatAddress } from "../dist/web/sinterguild/app/src/chat-navigation.js";
+import { readChatAddress } from "../src/chat-navigation.ts";
 
 test("bookmarks accept only public machine and local agent identifiers", () => {
   const machineId = "a".repeat(32);

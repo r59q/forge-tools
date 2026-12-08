@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { MachineAPI } from "../dist/web/sinterguild/app/src/machine-api.js";
+import { MachineAPI } from "../src/machine-api.ts";
 
 const machineId = "a".repeat(32);
 const expiresAt = "2026-01-01T10:00:00Z";

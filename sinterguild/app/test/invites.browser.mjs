@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { chromium } from "playwright";
-import { repositorySelectionKey } from "../dist/web/sinterguild/connection/src/repository-selection.js";
+import { repositorySelectionKey } from "../../connection/src/repository-selection.ts";
 import { chatToken, operatorToken, startFixture, subscriberToken, target } from "./fixture.mjs";
 import { assertEnrollment, assertPrivate, observeURLs, redeemInvite } from "./journey-enrollment.mjs";
 

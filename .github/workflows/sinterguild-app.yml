@@ -5,6 +5,7 @@ on:
     branches: [master]
     paths:
       - sinterguild/app/**
+      - examples/fullstack/compose.yaml
       - sinterguild/connection/package.json
       - sinterguild/connection/src/**
       - forge-chat/frontend/package.json
@@ -16,6 +17,7 @@ on:
   pull_request:
     paths:
       - sinterguild/app/**
+      - examples/fullstack/compose.yaml
       - sinterguild/connection/package.json
       - sinterguild/connection/src/**
       - forge-chat/frontend/package.json
@@ -51,6 +53,32 @@ jobs:
       - run: npm test
       - run: npx playwright install --with-deps chromium
       - run: npm run test:browser
+
+  compose:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    defaults:
+      run:
+        working-directory: examples/fullstack
+    env:
+      FORGE_CHAT_TOKEN: synthetic-compose-chat-token
+      SINTERGUILD_TEST_URL: http://127.0.0.1:8098
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: '24'
+      - run: ./init-env.sh
+      - run: docker compose up --build -d chat sinterguild
+      - name: Verify same-origin Chat forwarding
+        run: |
+          curl --retry 20 --retry-delay 1 --retry-all-errors -fsS \
+            -H "Authorization: Bearer $FORGE_CHAT_TOKEN" "$SINTERGUILD_TEST_URL/api/chat/v1/chat-metadata" |
+            jq -e '(.chats | type) == "array"'
+      - name: Verify the served shell and bundles
+        run: node --test ../../sinterguild/app/test/product.test.mjs
 
   image:
     if: github.event_name == 'pull_request'

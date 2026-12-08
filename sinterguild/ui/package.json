@@ -26,6 +26,7 @@
   "scripts": {
     "build": "tsc -p tsconfig.build.json && tailwindcss -i src/styles.css -o dist/styles.css --minify",
     "lint": "eslint .",
+    "preview": "vite --config preview/vite.config.mjs",
     "test": "npm run build && node --test test/*.test.mjs"
   },
   "peerDependencies": {
@@ -39,6 +40,7 @@
   },
   "devDependencies": {
     "@tailwindcss/cli": "4.3.5",
+    "@tailwindcss/vite": "4.3.5",
     "@types/react": "19.3.3",
     "@types/react-dom": "19.3.0",
     "@typescript-eslint/parser": "8.72.1",

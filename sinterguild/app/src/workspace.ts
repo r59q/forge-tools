@@ -6,48 +6,60 @@ import { acceptChatSubscriber, chatMachines, chatReadiness, checkedCreate } from
 import { chatNavigation } from "./chat-navigation.js";
 import { mountClientSetup } from "./client-setup.js";
 import type { ClientStatus } from "./client-status.js";
-import { mountInviteCreation, mountInviteRedemption } from "./invite-view.js";
+import type { InviteRedemptionOptions } from "./invite-view.js";
 import type { Machine } from "./machine-api.js";
 import { mountMachines } from "./machine-view.js";
 import { listConnections, managementTransport } from "./management.js";
 import { SetupAPI, setupDenied } from "./setup-api.js";
-import { mountSignIn } from "./sign-in.js";
+import type { SignInOptions } from "./sign-in.js";
+
+/** Views opened by the workspace and the data each needs to render. */
+export type WorkspaceScreen =
+  | { view: "sign-in"; options: SignInOptions }
+  | { view: "create-invite"; operator: string; back: () => void }
+  | ({ view: "redeem-invite" } & InviteRedemptionOptions)
+  | { view: "legacy"; mount: (root: HTMLElement) => () => void }
+  | { view: "refreshing" };
 
 /** Own client setup and chat navigation for the selected repositories. */
 export class Workspace {
   private chatToken?: string;
   private machines: ChatMachine[] = [];
   private subscriber?: string;
-  private leave?: () => void;
+  private refresh?: AbortController;
 
   constructor(
-    private readonly root: HTMLElement,
+    private readonly show: (screen: WorkspaceScreen) => void,
     private readonly repositories: readonly RepositoryIdentity[],
+    private readonly signedOut: () => void,
     private operator?: string,
     private readonly repositorySetup?: () => void,
   ) {}
 
   /** Open the chat bearer prompt with a link to client setup. */
   signIn(): void {
-    this.clearView();
     const alternates = [{ label: "Set up agent clients", open: () => this.setup() }];
     if (this.repositorySetup) alternates.push({ label: "Back to repository setup", open: this.repositorySetup });
-    mountSignIn(this.root, {
+    this.prompt({
       label: "Chat service token",
       description: this.repositorySetup
         ? "Connect a subscriber or open existing chats. To create a repository chat, complete repository setup first."
         : undefined,
       action: "Open chats",
       alternates,
-      open: async token => {
+      open: async (token, signal) => {
+        let machines: ChatMachine[];
         try {
           // The machine directory also accepts operator access. Require chat access here.
-          await httpChat({ baseURL: "/api/chat", token: () => token }).metadata(AbortSignal.timeout(10_000));
-          this.machines = await chatMachines(token);
+          const scope = AbortSignal.any([signal, AbortSignal.timeout(10_000)]);
+          await httpChat({ baseURL: "/api/chat", token: () => token }).metadata(scope);
+          machines = await chatMachines(token, signal);
         } catch (error) {
           if (error instanceof ChatRequestError && [401, 403].includes(error.status)) return false;
           throw error;
         }
+        signal.throwIfAborted();
+        this.machines = machines;
         this.chatToken = token;
         this.chats(token);
         return true;
@@ -61,20 +73,16 @@ export class Workspace {
   }
 
   private openClientSetup(onboarding: boolean, machine?: Machine): void {
-    this.clearView();
     const operator = this.operator;
     if (!operator) {
       this.operatorSignIn(onboarding);
       return;
     }
     const backToSetup = () => this.openClientSetup(onboarding, machine);
-    this.leave = mountClientSetup(this.root, {
+    this.mount(root => mountClientSetup(root, {
       operator, subscriber: this.subscriber, onboarding, machine,
       openMachines: () => this.openMachines(operator, onboarding),
-      createInvite: () => {
-        this.clearView();
-        this.leave = mountInviteCreation(this.root, operator, backToSetup);
-      },
+      createInvite: () => this.show({ view: "create-invite", operator, back: backToSetup }),
       connectSubscriber: () => this.subscriberSignIn(operator, "setup", backToSetup, machine?.machineId),
       disconnectSubscriber: () => {
         this.subscriber = undefined;
@@ -82,24 +90,23 @@ export class Workspace {
       },
       changeOperator: () => this.operatorSignIn(onboarding),
       back: () => this.resumeChats(),
-    });
+    }));
   }
 
   private openMachines(operator: string, onboarding: boolean): void {
-    this.clearView();
-    this.leave = mountMachines(this.root, {
+    this.mount(root => mountMachines(root, {
       operator, back: () => this.setup(onboarding), openSetup: machine => this.openClientSetup(onboarding, machine),
-    });
+    }));
   }
 
   private operatorSignIn(onboarding: boolean): void {
-    this.clearView();
-    mountSignIn(this.root, {
+    this.prompt({
       label: "Management operator token",
       action: "Open client setup",
       alternates: [{ label: "Back", open: () => this.operator ? this.setup(onboarding) : this.resumeChats() }],
-      open: async token => {
-        if (!await listConnections(managementTransport(token))) return false;
+      open: async (token, signal) => {
+        if (!await listConnections(managementTransport(token), signal)) return false;
+        signal.throwIfAborted();
         this.operator = token;
         this.setup(onboarding);
         return true;
@@ -107,17 +114,18 @@ export class Workspace {
     });
   }
 
-  private subscriberSignIn(bearer: string, origin: "chat" | "setup", back: () => void, machineId?: string): void {
-    this.clearView();
+  private subscriberSignIn(bearer: string, origin: InviteRedemptionOptions["origin"], back: () => void, machineId?: string): void {
     const connect = (token: string) => {
       this.subscriber = token;
       back();
     };
     const redeem = () => {
-      const returnToSignIn = () => this.subscriberSignIn(bearer, origin, back, machineId);
-      this.leave = mountInviteRedemption(this.root, bearer, origin, connect, returnToSignIn);
+      this.show({
+        view: "redeem-invite", bearer, origin, connect,
+        back: () => this.subscriberSignIn(bearer, origin, back, machineId),
+      });
     };
-    mountSignIn(this.root, {
+    this.prompt({
       heading: "Connect Forge subscriber",
       label: "Forge subscriber token",
       description: "Enter your saved subscriber token or redeem an invite from your operator.",
@@ -126,11 +134,12 @@ export class Workspace {
         { label: "Redeem invite", open: redeem },
         { label: origin === "setup" ? "Back to client setup" : "Back to chats", open: back },
       ],
-      open: async token => {
+      open: async (token, signal) => {
         const accepted = origin === "chat"
-          ? await acceptChatSubscriber(bearer, token, this.subscriberMachines())
-          : await acceptAccess(() => new SetupAPI(bearer, undefined, machineId).listing(token));
+          ? await acceptChatSubscriber(bearer, token, this.subscriberMachines(), signal)
+          : await acceptAccess(() => new SetupAPI(bearer, signal, machineId).listing(token));
         if (!accepted) return false;
+        signal.throwIfAborted();
         connect(token);
         return true;
       },
@@ -143,18 +152,22 @@ export class Workspace {
       this.signIn();
       return;
     }
-    this.clearView();
-    this.root.textContent = "Refreshing machines…";
-    const abort = new AbortController();
-    this.leave = () => abort.abort();
-    void chatMachines(token, abort.signal).catch(() => this.machines).then(machines => {
-      if (abort.signal.aborted) return;
+    this.show({ view: "refreshing" });
+    this.refresh?.abort();
+    const refresh = this.refresh = new AbortController();
+    void chatMachines(token, refresh.signal).catch(() => this.machines).then(machines => {
+      if (refresh.signal.aborted) return;
+      this.refresh = undefined;
       this.machines = machines;
       this.chats(token);
     });
   }
 
   private chats(token: string): void {
+    this.mount(root => this.mountChats(root, token));
+  }
+
+  private mountChats(root: HTMLElement, token: string): () => void {
     const subscriber = this.subscriber;
     const machineIds = this.machines.map(({ id }) => id).filter(id => id !== defaultMachine);
     const provider = httpChat({ baseURL: "/api/chat", token: () => token, subscriberToken: () => subscriber ?? "", machineIds });
@@ -163,17 +176,17 @@ export class Workspace {
       button("Set up agent clients", () => this.setup(), "open-setup"),
       this.subscriberAction(token),
       button("Sign out", () => {
-        this.chatToken = this.operator = this.subscriber = undefined;
-        this.signIn();
+        this.dispose();
+        this.signedOut();
       }, "sign-out"),
     );
     const host = element("div", "chat-host");
-    this.leave = mountChat(host, guarded, {
+    root.replaceChildren(actions, host);
+    return mountChat(host, guarded, {
       repositories: this.repositories,
       machines: { choices: this.machines, readiness: (id, signal) => chatReadiness(token, id, signal, subscriber) },
       navigation: chatNavigation,
     });
-    this.root.replaceChildren(actions, host);
   }
 
   private subscriberMachines(): string[] {
@@ -193,14 +206,19 @@ export class Workspace {
     }, "subscriber");
   }
 
-  /** Release streams and polling when the shell unmounts the workspace. */
+  /** Clear in-memory access and cancel any pending directory refresh. */
   dispose(): void {
-    this.clearView();
+    this.refresh?.abort();
+    this.chatToken = this.operator = this.subscriber = undefined;
+    this.machines = [];
   }
 
-  private clearView(): void {
-    this.leave?.();
-    this.leave = undefined;
+  private prompt(options: SignInOptions): void {
+    this.show({ view: "sign-in", options });
+  }
+
+  private mount(mount: (root: HTMLElement) => () => void): void {
+    this.show({ view: "legacy", mount });
   }
 }
 

@@ -52,13 +52,16 @@ export async function chatReadiness(token: string, machineId: string, signal: Ab
 }
 
 /** Verify subscriber proof on a reachable chat destination. */
-export async function acceptChatSubscriber(token: string, subscriber: string, machines: readonly string[]): Promise<boolean> {
+export async function acceptChatSubscriber(
+  token: string, subscriber: string, machines: readonly string[], signal?: AbortSignal,
+): Promise<boolean> {
   let failure: unknown;
   for (const machineId of new Set(machines)) {
     try {
-      await new SetupAPI(token, undefined, machineId).listing(subscriber);
+      await new SetupAPI(token, signal, machineId).listing(subscriber);
       return true;
     } catch (error) {
+      signal?.throwIfAborted();
       if (setupDenied(error)) return false;
       // Chat verifies subscriber proof before checking for a live machine connection.
       if (error instanceof SetupError && error.offline) return true;

@@ -33,6 +33,9 @@ function copyField(label: string, value: string, signal: AbortSignal, multiline 
   signal.addEventListener("abort", () => { input.value = ""; }, { once: true });
   const status = element("span", "copy-status");
   status.setAttribute("role", "status");
-  const copy = button(`Copy ${label.toLowerCase()}`, () => void copyValue(input, status, signal));
+  const copy = button(`Copy ${label.toLowerCase()}`, async () => {
+    const feedback = await copyValue(input, signal);
+    if (feedback) status.textContent = feedback.message;
+  });
   return element("div", "machine-copy", field(label, input), copy, status);
 }

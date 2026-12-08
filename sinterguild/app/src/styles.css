@@ -1,14 +1,32 @@
-.forge-chat-app .sign-in {
-  padding: clamp(1rem, 5vw, 2rem);
+body {
+  margin: 0;
+  color: var(--color-foreground);
+  background: var(--color-background);
+  font: 15px/1.5 var(--font-sans);
 }
 
-.forge-chat-app .sign-in .copy-status:empty { display: none; }
+.access-panel {
+  box-sizing: border-box;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 1rem;
+  width: min(26rem, calc(100% - 2rem));
+  margin: min(12vh, 7rem) auto 1rem;
+  padding: clamp(1rem, 5vw, 2rem);
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-panel);
+  background: var(--color-card);
+}
 
-.forge-chat-app :is(.sign-in input, .sign-in button, .app-actions button, .client-setup input, .client-setup button) {
+.access-panel h1, .access-panel p { margin: 0; }
+.access-panel h1 { font-size: 1.65rem; line-height: 1.2; }
+.access-panel h1:focus-visible { outline: 2px solid var(--color-ring); outline-offset: 2px; }
+
+.forge-chat-app :is(.app-actions button, .client-setup input, .client-setup button) {
   min-height: 44px;
 }
 
-.forge-chat-app :is(.sign-in input, .client-setup input) {
+.forge-chat-app .client-setup input {
   font-size: max(1rem, 16px);
 }
 

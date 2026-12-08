@@ -1,208 +1,211 @@
-import { button, element } from "../../../forge-chat/frontend/src/dom.js";
-import { clientLabels, readyClients } from "./client-status.js";
+import { clientLabels } from "./client-status.js";
 import type { Client, ClientStatus } from "./client-status.js";
-import type { Machine } from "./machine-api.js";
 import { SetupAPI, SetupError, setupDenied } from "./setup-api.js";
-import type { SignInProgress } from "./setup-api.js";
-import { clientCard } from "./setup-view.js";
+import type { KeyAction, ProviderAction, SharedSource, SignInProgress } from "./setup-api.js";
 
-interface SetupOptions {
+interface SetupScope {
   operator: string;
   subscriber?: string;
-  onboarding: boolean;
-  machine?: Machine;
-  openMachines: () => void;
-  createInvite: () => void;
-  connectSubscriber: () => void;
-  disconnectSubscriber: () => void;
-  changeOperator: () => void;
-  back: () => void;
+  machineId?: string;
 }
 
-const phases = {
-  pending: "Provider sign-in is pending.",
-  completed: "Provider sign-in completed.",
-  cancelled: "Provider sign-in was cancelled.",
-  expired: "Provider sign-in expired. Start again to retry.",
-  denied: "The provider denied sign-in. Start again to retry.",
+/** Readiness, progress and feedback for a single client setup screen. */
+export interface SetupState {
+  shared?: ClientStatus[];
+  account: ClientStatus[];
+  subscriberVerified: boolean;
+  active?: { client: Client; progress: SignInProgress };
+  working?: string;
+  feedbackClient?: Client;
+  notice?: { title: string; tone: "pending" | "neutral" | "success" | "error" };
+  error?: string;
+}
+
+const keyFeedback = {
+  verify: ["Verifying API key…", "API key verified. Enter it again to save it."],
+  save: ["Saving API key…", "API key saved."],
+  remove: ["Removing saved API key…", "Saved API key removed."],
+} as const;
+const providerWork = {
+  start: "Starting provider sign-in…",
+  cancel: "Cancelling provider sign-in…",
+  "sign-out": "Signing out of provider account…",
 };
+const phases = {
+  pending: { title: "Provider sign-in is pending.", tone: "pending" },
+  completed: { title: "Provider sign-in completed.", tone: "success" },
+  cancelled: { title: "Provider sign-in was cancelled.", tone: "neutral" },
+  expired: { title: "Provider sign-in expired. Start again to retry.", tone: "error" },
+  denied: { title: "The provider denied sign-in. Start again to retry.", tone: "error" },
+} as const;
 
-/** Present the client setup screen for a management operator. */
-export function mountClientSetup(root: HTMLElement, options: SetupOptions): () => void {
-  const view = new ClientSetup(options);
-  root.replaceChildren(view.element);
-  void view.refresh();
-  return () => view.dispose();
-}
-
-class ClientSetup {
+/** Coordinate the setup API and polling for one operator, subscriber and machine. */
+export class ClientSetupSession {
   private readonly scope = new AbortController();
   private readonly api: SetupAPI;
-  private readonly cards = element("div", "setup-clients");
-  private readonly actions = element("div", "setup-actions");
-  private readonly notice = element("p", "", "");
-  private readonly error = element("p", "chat-error");
-  readonly element: HTMLElement;
-  private shared: ClientStatus[] = [];
-  private account: ClientStatus[] = [];
-  private active?: { client: Client; progress: SignInProgress };
+  private state: SetupState = { account: [], subscriberVerified: false };
   private timer?: ReturnType<typeof setTimeout>;
-  private busy = false;
-  private subscriberVerified = false;
+  private poll?: AbortController;
 
-  constructor(private readonly options: SetupOptions) {
-    this.api = new SetupAPI(options.operator, this.scope.signal, options.machine?.machineId);
-    this.notice.setAttribute("role", "status");
-    this.error.setAttribute("role", "alert");
-    this.element = element("main", "client-setup", element("h1", "", "Set up agent clients"));
-    if (options.machine) {
-      this.element.append(element("p", "", `Client readiness for ${options.machine.name}`), element("small", "", options.machine.machineId));
-    }
-    this.element.append(this.actions, this.notice, this.error, this.cards);
+  constructor(private readonly options: SetupScope, private readonly publish: (state: SetupState) => void) {
+    this.api = new SetupAPI(options.operator, this.scope.signal, options.machineId);
   }
 
+  /** Abort this screen's requests and stop its polling timer. */
   dispose(): void {
     this.scope.abort();
-    clearTimeout(this.timer);
+    this.stopPolling();
   }
 
+  /** Read the shared and, when connected, subscriber-specific client listings. */
   async refresh(): Promise<void> {
-    await this.run(() => this.load());
+    if (this.pending) return;
+    await this.run("Checking client readiness…", () => this.load());
+  }
+
+  /** Verify, save or remove an API key in the selected machine's shared scope. */
+  async key(client: Client, action: KeyAction, key?: string): Promise<void> {
+    if (this.pending) return;
+    const [working, title] = keyFeedback[action];
+    await this.run(working, async () => {
+      try {
+        await this.api.key(client, action, key);
+      } catch (error) {
+        this.reportError(error, action !== "remove");
+        return;
+      }
+      this.update({ notice: { title: `${clientLabels[client]} · ${title}`, tone: "success" } });
+      if (action !== "verify") await this.load();
+    }, client);
+  }
+
+  /** Choose which API key supplies shared billing and reload readiness. */
+  async source(client: Client, source: SharedSource): Promise<void> {
+    if (this.pending) return;
+    await this.run("Changing shared billing method…", async () => {
+      await this.api.source(client, source);
+      this.update({ notice: { title: `${clientLabels[client]} · Shared billing method updated.`, tone: "success" } });
+      await this.load();
+    }, client);
+  }
+
+  /** Advance the provider flow for the verified subscriber or check its progress. */
+  async native(client: Client, action?: ProviderAction): Promise<void> {
+    const { subscriber } = this.options;
+    if (!subscriber || !this.state.subscriberVerified || this.state.working || this.scope.signal.aborted) return;
+    if (this.pending && (this.state.active?.client !== client || action && action !== "cancel")) return;
+    this.stopPolling();
+    await this.run(action ? providerWork[action] : "Checking provider sign-in…", async () => {
+      const progress = await this.api.native(client, subscriber, action).catch(error => this.nativeError(error, client));
+      if (!progress || this.scope.signal.aborted) return;
+      this.acceptProgress(client, subscriber, progress, action);
+      if (progress.phase !== "pending") await this.load();
+    }, client);
+  }
+
+  private get pending(): boolean {
+    return this.state.active?.progress.phase === "pending";
   }
 
   private async load(): Promise<void> {
-    this.subscriberVerified = false;
-    this.shared = [];
-    this.account = [];
-    const shared = await this.api.listing();
-    this.scope.signal.throwIfAborted();
-    this.shared = shared;
-    if (this.options.subscriber) {
-      const account = await this.api.listing(this.options.subscriber);
+    const { subscriber } = this.options;
+    let shared: ClientStatus[] = [];
+    try {
+      shared = await this.api.listing();
       this.scope.signal.throwIfAborted();
-      this.account = account;
-      this.subscriberVerified = true;
+      const account = subscriber ? await this.api.listing(subscriber) : [];
+      this.update({ shared, account, subscriberVerified: Boolean(subscriber) });
+    } catch (error) {
+      this.update({ shared, account: [], subscriberVerified: false });
+      throw error;
     }
   }
 
-  private async run(action: () => Promise<void>, keyAction = false, poll = false): Promise<boolean> {
-    if (this.busy || this.scope.signal.aborted) return false;
-    this.busy = true;
-    if (!poll) {
-      this.error.textContent = "";
-      this.notice.textContent = "";
-      this.render();
-    }
+  private async run(working: string, action: () => Promise<void>, feedbackClient?: Client): Promise<void> {
+    if (this.state.working || this.scope.signal.aborted) return;
+    this.update({ working, feedbackClient, error: undefined, notice: undefined });
     try {
       await action();
-      return !this.scope.signal.aborted;
     } catch (error) {
-      if (!this.scope.signal.aborted) this.reportError(error, keyAction);
-      return false;
+      this.reportError(error);
     } finally {
-      this.busy = false;
-      if (!this.scope.signal.aborted && !poll) this.render();
+      this.update({ working: undefined });
     }
   }
 
-  private reportError(error: unknown, keyAction: boolean): void {
-    if (this.options.machine && error instanceof SetupError && error.status === 503) {
-      this.shared = this.account = [];
-      this.active = undefined;
-      this.subscriberVerified = false;
-      this.notice.textContent = "";
-      this.error.textContent = "The machine is disconnected or unavailable. Check machine connections, then refresh readiness.";
-      return;
-    }
-    this.error.textContent = errorMessage(error, keyAction);
-  }
-
-  private async key(client: Client, action: "verify" | "save" | "remove", key?: string): Promise<void> {
-    const success = await this.run(() => this.api.key(client, action, key), action !== "remove");
-    if (!success) return;
-    if (action !== "verify") await this.refresh();
+  private update(patch: Partial<SetupState>): void {
     if (this.scope.signal.aborted) return;
-    const messages = { verify: "API key verified. Enter it again to save it.", save: "API key saved.", remove: "Saved API key removed." };
-    this.notice.textContent = `${clientLabels[client]} · ${messages[action]}`;
+    this.state = { ...this.state, ...patch };
+    this.publish(this.state);
   }
 
-  private async source(client: Client, value: "saved" | "environment"): Promise<void> {
-    if (await this.run(() => this.api.source(client, value))) await this.refresh();
+  private acceptProgress(client: Client, subscriber: string, progress: SignInProgress, action?: ProviderAction): void {
+    const status = action === "sign-out" && progress.phase === "cancelled"
+      ? { title: "Provider account signed out.", tone: "success" } as const
+      : phases[progress.phase];
+    this.update({
+      active: { client, progress },
+      notice: { ...status, title: `${clientLabels[client]} · ${status.title}` },
+    });
+    if (progress.phase === "pending") {
+      this.timer = setTimeout(() => void this.pollProgress(client, subscriber), 2_000);
+    }
   }
 
-  private async native(client: Client, action?: "start" | "cancel" | "sign-out", poll = false): Promise<void> {
-    const subscriber = this.options.subscriber;
-    if (!subscriber || !this.subscriberVerified || this.busy || this.scope.signal.aborted) return;
-    clearTimeout(this.timer);
-    const previous = this.active?.progress;
-    const ok = await this.run(async () => {
-      let progress: SignInProgress;
-      try {
-        progress = await this.api.native(client, subscriber, action);
-      } catch (error) {
-        if (setupDenied(error)) this.active = undefined;
-        if (!(error instanceof SetupError && error.status === 501)) throw error;
-        this.active = undefined;
-        this.error.textContent = client === "codex"
-          ? "Device sign-in is unavailable. Check that device code login is enabled for your ChatGPT account or workspace, or use an API key."
-          : "Account sign-in is unavailable. Use an API key for this client.";
+  private async pollProgress(client: Client, subscriber: string): Promise<void> {
+    const request = this.poll = new AbortController();
+    try {
+      const progress = await this.api.native(client, subscriber, undefined, request.signal);
+      if (request.signal.aborted) return;
+      if (progress.phase === "pending") {
+        this.acceptProgress(client, subscriber, progress);
         return;
       }
-      this.scope.signal.throwIfAborted();
-      this.active = { client, progress };
-      if (progress.phase !== "pending") await this.load();
-    }, false, poll);
-    if (this.scope.signal.aborted) return;
-    this.finishNative(previous, ok);
-  }
-
-  private finishNative(previous: SignInProgress | undefined, ok: boolean): void {
-    const active = this.active;
-    if (active?.progress.phase !== previous?.phase || active?.progress.instruction !== previous?.instruction) {
-      this.notice.textContent = active ? `${clientLabels[active.client]} · ${phases[active.progress.phase]}` : "";
-      this.render();
+      await this.run("Refreshing client readiness…", async () => {
+        this.acceptProgress(client, subscriber, progress);
+        await this.load();
+      }, client);
+    } catch (error) {
+      if (!request.signal.aborted) this.nativeError(error, client);
+    } finally {
+      if (this.poll === request) this.poll = undefined;
     }
-    if (!ok || active?.progress.phase !== "pending") return;
-    this.timer = setTimeout(() => void this.native(active.client, undefined, true), 2_000);
   }
 
-  private render(): void {
-    const pending = this.active?.progress.phase === "pending";
-    this.renderActions(!!pending);
-    const cards = Object.keys(clientLabels).map(name => {
-      const client = name as Client;
-      const progress = this.active?.client === client ? this.active.progress : undefined;
-      const card = clientCard({
-        client, progress, hasSubscriber: this.subscriberVerified, canEdit: !pending,
-        shared: this.shared.find(status => status.client === client),
-        account: this.account.find(status => status.client === client),
-        key: (action, key) => void this.key(client, action, key),
-        source: value => void this.source(client, value),
-        native: action => void this.native(client, action),
+  private stopPolling(): void {
+    clearTimeout(this.timer);
+    this.poll?.abort();
+  }
+
+  private nativeError(error: unknown, client: Client): void {
+    if (setupDenied(error)) {
+      this.update({ active: undefined, notice: undefined, account: [], subscriberVerified: false });
+    }
+    if (error instanceof SetupError && error.status === 501) {
+      this.update({ active: undefined, notice: undefined, error: signInUnavailable(client) });
+      return;
+    }
+    const progress = this.state.active?.progress;
+    if (progress?.phase === "pending") this.update({ notice: phases.pending });
+    this.reportError(error);
+  }
+
+  private reportError(error: unknown, keyAction = false): void {
+    if (this.options.machineId && error instanceof SetupError && error.status === 503) {
+      this.update({
+        shared: [], account: [], active: undefined, subscriberVerified: false, notice: undefined, feedbackClient: undefined,
+        error: "The machine is disconnected or unavailable. Check machine connections, then refresh readiness.",
       });
-      const fieldset = element("fieldset", "card-fields", card);
-      fieldset.disabled = this.busy;
-      return fieldset;
-    });
-    this.cards.replaceChildren(...cards);
+      return;
+    }
+    this.update({ error: errorMessage(error, keyAction) });
   }
+}
 
-  private renderActions(pending: boolean): void {
-    const { subscriber, onboarding, back, createInvite, connectSubscriber, disconnectSubscriber, changeOperator } = this.options;
-    const refresh = button("Refresh readiness", () => void this.refresh());
-    const subscriberAction = subscriber
-      ? button("Disconnect Forge subscriber", disconnectSubscriber)
-      : button("Connect Forge subscriber", connectSubscriber);
-    const next = button(onboarding ? "Continue to chat sign-in" : "Back to chats", back, "primary");
-    const invite = button("Create subscriber invite", createInvite);
-    const operator = button("Change operator token", changeOperator);
-    next.disabled = this.busy || onboarding && !readyClients(this.shared, this.account).length;
-    invite.disabled = operator.disabled = subscriberAction.disabled = this.busy;
-    refresh.disabled = this.busy || pending;
-    const machines = button(this.options.machine ? "Back to machines" : "Add a machine", this.options.openMachines);
-    if (this.options.machine) this.actions.replaceChildren(machines, refresh, subscriberAction, invite, operator);
-    else this.actions.replaceChildren(next, machines, refresh, subscriberAction, invite, operator);
-  }
+function signInUnavailable(client: Client): string {
+  return client === "codex"
+    ? "Device sign-in is unavailable. Check that device code login is enabled for your ChatGPT account or workspace, or use an API key."
+    : "Account sign-in is unavailable. Use an API key for this client.";
 }
 
 function errorMessage(error: unknown, keyAction: boolean): string {

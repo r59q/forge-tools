@@ -2,6 +2,15 @@ import { defaultMachine, isPairedMachineId, machineOffline } from "../../../forg
 import { clientStatuses } from "./client-status.js";
 import type { Client, ClientStatus } from "./client-status.js";
 
+/** An operator action on the saved key for a client. */
+export type KeyAction = "verify" | "save" | "remove";
+
+/** The API key source to use for shared billing. */
+export type SharedSource = "saved" | "environment";
+
+/** An explicit action on the connected subscriber's provider session. */
+export type ProviderAction = "start" | "cancel" | "sign-out";
+
 /** An HTTP failure from the setup service. Response details are kept out of the UI. */
 export class SetupError extends Error {
   constructor(readonly status: number, readonly offline = false) {
@@ -35,7 +44,7 @@ export class SetupAPI {
   }
 
   /** Verify, save or remove an API key without returning credential material. */
-  async key(client: Client, action: "verify" | "save" | "remove", key?: string): Promise<void> {
+  async key(client: Client, action: KeyAction, key?: string): Promise<void> {
     const routes = { verify: ["/key/verify", "POST"], save: ["/key", "PUT"], remove: ["/key", "DELETE"] } as const;
     const [path, method] = routes[action];
     const response = await this.request(`/${client}${path}`, method, { body: key === undefined ? undefined : { key } });
@@ -43,15 +52,17 @@ export class SetupAPI {
   }
 
   /** Set the effective shared credential method. */
-  async source(client: Client, source: "saved" | "environment"): Promise<void> {
+  async source(client: Client, source: SharedSource): Promise<void> {
     const response = await this.request(`/${client}/source`, "PUT", { body: { source } });
     await response.body?.cancel();
   }
 
   /** Advance the provider flow or read its current progress. */
-  async native(client: Client, subscriber: string, action?: "start" | "cancel" | "sign-out"): Promise<SignInProgress> {
+  async native(
+    client: Client, subscriber: string, action?: ProviderAction, signal?: AbortSignal,
+  ): Promise<SignInProgress> {
     const suffix = action ? `/${action}` : "";
-    const response = await this.request(`/${client}/sign-in${suffix}`, action ? "POST" : "GET", { subscriber });
+    const response = await this.request(`/${client}/sign-in${suffix}`, action ? "POST" : "GET", { subscriber, signal });
     const { phase, instruction } = await response.json() as SignInProgress;
     if (!["pending", "completed", "cancelled", "expired", "denied"].includes(phase)) {
       throw new Error("Invalid sign-in progress");

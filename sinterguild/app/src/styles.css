@@ -70,14 +70,24 @@ body {
   gap: .5rem;
 }
 
-.client-setup {
+.client-setup, .client-setup-screen {
   width: min(68rem, 100%);
   margin-inline: auto;
   padding: clamp(1rem, 4vw, 2rem);
 }
 
 .client-setup h1 { margin-top: 0; }
-.setup-actions, .client-controls, .client-key {
+.client-setup-screen {
+  box-sizing: border-box;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 1rem;
+  overflow-wrap: anywhere;
+}
+.client-setup-screen h1 { font-size: 1.65rem; line-height: 1.2; margin: 0; }
+.client-setup-screen header p { margin: .5rem 0 0; }
+.client-setup-screen header small { color: var(--color-muted-foreground); }
+.setup-actions, .client-controls {
   display: flex;
   flex-wrap: wrap;
   gap: .5rem;
@@ -87,18 +97,21 @@ body {
   grid-template-columns: repeat(auto-fit, minmax(min(100%, 19rem), 1fr));
   gap: .75rem;
 }
-.card-fields {
-  min-inline-size: 0;
+.client-card {
+  display: grid;
+  align-content: start;
+  gap: .75rem;
+  min-width: 0;
   padding: 1rem;
-  margin: 0;
-  border: 1px solid var(--line);
-  border-radius: 12px;
-  background: var(--panel);
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-panel);
+  background: var(--color-card);
 }
 .client-card h2 { font-size: 1.15rem; margin: 0; }
-.client-key .field, .native-instruction { width: 100%; }
-.native-instruction { white-space: pre-wrap; overflow-wrap: anywhere; }
-.client-controls + .client-controls { margin-top: .75rem; }
+.client-card p { margin: 0; }
+.client-key, .client-provider { display: grid; gap: .5rem; }
+.client-key { flex: 0 0 100%; }
+.native-instruction { white-space: pre-wrap; }
 .client-setup button:disabled { opacity: .62; cursor: default; }
 .client-setup [role="status"]:empty { margin-block: .75rem; }
 

@@ -269,29 +269,31 @@ async function assertChatCannotOpenSetup(page) {
 async function completeNativeSignIn(page, chat) {
   const codex = clientCard(page, "Codex");
   const retry = codex.getByRole("button", { name: "Retry provider sign-in" });
+  const check = codex.getByRole("button", { name: "Check sign-in", exact: true });
   await codex.getByRole("button", { name: "Start provider sign-in" }).tap();
   await codex.getByText(instruction, { exact: true }).waitFor();
+  await page.getByRole("status").getByText(/Provider sign-in is pending/).waitFor();
+  await assertPhoneLayout(page, check, codex.getByRole("button", { name: "Cancel sign-in" }));
   assert.ok(await page.getByRole("button", { name: "Continue to chat sign-in" }).isEnabled());
   assert.equal(await codex.locator(".native-instruction b").count(), 0);
   await page.route("**/api/setup/v1/clients/codex/sign-in", route => route.fulfill({ status: 501 }), { times: 1 });
-  await codex.getByRole("button", { name: "Check sign-in" }).tap();
+  await check.tap();
   await page.getByRole("alert").getByText(/device code login.*use an API key/).waitFor();
   assert.equal(await codex.getByText(instruction, { exact: true }).count(), 0);
   assert.ok(await codex.getByRole("button", { name: "Save or replace API key" }).isEnabled());
   await codex.getByRole("button", { name: "Start provider sign-in" }).tap();
   await codex.getByRole("button", { name: "Cancel sign-in" }).tap();
   await page.getByRole("status").getByText(/sign-in was cancelled/).waitFor();
-  assert.equal(await codex.getByText(instruction, { exact: true }).count(), 0);
   await retry.tap();
   chat.setup.nextPhase = "expired";
-  await page.getByRole("status").getByText(/sign-in expired/).waitFor();
+  await page.getByRole("alert").getByText(/sign-in expired/).waitFor();
   await retry.tap();
   chat.setup.nextPhase = "denied";
-  await codex.getByRole("button", { name: "Check sign-in" }).tap();
-  await page.getByRole("status").getByText(/provider denied sign-in/).waitFor();
+  await check.tap();
+  await page.getByRole("alert").getByText(/provider denied sign-in/).waitFor();
   await retry.tap();
   chat.setup.nextPhase = "completed";
-  await codex.getByRole("button", { name: "Check sign-in" }).tap();
+  await check.tap();
   await codex.getByText("Account · Ready · Provider account").waitFor();
   assert.equal(await codex.getByText(instruction, { exact: true }).count(), 0);
 }

@@ -1,0 +1,8 @@
+@import "../src/styles.css";
+@source "./";
+
+@layer base {
+  body {
+    margin: 0;
+  }
+}

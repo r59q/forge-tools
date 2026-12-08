@@ -95,7 +95,7 @@ test("a saved connection survives an interrupted setup and repository listing ca
   await page.route("**/api/management/v1/repositories", route => route.fulfill({ status: 503 }), { times: 1 });
   await page.reload();
   await signIn(page, "Management operator token", "Begin setup", operatorToken);
-  await page.getByRole("status").getByText("Could not load repositories.", { exact: true }).waitFor();
+  await page.getByRole("alert").getByText("Could not load repositories.", { exact: true }).waitFor();
   assert.equal(await page.getByLabel("Access token").count(), 0);
 
   const retry = page.getByRole("button", { name: "Reload repositories" });

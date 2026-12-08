@@ -2,6 +2,9 @@
 FROM --platform=$BUILDPLATFORM node:24-alpine@sha256:8a32c8cf649a49915a66e81e7a609223c708d0adabf288ee3f4077d765542f85 AS build
 WORKDIR /src/sinterguild/app
 COPY sinterguild/app/package.json sinterguild/app/package-lock.json ./
+COPY sinterguild/app/.npmrc ./
+COPY sinterguild/ui/package.json /src/sinterguild/ui/
+COPY sinterguild/ui/src/ /src/sinterguild/ui/src/
 RUN npm ci --ignore-scripts
 COPY sinterguild/app/ ./
 COPY sinterguild/connection/package.json /src/sinterguild/connection/

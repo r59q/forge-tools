@@ -34,6 +34,10 @@ import "@r59q/sinterguild-ui/styles.css";
 Tailwind consumers can also import `@r59q/sinterguild-ui/theme.css` from their
 own Tailwind stylesheet to generate utilities using the shared tokens.
 
+The SinterGuild app installs the local package with `install-links=true`.
+It compiles `@r59q/sinterguild-ui/source` and processes
+`@r59q/sinterguild-ui/source.css` with Tailwind during its own build.
+
 - Use `TextField` and `SelectField` with a visible `label` and optional `hint` and
   `error` messages. They accept native form attributes.
 - Set `pending` and `pendingLabel` on a `Button` during an action. Use `Alert` for

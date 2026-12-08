@@ -13,12 +13,14 @@
       "types": "./dist/index.d.ts",
       "import": "./dist/index.js"
     },
+    "./source": "./src/index.ts",
+    "./source.css": "./src/styles.css",
     "./styles.css": "./dist/styles.css",
     "./theme.css": "./src/theme.css"
   },
   "files": [
     "dist",
-    "src/theme.css"
+    "src"
   ],
   "sideEffects": [
     "**/*.css"

@@ -1,0 +1,26 @@
+@layer theme, base, components, utilities;
+@import "tailwindcss/theme.css" layer(theme);
+@import "./theme.css";
+@import "tailwindcss/utilities.css" layer(utilities) source(none);
+@source "./";
+
+@layer base {
+  :where(.sg-ui) {
+    box-sizing: border-box;
+    margin: 0;
+    border: 0 solid;
+    font-family: var(--font-sans);
+  }
+}
+
+@layer components {
+  .sg-focus:focus-visible {
+    outline: 2px solid var(--color-ring);
+    outline-offset: 2px;
+  }
+
+  .sg-field-control {
+    @apply min-h-11 w-full min-w-0 rounded-control border border-input bg-card px-3 py-2 text-base text-foreground;
+    @apply aria-invalid:border-destructive disabled:cursor-not-allowed disabled:opacity-60;
+  }
+}

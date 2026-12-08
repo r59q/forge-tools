@@ -49,7 +49,7 @@ export function createSinterGuild({ managementURL, chatURL, publicURL, devHandle
   });
   server.on("upgrade", (req, socket, head) => {
     // Next installs its own upgrade listener for development hot reload.
-    if (devHandler && req.url.split("?")[0] === "/_next/webpack-hmr") return;
+    if (devHandler && req.url.split("?")[0] === "/_next/hmr") return;
     workerUpgrade(req, socket, head, chat);
   });
   return server;

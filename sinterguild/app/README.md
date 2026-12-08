@@ -151,6 +151,28 @@ first to free that port, or choose another local port.
 Build the container from the repository root with
 `docker build -f sinterguild/app/Dockerfile -t sinterguild-app .`.
 
+## Preview shared controls
+
+From `sinterguild/ui` with Node.js 24:
+
+```sh
+npm ci --ignore-scripts
+npm run preview
+```
+
+Open the loopback URL printed by Vite (usually `http://127.0.0.1:5173/`).
+The sign-in, repository picker, machine and chat examples use synthetic data.
+They load and respond with the management, chat and worker services stopped.
+
+From the same directory, run the headless preview smoke test:
+
+```sh
+npx playwright install chromium
+node --test test/preview.test.mjs
+```
+
+Set `SINTERGUILD_CHROMIUM` to use an installed Chromium.
+
 ## Browser API
 
 The same-origin gateway forwards client credential setup under

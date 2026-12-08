@@ -1,12 +1,10 @@
-import { readFile } from "node:fs/promises";
+import { contentPolicy, loadProduct } from "./product.mjs";
 import { createServer, request as httpRequest } from "node:http";
 import { request as httpsRequest } from "node:https";
 import { pipeline } from "node:stream/promises";
 import { machineSetup, pairingOrigin, publicOrigin } from "./machine-setup.mjs";
 import { workerUpgrade } from "./worker-ingress.mjs";
 
-const assets = new URL("./dist/web/", import.meta.url);
-const modules = /^\/(?:sinterguild\/(?:app|connection)|forge-chat\/frontend)\/src\/[a-z-]+\.(js|css)$/;
 const id = "[A-Za-z0-9_-]{1,64}";
 const directory = "/v1/chat-machines";
 const machinePrefix = new RegExp(`^${directory}/(?:default|[0-9a-f]{32})(?=/)`);
@@ -32,14 +30,10 @@ const chatPrefixes = [
   ["/api/chat/", chatRoutes, [redeemInvite]],
   ["/api/setup/", setupRoutes, [invites, redeemInvite]],
 ];
-const types = {
-  css: "text/css; charset=utf-8",
-  html: "text/html; charset=utf-8",
-  js: "text/javascript; charset=utf-8",
-};
 
 /** Serve SinterGuild and forward its API calls to the two configured services. */
-export function createSinterGuild({ managementURL, chatURL, publicURL }) {
+export function createSinterGuild({ managementURL, chatURL, publicURL, devHandler }) {
+  const product = devHandler ?? loadProduct();
   const management = new URL(managementURL);
   const chat = new URL(chatURL);
   const origin = publicURL ? publicOrigin(publicURL) : undefined;
@@ -47,18 +41,21 @@ export function createSinterGuild({ managementURL, chatURL, publicURL }) {
     res.setHeader("Cache-Control", "no-store");
     res.setHeader("X-Content-Type-Options", "nosniff");
     res.setHeader("Referrer-Policy", "no-referrer");
-    res.setHeader("Content-Security-Policy", "default-src 'none'; script-src 'self'; style-src 'self'; " +
-      "connect-src 'self'; base-uri 'none'; frame-ancestors 'none'; form-action 'none'");
-    void dispatch(req, res, { management, chat, origin }).catch(() => {
+    res.setHeader("Content-Security-Policy", contentPolicy());
+    void dispatch(req, res, { management, chat, origin, product }).catch(() => {
       if (res.headersSent) res.destroy();
       else res.writeHead(502).end("Service unavailable");
     });
   });
-  server.on("upgrade", (req, socket, head) => workerUpgrade(req, socket, head, chat));
+  server.on("upgrade", (req, socket, head) => {
+    // Next installs its own upgrade listener for development hot reload.
+    if (devHandler && req.url.split("?")[0] === "/_next/webpack-hmr") return;
+    workerUpgrade(req, socket, head, chat);
+  });
   return server;
 }
 
-async function dispatch(req, res, { management, chat, origin }) {
+async function dispatch(req, res, { management, chat, origin, product }) {
   const [pathname] = req.url.split("?", 1);
   const search = req.url.slice(pathname.length);
   const { method } = req;
@@ -80,11 +77,8 @@ async function dispatch(req, res, { management, chat, origin }) {
     }
   }
 
-  if (method === "GET" || method === "HEAD") {
-    const file = pathname === "/" ? "/index.html" : pathname;
-    if (file === "/index.html" || modules.test(file)) return serveAsset(req, res, file);
-  }
-  res.writeHead(404).end();
+  if (pathname.startsWith("/api/")) return res.writeHead(404).end();
+  return product(req, res, pathname);
 }
 
 function localChatRoute(method, path, enrollment) {
@@ -106,15 +100,6 @@ function machineRoute(path, method) {
 function managementRoute(path, method) {
   if (path === "/api/management/v1/connections") return method === "GET" || method === "POST";
   return path === "/api/management/v1/repositories" && method === "GET";
-}
-
-async function serveAsset(req, res, file) {
-  const content = await readFile(new URL(file.slice(1), assets)).catch(error => {
-    if (error.code !== "ENOENT") throw error;
-  });
-  if (!content) return res.writeHead(404).end();
-  res.writeHead(200, { "Content-Type": types[file.split(".").pop()], "Content-Length": content.length });
-  res.end(req.method === "HEAD" ? undefined : content);
 }
 
 function forwardMachine(req, res, target, configuredOrigin) {
@@ -175,13 +160,25 @@ function forward(req, res, target, { subscriber, enrollment } = {}) {
 }
 
 if (import.meta.main) {
+  const host = process.env.SINTERGUILD_HOST ?? "127.0.0.1";
+  const port = Number(process.env.SINTERGUILD_PORT ?? 8098);
+  let devHandler;
+  if (process.argv.includes("--dev")) {
+    const { default: next } = await import("next");
+    const app = next({ dev: true, webpack: true, hostname: host, port });
+    await app.prepare();
+    const handle = app.getRequestHandler();
+    devHandler = (req, res) => {
+      res.removeHeader("Content-Security-Policy");
+      return handle(req, res);
+    };
+  }
   const server = createSinterGuild({
+    devHandler,
     managementURL: process.env.SINTERGUILD_MANAGEMENT_URL ?? "http://127.0.0.1:8083",
     chatURL: process.env.SINTERGUILD_CHAT_URL ?? "http://127.0.0.1:8097",
     publicURL: process.env.SINTERGUILD_PUBLIC_URL,
   });
-  const host = process.env.SINTERGUILD_HOST ?? "127.0.0.1";
-  const port = Number(process.env.SINTERGUILD_PORT ?? 8098);
   server.listen(port, host, () => {
     console.log(`SinterGuild listening on ${host}:${server.address().port}`);
   });

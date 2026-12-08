@@ -2,7 +2,7 @@ import parser from "@typescript-eslint/parser";
 import rules from "../../eslint.rules.mjs";
 
 export default [
-  { ignores: ["dist/"] },
-  { files: ["**/*.ts"], languageOptions: { parser } },
-  { files: ["**/*.{ts,js,mjs}"], rules },
+  { ignores: [".next/", "out/", "next-env.d.ts"] },
+  { files: ["**/*.{ts,tsx}"], languageOptions: { parser } },
+  { files: ["**/*.{ts,tsx,js,mjs}"], rules },
 ];

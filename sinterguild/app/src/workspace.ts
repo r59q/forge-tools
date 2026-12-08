@@ -1,4 +1,5 @@
 import { ChatRequestError, defaultMachine, httpChat, mountChat } from "../../../forge-chat/frontend/src/index.js";
+import { button, element } from "../../../forge-chat/frontend/src/dom.js";
 import type { ChatMachine } from "../../../forge-chat/frontend/src/index.js";
 import type { RepositoryIdentity } from "../../connection/src/repository-picker.js";
 import { acceptChatSubscriber, chatMachines, chatReadiness, checkedCreate } from "./chat-machines.js";
@@ -158,20 +159,21 @@ export class Workspace {
     const machineIds = this.machines.map(({ id }) => id).filter(id => id !== defaultMachine);
     const provider = httpChat({ baseURL: "/api/chat", token: () => token, subscriberToken: () => subscriber ?? "", machineIds });
     const guarded = { ...provider, create: checkedCreate(provider, token, subscriber) };
-    const template = document.querySelector<HTMLTemplateElement>("#chat-layout")!;
-    const layout = template.content.cloneNode(true) as DocumentFragment;
-    layout.querySelector(".open-setup")!.addEventListener("click", () => this.setup());
-    this.subscriberAction(layout, token);
-    layout.querySelector(".sign-out")!.addEventListener("click", () => {
-      this.chatToken = this.operator = this.subscriber = undefined;
-      this.signIn();
-    });
-    this.leave = mountChat(layout.querySelector<HTMLElement>(".chat-host")!, guarded, {
+    const actions = element("div", "app-actions",
+      button("Set up agent clients", () => this.setup(), "open-setup"),
+      this.subscriberAction(token),
+      button("Sign out", () => {
+        this.chatToken = this.operator = this.subscriber = undefined;
+        this.signIn();
+      }, "sign-out"),
+    );
+    const host = element("div", "chat-host");
+    this.leave = mountChat(host, guarded, {
       repositories: this.repositories,
       machines: { choices: this.machines, readiness: (id, signal) => chatReadiness(token, id, signal, subscriber) },
       navigation: chatNavigation,
     });
-    this.root.replaceChildren(layout);
+    this.root.replaceChildren(actions, host);
   }
 
   private subscriberMachines(): string[] {
@@ -179,17 +181,21 @@ export class Workspace {
     return [address?.machineId ?? defaultMachine, ...this.machines.map(({ id }) => id)];
   }
 
-  private subscriberAction(layout: DocumentFragment, token: string): void {
-    const button = layout.querySelector<HTMLButtonElement>(".subscriber")!;
-    button.textContent = this.subscriber ? "Disconnect Forge subscriber" : "Connect Forge subscriber";
-    button.addEventListener("click", () => {
+  private subscriberAction(token: string): HTMLButtonElement {
+    const label = this.subscriber ? "Disconnect Forge subscriber" : "Connect Forge subscriber";
+    return button(label, () => {
       if (this.subscriber) {
         this.subscriber = undefined;
         this.resumeChats();
       } else {
         this.subscriberSignIn(token, "chat", () => this.resumeChats());
       }
-    });
+    }, "subscriber");
+  }
+
+  /** Release streams and polling when the shell unmounts the workspace. */
+  dispose(): void {
+    this.clearView();
   }
 
   private clearView(): void {

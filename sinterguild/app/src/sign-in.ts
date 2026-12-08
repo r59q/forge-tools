@@ -1,4 +1,4 @@
-import { button as actionButton, element } from "../../../forge-chat/frontend/src/dom.js";
+import { button as actionButton, element, field, submit } from "../../../forge-chat/frontend/src/dom.js";
 
 interface SignInOptions {
   label: string;
@@ -11,16 +11,15 @@ interface SignInOptions {
 
 /** Prompt for a token and leave the form in place when authentication fails. */
 export function mountSignIn(root: HTMLElement, options: SignInOptions): void {
-  const template = document.querySelector<HTMLTemplateElement>("#sign-in")!;
-  const form = template.content.querySelector("form")!.cloneNode(true) as HTMLFormElement;
-  const token = form.querySelector("input")!;
-  const button = form.querySelector("button")!;
-  const error = form.querySelector('[role="alert"]')!;
-  const heading = form.querySelector("h1")!;
-  form.querySelector("label span")!.textContent = options.label;
-  if (options.heading) heading.textContent = options.heading;
+  const heading = element("h1", "", options.heading ?? "SinterGuild");
+  const token = element("input", "");
+  Object.assign(token, { type: "password", required: true, autocomplete: "off", autocapitalize: "none", spellcheck: false });
+  const button = submit(options.action);
+  const error = element("p", "chat-error");
+  error.setAttribute("role", "alert");
+  const form = element("form", "sign-in", heading, field(options.label, token), button, error);
+  form.autocomplete = "off";
   if (options.description) heading.after(element("p", "", options.description));
-  button.textContent = options.action;
   const alternates = options.alternates?.map(({ label, open }) => actionButton(label, open)) ?? [];
   form.append(...alternates);
   form.addEventListener("submit", async event => {

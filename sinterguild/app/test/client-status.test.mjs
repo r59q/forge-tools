@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { clientStatuses, readyClients } from "../dist/web/sinterguild/app/src/client-status.js";
+import { clientStatuses, readyClients } from "../src/client-status.ts";
 
 function status(client, source, state = "ready", extra = {}) {
   return { client, source, state, deploymentKey: false, canSaveKey: true, canSignIn: false, ...extra };

@@ -1,10 +1,9 @@
 import { useEffect, useRef, useState } from "react";
-import { mountRepositoryPicker } from "../../connection/src/repository-picker.js";
-import { mountConnectionSetup } from "../../connection/src/setup.js";
+import { ConnectionView } from "./connection-view.js";
 import { InviteCreation, InviteRedemption } from "./invite-view.js";
-import { deploymentId } from "./main.js";
+import { operatorSetupScreen } from "./main.js";
 import type { Screen } from "./main.js";
-import { listConnections, managementTransport } from "./management.js";
+import { RepositoryView } from "./repository-view.js";
 import { SignIn } from "./sign-in.js";
 import { Workspace } from "./workspace.js";
 import type { WorkspaceScreen } from "./workspace.js";
@@ -17,8 +16,22 @@ export function ScreenView({ screen, navigate }: { screen: Screen; navigate: Nav
     case "operator":
       return <OperatorEntry navigate={navigate} />;
     case "connection":
+      return (
+        <ConnectionView
+          operator={screen.operator}
+          onConnected={() => navigate({ view: "repositories", operator: screen.operator, connected: true })}
+          onBack={screen.canGoBack ? () => navigate({ view: "repositories", operator: screen.operator }) : undefined}
+        />
+      );
     case "repositories":
-      return <LegacyView mount={root => mountRepositorySetup(root, screen, navigate)} />;
+      return (
+        <RepositoryView
+          operator={screen.operator}
+          connected={screen.connected}
+          onConfirm={repositories => navigate({ view: "workspace", repositories, operator: screen.operator })}
+          onAdd={() => navigate({ view: "connection", operator: screen.operator, canGoBack: true })}
+        />
+      );
     case "workspace":
       return <WorkspaceView entry={screen} navigate={navigate} />;
   }
@@ -31,11 +44,9 @@ function OperatorEntry({ navigate }: { navigate: Navigate }) {
       action="Begin setup"
       alternates={[{ label: "Sign in to chat", open: () => navigate({ view: "workspace", repositories: [] }) }]}
       open={async (operator, signal) => {
-        const connections = await listConnections(managementTransport(operator), signal);
-        if (!connections) return false;
-        signal.throwIfAborted();
-        if (connections.length) navigate({ view: "repositories", operator });
-        else navigate({ view: "connection", operator, canGoBack: false });
+        const next = await operatorSetupScreen(operator, signal);
+        if (!next) return false;
+        navigate(next);
         return true;
       }}
     />
@@ -84,23 +95,4 @@ function LegacyView({ mount }: { mount: (root: HTMLElement) => (() => void) | vo
     };
   }, [mount]);
   return <div className="forge-chat-app" ref={host} />;
-}
-
-function mountRepositorySetup(
-  root: HTMLElement, screen: Extract<Screen, { view: "connection" | "repositories" }>, navigate: Navigate,
-) {
-  const managementFetch = managementTransport(screen.operator);
-  const open = (next: Screen) => { if (root.isConnected) navigate(next); };
-  if (screen.view === "connection") {
-    const connected = () => open({ view: "repositories", operator: screen.operator });
-    mountConnectionSetup(root, {
-      managementFetch, onConnected: connected, onBack: screen.canGoBack ? connected : undefined,
-    });
-    return;
-  }
-  void mountRepositoryPicker(root, {
-    managementFetch, deploymentId,
-    onComplete: repositories => open({ view: "workspace", repositories, operator: screen.operator }),
-    onAddConnection: () => open({ view: "connection", operator: screen.operator, canGoBack: true }),
-  });
 }

@@ -1,9 +1,13 @@
 /** Scope an operator bearer to the same-origin management gateway. */
-export function managementTransport(token: string): typeof fetch {
+export function managementTransport(token: string, signal?: AbortSignal): typeof fetch {
   return (path, options) => {
     const headers = new Headers(options?.headers);
     headers.set("Authorization", `Bearer ${token}`);
-    return fetch("/api/management" + path, { ...options, headers, credentials: "omit", redirect: "error" });
+    const requestSignal = options?.signal;
+    return fetch("/api/management" + path, {
+      ...options, headers, credentials: "omit", redirect: "error",
+      signal: signal && requestSignal ? AbortSignal.any([signal, requestSignal]) : signal ?? requestSignal,
+    });
   };
 }
 

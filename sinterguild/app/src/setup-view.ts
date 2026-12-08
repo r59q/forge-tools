@@ -1,6 +1,5 @@
-import { billingMethod } from "../../../forge-chat/frontend/src/index.js";
 import { button, element, field, submit } from "../../../forge-chat/frontend/src/dom.js";
-import { clientLabels } from "./client-status.js";
+import { clientLabels, readinessLabel } from "./client-status.js";
 import type { Client, ClientStatus } from "./client-status.js";
 import type { SignInProgress } from "./setup-api.js";
 
@@ -35,10 +34,7 @@ export function clientCard(options: ClientCard): HTMLElement {
 }
 
 function statusLine(label: string, status?: ClientStatus): HTMLElement {
-  const states = { ready: "Ready", needs_setup: "Needs setup", needs_attention: "Needs attention" };
-  if (!status) return element("p", "", `${label} · Unavailable`);
-  const method = status.source ? billingMethod(status.source) : "No credential method selected";
-  return element("p", "", `${label} · ${states[status.state]} · ${method}`);
+  return element("p", "", `${label} · ${readinessLabel(status)}`);
 }
 
 function keyControls({ client, shared, canEdit, key, source }: ClientCard): HTMLElement {

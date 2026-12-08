@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { clientStatuses, readyClients } from "../src/client-status.ts";
+import { clientStatuses, readinessLabel, readyClients } from "../src/client-status.ts";
 
 function status(client, source, state = "ready", extra = {}) {
   return { client, source, state, deploymentKey: false, canSaveKey: true, canSignIn: false, ...extra };
@@ -30,4 +30,12 @@ test("status parsing drops private fields and rejects ambiguous or invalid statu
   ]) {
     assert.throws(() => clientStatuses({ clients }));
   }
+});
+
+test("readiness labels describe the effective billing method in both scopes", () => {
+  assert.equal(readinessLabel(status("gemini", "environment")), "Ready · Deployment API key");
+  assert.equal(readinessLabel(status("claude", "saved", "needs_attention")), "Needs attention · Saved API key");
+  assert.equal(readinessLabel(status("codex", "account", "needs_setup")), "Needs setup · Provider account");
+  assert.equal(readinessLabel(status("codex", "", "needs_setup")), "Needs setup · No credential method selected");
+  assert.equal(readinessLabel(), "Unavailable");
 });

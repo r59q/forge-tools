@@ -51,8 +51,9 @@ jobs:
       - run: npm run lint
       - run: npm run build
       - run: npm test
-      - run: npx playwright install --with-deps chromium
       - run: npm run test:browser
+        env:
+          CHROMIUM_EXECUTABLE: /usr/bin/google-chrome
 
   compose:
     runs-on: ubuntu-24.04

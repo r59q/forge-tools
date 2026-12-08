@@ -108,6 +108,9 @@ test("menu skips disabled items, activates by keyboard and restores focus", asyn
   const inspect = menu.getByRole("menuitem", { name: "Inspect" });
   const archive = menu.getByRole("menuitem", { name: "Archive" });
   await assertFocused(inspect);
+  const bounds = await menu.boundingBox();
+  assert.ok(bounds.x >= 0 && bounds.x + bounds.width <= 320);
+  assert.ok(bounds.y >= 0 && bounds.y + bounds.height <= 480);
   assert.equal(await menu.getByRole("menuitem", { name: "Delete" }).isDisabled(), true);
   await page.keyboard.press("ArrowDown");
   await assertFocused(archive);

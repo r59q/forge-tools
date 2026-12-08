@@ -5,6 +5,8 @@ on:
     branches: [master]
     paths:
       - sinterguild/app/**
+      - sinterguild/ui/package.json
+      - sinterguild/ui/src/**
       - examples/fullstack/compose.yaml
       - sinterguild/connection/package.json
       - sinterguild/connection/src/**
@@ -17,6 +19,8 @@ on:
   pull_request:
     paths:
       - sinterguild/app/**
+      - sinterguild/ui/package.json
+      - sinterguild/ui/src/**
       - examples/fullstack/compose.yaml
       - sinterguild/connection/package.json
       - sinterguild/connection/src/**

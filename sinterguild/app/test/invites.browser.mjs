@@ -10,6 +10,47 @@ const inviteCode = "fixture-single-use-invite";
 const usedCode = "fixture-used-invite";
 const invites = "/v1/subscriber-invites";
 
+test("the keyboard sign-in flow recovers from rejected access and a network failure", { timeout: 20_000 }, async t => {
+  const { url } = await startFixture(t);
+  const browser = await chromium.launch({ executablePath: process.env.CHROMIUM_EXECUTABLE });
+  t.after(() => browser.close());
+  const page = await browser.newPage();
+  page.setDefaultTimeout(5_000);
+  await page.goto(url);
+  const operator = page.getByLabel("Management operator token");
+  await operator.fill(chatToken);
+  await operator.press("Enter");
+  await page.getByRole("alert").getByText("The service did not accept this token.").waitFor();
+  assert.equal(await operator.inputValue(), "");
+  await page.keyboard.press("Tab");
+  await assertKeyboardFocus(action(page, "Begin setup"));
+  await page.keyboard.press("Tab");
+  await assertKeyboardFocus(action(page, "Sign in to chat"));
+  await page.keyboard.press("Enter");
+
+  const release = Promise.withResolvers();
+  t.after(() => release.resolve());
+  await page.route("**/api/chat/v1/chat-metadata", async route => {
+    await release.promise;
+    await route.abort("failed");
+  }, { times: 1 });
+  const token = page.getByLabel("Chat service token");
+  await token.fill(chatToken);
+  await token.press("Enter");
+  const pending = action(page, "Checking access…");
+  await pending.waitFor();
+  assert.equal(await pending.getAttribute("aria-busy"), "true");
+  assert.ok(await action(page, "Set up agent clients").isDisabled());
+  assert.equal(await token.inputValue(), "");
+  release.resolve();
+  await page.getByRole("alert").getByText("Could not reach the service. Try again.").waitFor();
+  await assertKeyboardFocus(token);
+  assert.equal(await action(page, "Sign out").count(), 0);
+  await token.fill(chatToken);
+  await token.press("Enter");
+  await action(page, "Sign out").waitFor();
+});
+
 test("operators create and privately copy an invite in client setup", { timeout: 20_000 }, async t => {
   const { page, calls } = await openApp(t, [
     { status: 409, json: { message: `ID already reserved for ${inviteCode}` } },
@@ -18,6 +59,9 @@ test("operators create and privately copy an invite in client setup", { timeout:
   await openSetup(page);
   await action(page, "Create subscriber invite").click();
   const id = page.getByLabel("Stable subscriber ID");
+  await id.fill("invalid id");
+  await id.press("Enter");
+  assert.equal(await id.evaluate(field => field.validity.patternMismatch), true);
   await id.fill(subscriberId);
   await action(page, "Create invite").click();
   const error = page.getByRole("alert").getByText(/Could not create the invite/);
@@ -86,8 +130,15 @@ for (const origin of ["chat", "setup"]) {
       await action(page, "Disconnect Forge subscriber").waitFor();
       await action(page, "Sign out").click();
       await openChats(page);
+      await action(page, "Set up agent clients").click();
+      await page.getByLabel("Management operator token").waitFor();
+      await action(page, "Back").click();
     } else {
       await page.getByText("Account · Needs setup · Provider account").waitFor();
+      await action(page, "Disconnect Forge subscriber").click();
+      await action(page, "Connect Forge subscriber").waitFor();
+      assert.equal(await page.getByText("Account · Needs setup · Provider account").count(), 0);
+      await reconnectInSetup(page);
       await page.reload();
       await openChats(page);
     }
@@ -115,6 +166,17 @@ test("a failed redemption leaves the workspace disconnected", { timeout: 20_000 
   assert.ok(chat.requests.every(({ headers }) => !headers["x-forge-subscriber-token"]));
   assert.deepEqual(calls, [enrollmentRequest("chat", chatToken, `${invites}/redeem`, { inviteCode: usedCode })]);
 });
+
+async function assertKeyboardFocus(control) {
+  assert.ok(await control.evaluate(element => element.matches(":focus-visible") && getComputedStyle(element).outlineWidth === "2px"));
+}
+
+async function reconnectInSetup(page) {
+  await action(page, "Connect Forge subscriber").click();
+  await page.getByLabel("Forge subscriber token").fill(subscriberToken);
+  await action(page, "Connect subscriber").click();
+  await page.getByText("Account · Needs setup · Provider account").waitFor();
+}
 
 async function openApp(t, replies) {
   const { url, chat } = await startFixture(t);

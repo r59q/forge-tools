@@ -1,5 +1,5 @@
-import { ChatRequestError, defaultMachine, httpChat, mountChat } from "../../../forge-chat/frontend/src/index.js";
-import { button, element } from "../../../forge-chat/frontend/src/dom.js";
+import { ChatRequestError, defaultMachine, httpChat } from "../../../forge-chat/frontend/src/index.js";
+import type { ChatWorkspaceOptions } from "./chat-workspace.js";
 import type { ChatMachine } from "../../../forge-chat/frontend/src/index.js";
 import type { RepositoryIdentity } from "../../connection/src/repository-picker.js";
 import { acceptChatSubscriber, chatMachines, chatReadiness, checkedCreate } from "./chat-machines.js";
@@ -20,7 +20,7 @@ export type WorkspaceScreen =
   | { view: "machines"; options: MachineOptions }
   | { view: "create-invite"; operator: string; back: () => void }
   | ({ view: "redeem-invite" } & InviteRedemptionOptions)
-  | { view: "legacy"; mount: (root: HTMLElement) => () => void }
+  | { view: "chats"; options: ChatWorkspaceOptions }
   | { view: "refreshing" };
 
 /** Own client setup and chat navigation for the selected repositories. */
@@ -166,29 +166,19 @@ export class Workspace {
   }
 
   private chats(token: string): void {
-    this.mount(root => this.mountChats(root, token));
-  }
-
-  private mountChats(root: HTMLElement, token: string): () => void {
     const subscriber = this.subscriber;
     const machineIds = this.machines.map(({ id }) => id).filter(id => id !== defaultMachine);
     const provider = httpChat({ baseURL: "/api/chat", token: () => token, subscriberToken: () => subscriber ?? "", machineIds });
-    const guarded = { ...provider, create: checkedCreate(provider, token, subscriber) };
-    const actions = element("div", "app-actions",
-      button("Set up agent clients", () => this.setup(), "open-setup"),
-      this.subscriberAction(token),
-      button("Sign out", () => {
-        this.dispose();
-        this.signedOut();
-      }, "sign-out"),
-    );
-    const host = element("div", "chat-host");
-    root.replaceChildren(actions, host);
-    return mountChat(host, guarded, {
+    this.show({ view: "chats", options: {
+      provider: { ...provider, create: checkedCreate(provider, token, subscriber) },
       repositories: this.repositories,
       machines: { choices: this.machines, readiness: (id, signal) => chatReadiness(token, id, signal, subscriber) },
-      navigation: chatNavigation,
-    });
+      actions: [
+        { label: "Set up agent clients", open: () => this.setup() },
+        { label: subscriber ? "Disconnect Forge subscriber" : "Connect Forge subscriber", open: () => this.toggleSubscriber(token) },
+        { label: "Sign out", open: () => { this.dispose(); this.signedOut(); } },
+      ],
+    } });
   }
 
   private subscriberMachines(): string[] {
@@ -196,16 +186,13 @@ export class Workspace {
     return [address?.machineId ?? defaultMachine, ...this.machines.map(({ id }) => id)];
   }
 
-  private subscriberAction(token: string): HTMLButtonElement {
-    const label = this.subscriber ? "Disconnect Forge subscriber" : "Connect Forge subscriber";
-    return button(label, () => {
-      if (this.subscriber) {
-        this.subscriber = undefined;
-        this.resumeChats();
-      } else {
-        this.subscriberSignIn(token, "chat", () => this.resumeChats());
-      }
-    }, "subscriber");
+  private toggleSubscriber(token: string): void {
+    if (this.subscriber) {
+      this.subscriber = undefined;
+      this.resumeChats();
+    } else {
+      this.subscriberSignIn(token, "chat", () => this.resumeChats());
+    }
   }
 
   /** Clear in-memory access and cancel any pending directory refresh. */
@@ -217,10 +204,6 @@ export class Workspace {
 
   private prompt(options: SignInOptions): void {
     this.show({ view: "sign-in", options });
-  }
-
-  private mount(mount: (root: HTMLElement) => () => void): void {
-    this.show({ view: "legacy", mount });
   }
 }
 

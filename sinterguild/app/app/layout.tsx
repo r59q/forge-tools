@@ -1,7 +1,7 @@
 import type { Metadata } from "next";
 import type { ReactNode } from "react";
 import "@r59q/sinterguild-ui/source.css";
-import "../../../forge-chat/frontend/src/styles.css";
+import "../src/chat.css";
 import "../src/styles.css";
 
 export const metadata: Metadata = { title: "SinterGuild" };

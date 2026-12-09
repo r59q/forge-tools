@@ -1,4 +1,5 @@
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useState } from "react";
+import { ChatWorkspace } from "./chat-workspace.js";
 import { ClientSetup } from "./client-setup-view.js";
 import { ConnectionView } from "./connection-view.js";
 import { InviteCreation, InviteRedemption } from "./invite-view.js";
@@ -78,27 +79,11 @@ function WorkspaceView({ entry, navigate }: { entry: Extract<Screen, { view: "wo
       return <InviteCreation operator={screen.operator} back={screen.back} />;
     case "redeem-invite":
       return <InviteRedemption {...screen} />;
-    case "legacy":
-      return <LegacyView mount={screen.mount} />;
+    case "chats":
+      return <ChatWorkspace options={screen.options} />;
     case "refreshing":
       return <p role="status">Refreshing machines…</p>;
     default:
       return <p role="status">Opening workspace…</p>;
   }
-}
-
-function LegacyView({ mount }: { mount: (root: HTMLElement) => (() => void) | void }) {
-  const host = useRef<HTMLDivElement>(null);
-  useEffect(() => {
-    if (!host.current) return;
-    const root = document.createElement("div");
-    root.id = "app";
-    host.current.append(root);
-    const leave = mount(root);
-    return () => {
-      root.remove();
-      leave?.();
-    };
-  }, [mount]);
-  return <div className="forge-chat-app" ref={host} />;
 }

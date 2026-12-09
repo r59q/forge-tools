@@ -1,0 +1,64 @@
+.chat-workspace {
+  box-sizing: border-box;
+  width: min(80rem, 100%);
+  margin-inline: auto;
+  padding: clamp(.75rem, 3vw, 2rem);
+  overflow-wrap: anywhere;
+}
+
+.chat-layout, .chat-stack {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: .75rem;
+  align-content: start;
+}
+.chat-layout { align-items: start; margin-top: 1rem; }
+.chat-workspace :is(h1, h2, h3, p, pre) { margin: 0; }
+.chat-workspace h1 { font-size: 1.65rem; }
+.chat-workspace h2 { font-size: 1.25rem; }
+.chat-workspace h3 { font-size: 1rem; }
+.chat-workspace :is(.message-text, pre) { white-space: pre-wrap; overflow-wrap: anywhere; }
+.chat-workspace :is(summary, input):focus-visible {
+  outline: 2px solid var(--color-ring);
+  outline-offset: 2px;
+}
+.chat-workspace summary {
+  box-sizing: border-box;
+  min-height: 44px;
+  padding: .6rem .25rem;
+  cursor: pointer;
+  font-weight: 600;
+}
+
+.chat-bar { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: .5rem; }
+.chat-card, .chat-workspace .sidebar {
+  min-width: 0;
+  padding: .75rem;
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-panel);
+  background: var(--color-card);
+}
+.chat-workspace .sidebar { background: var(--color-muted); }
+.chat-workspace .setup-actions { align-items: center; }
+.chat-workspace .chat-list { list-style: none; margin: 0; padding: 0; }
+.chat-workspace nav ul { display: grid; gap: .5rem; padding-inline-start: 1rem; }
+.chat-workspace nav li > button { width: 100%; justify-content: space-between; text-align: start; }
+.chat-workspace nav [aria-current="page"], .chat-workspace label:has(input:checked) {
+  border-color: var(--color-primary);
+  background: var(--color-accent);
+}
+
+.chat-workspace .transcript {
+  max-height: 55dvh;
+  min-height: 5rem;
+  overflow-y: auto;
+  padding: .5rem;
+  scrollbar-gutter: stable;
+}
+.chat-workspace article[data-role="user"] { background: var(--color-accent); }
+.chat-workspace textarea { resize: vertical; }
+.chat-workspace textarea + button { justify-self: end; }
+
+@media (min-width: 52rem) {
+  .chat-layout { grid-template-columns: minmax(16rem, 20rem) minmax(0, 1fr); gap: 1.5rem; }
+}

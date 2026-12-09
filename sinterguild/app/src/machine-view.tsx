@@ -1,4 +1,4 @@
-import { Alert, Button, StatusBadge } from "@r59q/sinterguild-ui/source";
+import { Alert, Button, Dialog, StatusBadge } from "@r59q/sinterguild-ui/source";
 import { useEffect, useRef, useState } from "react";
 import type { Machine } from "./machine-api.js";
 import { MachineForm } from "./machine-form.js";
@@ -134,12 +134,12 @@ function MachineRow({ machine, checked, busy, session, openSetup }: RowProps) {
           {canRetry(machine) && (
             <Button variant="secondary" aria-disabled={busy} onClick={() => void session.retry(machineId)}>Retry pairing</Button>
           )}
-          <Button variant="destructive" aria-disabled={busy} onClick={() => {
-            if (window.confirm(`Revoke pairing for ${name} (${machineId})?`)) {
-              heading.current?.focus();
-              void session.revoke(machineId);
-            }
-          }}>Revoke pairing</Button>
+          <Dialog
+            trigger={<Button variant="destructive" disabled={busy}>Revoke pairing</Button>}
+            title={`Revoke pairing for ${name}?`}
+            description={`Machine ${machineId} will disconnect and lose checkout access. Pair it again to reconnect.`}
+            destructiveAction={{ label: "Revoke pairing", run: () => void session.revoke(machineId), focusAfter: heading }}
+          />
         </div>
       )}
     </section>

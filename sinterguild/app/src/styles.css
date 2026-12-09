@@ -95,7 +95,7 @@ body {
 .client-key, .client-provider { display: grid; gap: .5rem; }
 .client-key { flex: 0 0 100%; }
 .native-instruction { white-space: pre-wrap; }
-.machine-layout, .machine-stack, .machine-copy {
+.machine-layout, .machine-stack {
   display: grid;
   grid-template-columns: minmax(0, 1fr);
   gap: .75rem;
@@ -105,9 +105,6 @@ body {
 .machine-stack h2, .machine-stack h3 { margin: 0; }
 .machine-row h3 { font-size: 1.05rem; }
 .machine-prerequisites { margin: 0; padding-inline-start: 1.25rem; }
-.machine-copy .setup-actions { align-items: center; }
-.machine-copy-success { color: var(--color-success); }
-.machine-copy-error { color: var(--color-destructive); }
 
 @media (min-width: 56rem) {
   .machine-layout { grid-template-columns: minmax(0, 3fr) minmax(0, 2fr); }

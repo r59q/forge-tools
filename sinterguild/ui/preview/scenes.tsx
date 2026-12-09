@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { Alert, Button, CodeBlock, Dialog, Menu, SelectField, StatusBadge, TextField } from "../src/index.js";
+import { Alert, Button, CodeBlock, CopyField, Dialog, Menu, SelectField, StatusBadge, TextField } from "../src/index.js";
 
 const demoToken = "fixture-chat-token";
 
@@ -97,6 +97,7 @@ export function Machine() {
         description="Example Compose instructions for pairing a worker."
       >
         <CodeBlock label="Setup commands" value={commands} />
+        <CopyField label="Enrollment code" value="preview-enrollment" copyLabel="Copy enrollment code" />
       </Dialog>
     </div>
   );

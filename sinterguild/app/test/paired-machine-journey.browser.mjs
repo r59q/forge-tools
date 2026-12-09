@@ -87,7 +87,7 @@ async function copySetup(page, chat, id) {
   assert.ok(commands.includes(`docker compose -p sinterguild-${id}`));
   await assertCopied(page, "Compose file", "Copy compose file", compose);
   await assertCopied(page, "Commands", "Copy commands", commands);
-  await assertCopied(page, "SinterGuild URL", "Copy sinterguild url", sinterGuildUrl);
+  await assertCopied(page, "SinterGuild URL", "Copy SinterGuild URL", sinterGuildUrl);
   const code = chat.pairings.codes.at(-1);
   assert.ok(code.includes(id));
   return assertCopied(page, "Enrollment code", "Copy enrollment code", code);

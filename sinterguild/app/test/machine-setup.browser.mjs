@@ -59,9 +59,18 @@ test("operators can copy enrollment instructions, retry an expired pairing and r
     await page.getByText("Waiting for machine", { exact: true }).waitFor();
     worker.state = "offline";
     await page.getByText("Disconnected", { exact: true }).waitFor();
-    page.once("dialog", dialog => dialog.accept());
-    await action(page, "Revoke pairing").click();
+    const revoke = action(page, "Revoke pairing");
+    await revoke.press("Enter");
+    const dialog = page.getByRole("dialog", { name: "Revoke pairing for Build worker?" });
+    await assertFocus(action(dialog, "Cancel"));
+    assert.equal(await page.evaluate(() => getComputedStyle(document.body).overflow), "hidden");
+    await page.keyboard.press("Escape");
+    await assertFocus(revoke);
+    assert.ok(calls.every(call => call.method !== "DELETE"));
+    await revoke.press("Enter");
+    await action(dialog, "Revoke pairing").press("Enter");
     await page.getByText("Pairing revoked", { exact: true }).waitFor();
+    await assertFocus(page.getByRole("heading", { name: "Build worker", exact: true }));
     for (const label of ["Open client setup", "Retry pairing", "Revoke pairing"]) {
       assert.equal(await action(page, label).count(), 0);
     }
@@ -305,7 +314,7 @@ async function assertInstructions(page) {
   await page.getByText(/single-use code/).waitFor();
   await assertCopy(page, "Compose file", "Copy compose file", instructions.compose);
   await assertCopy(page, "Commands", "Copy commands", instructions.commands);
-  await assertCopy(page, "SinterGuild URL", "Copy sinterguild url", instructions.sinterGuildUrl);
+  await assertCopy(page, "SinterGuild URL", "Copy SinterGuild URL", instructions.sinterGuildUrl);
   await assertCopy(page, "Enrollment code", "Copy enrollment code", code);
 }
 

@@ -14,6 +14,11 @@
 }
 
 @layer components {
+  /* The product CSP requires scroll locking to come from the compiled stylesheet. */
+  body:has([data-slot="dialog-overlay"]) {
+    overflow: hidden;
+  }
+
   .sg-focus:focus-visible {
     outline: 2px solid var(--color-ring);
     outline-offset: 2px;

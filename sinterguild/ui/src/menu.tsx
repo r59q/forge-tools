@@ -15,7 +15,7 @@ export type MenuAction = {
 /** Render a keyboard-navigable action menu that restores focus to its trigger on dismissal. */
 export function Menu({ label, actions, disabled }: { label: ReactNode; actions: readonly MenuAction[]; disabled?: boolean }) {
   return (
-    <Primitive.Root>
+    <Primitive.Root modal={false}>
       <Primitive.Trigger asChild>
         <Button variant="secondary" disabled={disabled}>{label}</Button>
       </Primitive.Trigger>

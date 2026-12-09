@@ -46,6 +46,8 @@ retries the same address. When the machine reconnects, the transcript
 continues after the last received event. Choosing another machine for a new
 chat leaves the open chat on its owning machine.
 
+Open **Chat actions** in the conversation to archive, restore, or stop that chat.
+
 ## Forge subscriber access
 
 In **Set up agent clients**, the management operator selects **Create

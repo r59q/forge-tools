@@ -7,4 +7,4 @@ export type { DialogProps } from "./dialog.js";
 export { Menu } from "./menu.js";
 export type { MenuAction } from "./menu.js";
 export { Alert, StatusBadge } from "./feedback.js";
-export { CodeBlock } from "./code-block.js";
+export { CodeBlock, CopyField } from "./code-block.js";

@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from "react";
 import { ClientSetup } from "./client-setup-view.js";
 import { ConnectionView } from "./connection-view.js";
 import { InviteCreation, InviteRedemption } from "./invite-view.js";
+import { MachineSetup } from "./machine-view.js";
 import { operatorSetupScreen } from "./main.js";
 import type { Screen } from "./main.js";
 import { RepositoryView } from "./repository-view.js";
@@ -71,6 +72,8 @@ function WorkspaceView({ entry, navigate }: { entry: Extract<Screen, { view: "wo
       return <SignIn key={screen.options.label} {...screen.options} />;
     case "client-setup":
       return <ClientSetup options={screen.options} />;
+    case "machines":
+      return <MachineSetup options={screen.options} />;
     case "create-invite":
       return <InviteCreation operator={screen.operator} back={screen.back} />;
     case "redeem-invite":

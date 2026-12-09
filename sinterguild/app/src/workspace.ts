@@ -8,7 +8,7 @@ import type { SetupOptions } from "./client-setup-view.js";
 import type { ClientStatus } from "./client-status.js";
 import type { InviteRedemptionOptions } from "./invite-view.js";
 import type { Machine } from "./machine-api.js";
-import { mountMachines } from "./machine-view.js";
+import type { MachineOptions } from "./machine-view.js";
 import { listConnections, managementTransport } from "./management.js";
 import { SetupAPI, setupDenied } from "./setup-api.js";
 import type { SignInOptions } from "./sign-in.js";
@@ -17,6 +17,7 @@ import type { SignInOptions } from "./sign-in.js";
 export type WorkspaceScreen =
   | { view: "sign-in"; options: SignInOptions }
   | { view: "client-setup"; options: SetupOptions }
+  | { view: "machines"; options: MachineOptions }
   | { view: "create-invite"; operator: string; back: () => void }
   | ({ view: "redeem-invite" } & InviteRedemptionOptions)
   | { view: "legacy"; mount: (root: HTMLElement) => () => void }
@@ -95,9 +96,9 @@ export class Workspace {
   }
 
   private openMachines(operator: string, onboarding: boolean): void {
-    this.mount(root => mountMachines(root, {
+    this.show({ view: "machines", options: {
       operator, back: () => this.setup(onboarding), openSetup: machine => this.openClientSetup(onboarding, machine),
-    }));
+    } });
   }
 
   private operatorSignIn(onboarding: boolean, machine?: Machine): void {

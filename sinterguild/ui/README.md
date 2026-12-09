@@ -44,5 +44,5 @@ It compiles `@r59q/sinterguild-ui/source` and processes
   feedback and `StatusBadge` for a visible state.
 - Give `Dialog` a title, description, and a ref-capable trigger such as
   `<Button>Settings</Button>`. `Menu` takes a visible label and a list of actions.
-- Pass plain text as the `value` of `CodeBlock`. It copies that string directly.
-  If clipboard access fails, the control focuses and selects the displayed text.
+- Use `CopyField` for single-line values and `CodeBlock` for multiline text.
+  Both copy the original string and select the field if clipboard access fails.

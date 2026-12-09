@@ -1,7 +1,5 @@
-import { Button, CodeBlock, TextField } from "@r59q/sinterguild-ui/source";
-import { useEffect, useRef, useState } from "react";
-import { copyValue } from "./copy-value.js";
-import type { CopyFeedback } from "./copy-value.js";
+import { CodeBlock, CopyField } from "@r59q/sinterguild-ui/source";
+import { useEffect, useRef } from "react";
 import type { MachineEnrollment } from "./machine-api.js";
 
 /** Present gateway instructions and keep the code separate from public setup material. */
@@ -24,51 +22,9 @@ export function MachineInstructions({ material, name }: { material: MachineEnrol
           <CodeBlock label="Commands" copyLabel="Copy commands" value={instructions.commands} />
         </>
       ) : <p>This service did not supply a Compose file or commands. Use your worker’s setup instructions.</p>}
-      <CopyField label="SinterGuild URL" value={instructions?.sinterGuildUrl ?? window.location.origin} />
+      <CopyField label="SinterGuild URL" copyLabel="Copy SinterGuild URL" value={instructions?.sinterGuildUrl ?? window.location.origin} />
       <p>Enter this single-use code in the worker’s private enrollment prompt before {expiry}.</p>
-      <CopyField label="Enrollment code" value={enrollmentCode} />
+      <CopyField label="Enrollment code" copyLabel="Copy enrollment code" value={enrollmentCode} />
     </section>
-  );
-}
-
-function CopyField({ label, value }: { label: string; value: string }) {
-  const input = useRef<HTMLInputElement>(null);
-  const request = useRef<AbortController>(null);
-  const [feedback, setFeedback] = useState<CopyFeedback>();
-  const [pending, setPending] = useState(false);
-  useEffect(() => {
-    setFeedback(undefined);
-    setPending(false);
-    return () => {
-      request.current?.abort();
-      request.current = null;
-    };
-  }, [value]);
-
-  async function copy() {
-    if (!input.current || request.current) return;
-    const attempt = new AbortController();
-    request.current = attempt;
-    setPending(true);
-    setFeedback(undefined);
-    const result = await copyValue(input.current, attempt.signal);
-    if (attempt.signal.aborted) return;
-    request.current = null;
-    setPending(false);
-    setFeedback(result);
-  }
-
-  return (
-    <div className="machine-copy">
-      <TextField ref={input} label={label} value={value} readOnly autoComplete="off" spellCheck={false} />
-      <div className="setup-actions">
-        <Button variant="secondary" pending={pending} pendingLabel="Copying…" onClick={() => void copy()}>
-          Copy {label.toLowerCase()}
-        </Button>
-        <span role="status" className={feedback?.tone === "error" ? "machine-copy-error" : "machine-copy-success"}>
-          {feedback?.message}
-        </span>
-      </div>
-    </div>
   );
 }

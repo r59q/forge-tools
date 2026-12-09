@@ -305,7 +305,7 @@ async function assertInstructions(page) {
   await page.getByText(/single-use code/).waitFor();
   await assertCopy(page, "Compose file", "Copy compose file", instructions.compose);
   await assertCopy(page, "Commands", "Copy commands", instructions.commands);
-  await assertCopy(page, "SinterGuild URL", "Copy sinterguild url", instructions.sinterGuildUrl);
+  await assertCopy(page, "SinterGuild URL", "Copy SinterGuild URL", instructions.sinterGuildUrl);
   await assertCopy(page, "Enrollment code", "Copy enrollment code", code);
 }
 

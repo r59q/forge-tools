@@ -116,6 +116,10 @@ async function checkInstructions(page, viewport) {
   await page.keyboard.press("Enter");
   await dialog.getByRole("status").filter({ hasText: "Copied to clipboard." }).waitFor();
   assert.equal(await page.evaluate(() => navigator.clipboard.readText()), await code.inputValue());
+  const enrollment = dialog.getByLabel("Enrollment code");
+  assert.equal(await enrollment.getAttribute("readonly"), "");
+  await dialog.getByRole("button", { name: "Copy enrollment code" }).press("Enter");
+  assert.equal(await page.evaluate(() => navigator.clipboard.readText()), "preview-enrollment");
   await page.keyboard.press("Escape");
   await dialog.waitFor({ state: "hidden" });
   await expectFocused(page, trigger);

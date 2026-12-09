@@ -1,8 +1,6 @@
-import { Alert, Button, TextField } from "@r59q/sinterguild-ui/source";
+import { Button, CopyField } from "@r59q/sinterguild-ui/source";
 import { useEffect, useRef, useState } from "react";
 import { AccessForm } from "./access-form.js";
-import { copyValue } from "./copy-value.js";
-import type { CopyFeedback } from "./copy-value.js";
 import { createSubscriberInvite, redeemSubscriberInvite } from "./invite-api.js";
 
 interface InviteFormProps {
@@ -100,36 +98,13 @@ function InviteForm({ back, send, result, ...form }: InviteFormProps) {
 
 function SecretResult({ secret, heading, hint, label, copy, action, finish }: InviteResult & { secret: string }) {
   const title = useRef<HTMLHeadingElement>(null);
-  const field = useRef<HTMLInputElement>(null);
-  const request = useRef<AbortController>(null);
-  const [pending, setPending] = useState(false);
-  const [feedback, setFeedback] = useState<CopyFeedback>();
-
-  useEffect(() => {
-    title.current?.focus();
-    return () => request.current?.abort();
-  }, []);
-
-  async function copySecret() {
-    if (!field.current || request.current) return;
-    const controller = new AbortController();
-    request.current = controller;
-    setPending(true);
-    setFeedback(undefined);
-    const result = await copyValue(field.current, controller.signal);
-    if (controller.signal.aborted) return;
-    request.current = null;
-    setPending(false);
-    setFeedback(result);
-  }
+  useEffect(() => title.current?.focus(), []);
 
   return (
     <section className="access-panel">
       <h1 ref={title} tabIndex={-1}>{heading}</h1>
       <p>{hint}</p>
-      <TextField ref={field} label={label} value={secret} readOnly autoComplete="off" spellCheck={false} />
-      <Button variant="secondary" pending={pending} pendingLabel="Copying…" onClick={copySecret}>{copy}</Button>
-      {feedback && <Alert tone={feedback.tone} title={feedback.message} />}
+      <CopyField label={label} value={secret} copyLabel={copy} />
       <Button onClick={() => finish(secret)}>{action}</Button>
     </section>
   );

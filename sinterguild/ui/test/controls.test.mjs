@@ -11,6 +11,8 @@ let url;
 before(async () => {
   server = await createServer({
     root: fileURLToPath(new URL(".", import.meta.url)),
+    // The preview suite optimizes a different entry point in parallel.
+    cacheDir: fileURLToPath(new URL("../node_modules/.vite-controls", import.meta.url)),
     server: { host: "127.0.0.1", port: 0 },
   });
   await server.listen();

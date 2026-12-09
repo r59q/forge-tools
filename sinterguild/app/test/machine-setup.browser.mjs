@@ -127,7 +127,8 @@ test("client setup scopes keys, readiness and Codex approval to the selected mac
   assert.equal(await page.getByText(device, { exact: true }).count(), 0);
   assert.equal(await page.getByText("Account · Needs setup · Provider account").count(), 0);
   await action(page, "Sign out of provider account").click();
-  await page.getByText("Provider sign-in was cancelled.", { exact: false }).waitFor();
+  await page.getByRole("status").getByText(/Provider account signed out/).waitFor();
+  await page.getByText("Account · Needs setup · Provider account").waitFor();
   assertCalls(calls);
   await assertPrivate(page, [...urls, ...diagnostics], device, subscriberToken);
 });
@@ -150,8 +151,60 @@ test("switching machines cancels unfinished readiness checks", { timeout: 20_000
   await chooseMachine(page, "Back to machines", second);
   await cancelled;
   delayed.release.resolve();
-  await page.getByRole("button", { name: "Refresh readiness" }).and(page.locator("button:enabled")).waitFor();
+  await action(page, "Refresh readiness").and(page.locator('button[aria-disabled="false"]')).waitFor();
   assert.equal(await page.getByText(/Shared · Needs setup/).count(), 0);
+});
+
+test("cancelling provider sign-in aborts a pending poll on the selected machine", { timeout: 20_000 }, async t => {
+  const { page } = await openApp(t);
+  const calls = [];
+  const delayed = delayedResponse();
+  t.after(() => delayed.release.resolve());
+  await setupMachineRoutes(page, calls, delayed);
+  await connectSubscriber(page);
+  await chooseMachine(page, "Add a machine", first);
+  await action(page, "Start provider sign-in").click();
+  const poll = await delayed.request.promise;
+  const cancelled = page.waitForEvent("requestfailed", request => request === poll);
+  await action(page, "Cancel sign-in").click();
+  await cancelled;
+  delayed.release.resolve();
+  await page.getByRole("status").getByText(/Provider sign-in was cancelled/).waitFor();
+  assert.equal(await page.locator(".native-instruction").count(), 0);
+  assert.deepEqual(calls.find(([, , path]) => path.endsWith("/cancel")), [first, "POST", "/codex/sign-in/cancel", subscriberToken]);
+});
+
+test("paired client setup can recover from denied subscriber access and a disconnected machine", { timeout: 20_000 }, async t => {
+  const { page } = await openApp(t);
+  await connectSubscriber(page);
+  await routeConnectedMachines(page);
+  let online = true;
+  await page.route(`**/api/setup/v1/chat-machines/${first}/clients**`, route => {
+    const { search } = new URL(route.request().url());
+    if (!online) return route.fulfill({ status: 503 });
+    if (search) return route.fulfill({ status: 403 });
+    return route.fulfill({ json: scopedReadiness(first, "") });
+  });
+
+  await chooseMachine(page, "Add a machine", first);
+  const codex = page.getByRole("region", { name: "Codex", exact: true });
+  await page.getByRole("alert").getByText(/Access denied/).waitFor();
+  await codex.getByText("Shared · Needs setup · Saved API key").waitFor();
+  assert.equal(await action(codex, "Start provider sign-in").count(), 0);
+
+  online = false;
+  await action(page, "Refresh readiness").click();
+  await page.getByRole("alert").getByText(/The machine is disconnected or unavailable/).waitFor();
+  await codex.getByText("Unavailable", { exact: true }).waitFor();
+  assert.equal(await page.getByLabel("Codex API key").count(), 0);
+
+  online = true;
+  await action(page, "Refresh readiness").click();
+  await codex.getByText("Shared · Needs setup · Saved API key").waitFor();
+  await action(page, "Change operator token").click();
+  await action(page, "Back").click();
+  await page.getByText(first, { exact: true }).waitFor();
+  await codex.getByText("Shared · Needs setup · Saved API key").waitFor();
 });
 
 async function openApp(t) {
@@ -227,6 +280,7 @@ function routeConnectedMachines(page) {
 
 async function setupMachineRoutes(page, calls, delayed) {
   await routeConnectedMachines(page);
+  let secondSignedOut = false;
   await page.route(/\/api\/setup\/v1\/chat-machines\/[ab]+\/clients/, async route => {
     const req = route.request();
     const url = new URL(req.url());
@@ -235,23 +289,27 @@ async function setupMachineRoutes(page, calls, delayed) {
     assert.equal(headers.authorization, `Bearer ${operatorToken}`);
     const proof = headers["x-forge-subscriber-token"];
     calls.push([id, req.method(), suffix + url.search, proof]);
-    if (!suffix) return route.fulfill({ json: scopedReadiness(id, url.search) });
+    if (!suffix) return route.fulfill({ json: scopedReadiness(id, url.search, secondSignedOut) });
     if (suffix === "/codex/sign-in") {
       delayed.request.resolve(req);
       await delayed.release.promise;
       return route.fulfill({ json: { phase: "pending", instruction: device + " STALE" } }).catch(() => {});
     }
     if (suffix.endsWith("/start")) return route.fulfill({ json: { phase: "pending", instruction: device } });
-    if (suffix.endsWith("/sign-out")) return route.fulfill({ json: { phase: "cancelled" } });
+    if (suffix.endsWith("/cancel")) return route.fulfill({ json: { phase: "cancelled" } });
+    if (suffix.endsWith("/sign-out")) {
+      secondSignedOut = id === second;
+      return route.fulfill({ json: { phase: "cancelled" } });
+    }
     return route.fulfill({ json: {} });
   });
 }
 
-function scopedReadiness(id, search) {
+function scopedReadiness(id, search, secondSignedOut = false) {
   const account = search === "?source=account";
   return { clients: [{
     client: "codex", source: account ? "account" : "saved",
-    state: account && id === second ? "ready" : "needs_setup",
+    state: account && id === second && !secondSignedOut ? "ready" : "needs_setup",
     deploymentKey: true, canSaveKey: true, canSignIn: true,
   }] };
 }
@@ -273,9 +331,13 @@ async function chooseMachine(page, entry, id) {
 
 async function updateKeys(page) {
   const key = page.getByLabel("Codex API key");
+  const verify = action(page, "Verify API key");
   await key.fill("fixture-scoped-key");
-  await action(page, "Verify API key").click();
+  await key.press("Tab");
+  assert.ok(await verify.evaluate(button => button.matches(":focus-visible") && getComputedStyle(button).outlineWidth === "2px"));
+  await page.keyboard.press("Enter");
   await page.getByText(/API key verified/).waitFor();
+  assert.ok(await verify.evaluate(button => button === document.activeElement));
   await key.fill("fixture-scoped-key");
   await action(page, "Save or replace API key").click();
   await page.getByText(/API key saved/).waitFor();

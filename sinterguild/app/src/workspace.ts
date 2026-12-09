@@ -4,7 +4,7 @@ import type { ChatMachine } from "../../../forge-chat/frontend/src/index.js";
 import type { RepositoryIdentity } from "../../connection/src/repository-picker.js";
 import { acceptChatSubscriber, chatMachines, chatReadiness, checkedCreate } from "./chat-machines.js";
 import { chatNavigation } from "./chat-navigation.js";
-import { mountClientSetup } from "./client-setup.js";
+import type { SetupOptions } from "./client-setup-view.js";
 import type { ClientStatus } from "./client-status.js";
 import type { InviteRedemptionOptions } from "./invite-view.js";
 import type { Machine } from "./machine-api.js";
@@ -16,6 +16,7 @@ import type { SignInOptions } from "./sign-in.js";
 /** Views opened by the workspace and the data each needs to render. */
 export type WorkspaceScreen =
   | { view: "sign-in"; options: SignInOptions }
+  | { view: "client-setup"; options: SetupOptions }
   | { view: "create-invite"; operator: string; back: () => void }
   | ({ view: "redeem-invite" } & InviteRedemptionOptions)
   | { view: "legacy"; mount: (root: HTMLElement) => () => void }
@@ -75,11 +76,11 @@ export class Workspace {
   private openClientSetup(onboarding: boolean, machine?: Machine): void {
     const operator = this.operator;
     if (!operator) {
-      this.operatorSignIn(onboarding);
+      this.operatorSignIn(onboarding, machine);
       return;
     }
     const backToSetup = () => this.openClientSetup(onboarding, machine);
-    this.mount(root => mountClientSetup(root, {
+    this.show({ view: "client-setup", options: {
       operator, subscriber: this.subscriber, onboarding, machine,
       openMachines: () => this.openMachines(operator, onboarding),
       createInvite: () => this.show({ view: "create-invite", operator, back: backToSetup }),
@@ -88,9 +89,9 @@ export class Workspace {
         this.subscriber = undefined;
         backToSetup();
       },
-      changeOperator: () => this.operatorSignIn(onboarding),
+      changeOperator: () => this.operatorSignIn(onboarding, machine),
       back: () => this.resumeChats(),
-    }));
+    } });
   }
 
   private openMachines(operator: string, onboarding: boolean): void {
@@ -99,16 +100,16 @@ export class Workspace {
     }));
   }
 
-  private operatorSignIn(onboarding: boolean): void {
+  private operatorSignIn(onboarding: boolean, machine?: Machine): void {
     this.prompt({
       label: "Management operator token",
       action: "Open client setup",
-      alternates: [{ label: "Back", open: () => this.operator ? this.setup(onboarding) : this.resumeChats() }],
+      alternates: [{ label: "Back", open: () => this.operator ? this.openClientSetup(onboarding, machine) : this.resumeChats() }],
       open: async (token, signal) => {
         if (!await listConnections(managementTransport(token), signal)) return false;
         signal.throwIfAborted();
         this.operator = token;
-        this.setup(onboarding);
+        this.openClientSetup(onboarding, machine);
         return true;
       },
     });

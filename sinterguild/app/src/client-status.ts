@@ -1,3 +1,4 @@
+import { billingMethod } from "../../../forge-chat/frontend/src/index.js";
 import type { ChatClientChoice, CredentialSource } from "../../../forge-chat/frontend/src/index.js";
 
 /** Clients recognized by the setup API. */
@@ -14,6 +15,15 @@ export interface ClientStatus {
   deploymentKey: boolean;
   canSaveKey: boolean;
   canSignIn: boolean;
+}
+
+const readinessStates = { ready: "Ready", needs_setup: "Needs setup", needs_attention: "Needs attention" };
+
+/** Describe a listing's readiness and billing method for client setup. */
+export function readinessLabel(status?: ClientStatus): string {
+  if (!status) return "Unavailable";
+  const method = status.source ? billingMethod(status.source) : "No credential method selected";
+  return `${readinessStates[status.state]} · ${method}`;
 }
 
 /** Validate and project the public listing before using it as readiness. */

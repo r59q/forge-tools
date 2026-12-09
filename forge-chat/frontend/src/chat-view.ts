@@ -1,6 +1,6 @@
 import { isTerminal } from "./chats.js";
 import { button, element, option, submit } from "./dom.js";
-import { chatLabel, stateLabel } from "./sidebar.js";
+import { chatLabel, stateLabel } from "./format.js";
 import type { Agent, ChatMetadata, MetadataPatch } from "./types.js";
 
 export class ChatView {

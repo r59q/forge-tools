@@ -186,3 +186,61 @@ async function sendMessage(page, text) {
     page.getByRole("button", { name: "Send", exact: true }).click(),
   ]);
 }
+
+test("keyboard users can read a live transcript, answer permissions and manage a default chat", async t => {
+  const { url, chat } = await startFixture(t, machineChatFixture());
+  const browser = await chromium.launch({ executablePath: process.env.CHROMIUM_EXECUTABLE });
+  t.after(() => browser.close());
+  const page = await browser.newPage({ viewport: { width: 320, height: 640 } });
+  page.setDefaultTimeout(5_000);
+  const bookmark = url + "/#chat/default/" + sharedId;
+  await page.goto(bookmark);
+  await signIn(page);
+  await transcript(page, "Transcript from Legacy worktree").waitFor();
+  const navigation = page.getByRole("navigation", { name: "Chat sessions" });
+  const selected = navigation.getByRole("button", { name: /gemini · same/ });
+  assert.equal(await selected.getAttribute("aria-current"), "page");
+  await selected.press("Enter");
+  await assertFocus(selected);
+  const region = page.getByRole("region", { name: "Transcript" });
+  await region.focus();
+  await assertFocus(region);
+  await page.keyboard.press("Tab");
+  const composer = page.getByLabel("Message", { exact: true });
+  await assertFocus(composer);
+  await composer.fill("Keep my draft");
+  chat.legacy.append("tool_call", { toolId: "read", toolName: "Read", input: "README" });
+  const activity = region.locator("summary");
+  await activity.press("Enter");
+  chat.legacy.append("tool_result", { toolId: "read", text: "read complete" });
+  await region.getByText("read complete", { exact: true }).waitFor();
+  assert.equal(await composer.inputValue(), "Keep my draft");
+  chat.legacy.append("input_request", { requestId: "decision", requestKind: "permission", text: "Read the file?" });
+  await region.getByRole("button", { name: "Allow" }).press("Enter");
+  await transcript(page, "Allowed").waitFor();
+  assert.deepEqual(chat.legacy.answers, [{ allow: true }]);
+
+  await page.getByRole("button", { name: "Archive", exact: true }).press("Enter");
+  await page.getByText("Chat archived.").waitFor();
+  assert.equal(await selected.count(), 0);
+  await navigation.getByRole("button", { name: "Show archived" }).press("Enter");
+  await selected.waitFor();
+  await page.getByRole("button", { name: "Restore", exact: true }).press("Enter");
+  await page.getByText("Chat restored.").waitFor();
+  await page.getByRole("button", { name: "Stop", exact: true }).press("Enter");
+  await page.getByText("Stop requested.").waitFor();
+  assert.ok(await composer.isDisabled());
+  assert.equal(chat.legacy.agent.state, "stopped");
+  assert.equal(chat.beta.agent.state, "idle");
+  assert.equal(chat.beta.metadata.archived, undefined);
+  assert.equal(page.url(), bookmark);
+  assert.equal(await page.evaluate(() => document.documentElement.scrollWidth), 320);
+  await page.getByRole("button", { name: "Sign out" }).press("Enter");
+  await page.getByLabel("Chat service token").waitFor();
+  assert.equal(await region.count(), 0);
+});
+
+async function assertFocus(control) {
+  assert.ok(await control.evaluate(el => el === document.activeElement && el.matches(":focus-visible")
+    && getComputedStyle(el).outlineStyle !== "none"));
+}

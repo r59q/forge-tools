@@ -65,10 +65,15 @@ export class Transcript {
     return Boolean(event.text && this.assistantText.get(event.turn) === event.text);
   }
 
+  /** Label an activity entry with its original tool call's name. */
+  title(event: TranscriptEvent): string {
+    return activityTitle(event, this.tools.get(`${event.turn}:${event.toolId}`));
+  }
+
   private activity(event: TranscriptEvent): TranscriptChange {
     const key = `${event.turn}:${event.toolId}`;
     if (event.toolId && event.toolName) this.tools.set(key, event.toolName);
-    const title = activityTitle(event, this.tools.get(key));
+    const title = this.title(event);
     const last = this.blocks.at(-1);
     if (last && "entries" in last) {
       last.entries.push(event);

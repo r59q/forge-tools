@@ -45,7 +45,8 @@ function listedMachines(machines) {
 function machine(name, client, { state = "connected", accountReady = true, existing = true } = {}) {
   const worktree = `${name} worktree`;
   const target = {
-    name, state, client, worktree, accountReady, streams: new Set(), events: [], creates: [], messages: [], answers: [],
+    name, state, client, worktree, accountReady, metadata: { id: sharedId },
+    streams: new Set(), events: [], creates: [], messages: [], answers: [],
     agent: existing ? agentOn({ client }, worktree) : undefined,
     setOnline(online) {
       target.state = online ? "connected" : "offline";
@@ -73,7 +74,11 @@ function agentOn(spec, worktree) {
 
 async function handle(target, req, res, path, query) {
   const proof = req.headers["x-forge-subscriber-token"] === subscriberToken;
-  if (path === "/chat-metadata") return send(res, 200, { chats: [] });
+  if (path === "/chat-metadata") return send(res, 200, { chats: [target.metadata] });
+  if (path === "/chat-metadata/" + sharedId && req.method === "PATCH") {
+    Object.assign(target.metadata, await readJSON(req));
+    return send(res, 200, target.metadata);
+  }
   if (path === "/clients" && query.has("source") && !proof) return send(res, 403, {});
   if (target.state !== "connected") return send(res, 503, { code: "machine_offline" });
   if (path === "/clients") return readiness(target, res, query.has("source"));
@@ -96,10 +101,14 @@ async function handleAgent(target, req, res, path, query, proof) {
     target.append("message", { role: "assistant", text: `Reply from ${agent.workspace.checkout}` });
     return send(res, 200, agent);
   }
-  if (path === session + "/inputs/question") {
+  if (path === session + "/stop") {
+    agent.state = "stopped";
+    return send(res, 200, agent);
+  }
+  if (path.startsWith(session + "/inputs/")) {
     const answer = await readJSON(req);
     target.answers.push(answer);
-    target.append("input_answer", { requestId: "question", ...answer });
+    target.append("input_answer", { requestId: path.split("/").at(-1), ...answer });
     return send(res, 200, agent);
   }
   return send(res, 404, {});

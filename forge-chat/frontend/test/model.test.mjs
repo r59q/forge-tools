@@ -101,3 +101,41 @@ test("equal local IDs keep independent selections, archives and session trees", 
   assert.equal(catalog.select(legacy), true);
   assert.equal(catalog.active, legacy);
 });
+
+test("choosing a session cancels the previous stream and publishes only its address", async () => {
+  const { ChatSession } = await import("../dist/src/session.js");
+  const pushed = [];
+  let restore;
+  const navigation = {
+    current: () => ({ id: "bookmark" }), push: address => pushed.push(address),
+    subscribe: open => { restore = open; return () => { restore = undefined; }; },
+  };
+  const provider = {
+    agents: async () => [], metadata: async () => [],
+    get: (_id, signal) => new Promise((_, reject) => signal.addEventListener("abort", () => reject(signal.reason))),
+  };
+  const session = new ChatSession(provider, navigation, () => {});
+  session.start();
+  try {
+    const original = session.current;
+    const target = { id: "bookmark", machineId: "a".repeat(32) };
+    session.choose({ ...target, client: "codex" });
+    assert.ok(original.stream.signal.aborted);
+    assert.deepEqual(pushed, [target]);
+    assert.deepEqual(session.current.address, target);
+    restore(undefined);
+    assert.equal(session.current, undefined);
+    assert.deepEqual(pushed, [target]);
+  } finally {
+    session.dispose();
+  }
+  assert.equal(restore, undefined);
+});
+
+test("message links preserve surrounding text and leave markup as text", async () => {
+  const { messageParts } = await import("../dist/src/format.js");
+  assert.deepEqual(messageParts("<b>[docs](https://example.test/guide) or http://example.test."), [
+    "<b>", { href: "https://example.test/guide", label: "docs" }, " or ",
+    { href: "http://example.test", label: "http://example.test" }, ".",
+  ]);
+});

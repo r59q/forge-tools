@@ -1,4 +1,4 @@
-import { Button, SelectField, StatusBadge } from "@r59q/sinterguild-ui/source";
+import { Button, Menu, SelectField, StatusBadge } from "@r59q/sinterguild-ui/source";
 import { useState } from "react";
 import type { FormEvent } from "react";
 import { chatKey, sameMachine } from "../../../forge-chat/frontend/src/address.js";
@@ -33,10 +33,18 @@ export function Conversation({ session, current, agent, machine }: ConversationP
   }
 
   async function stop() {
-    setNotice("");
+    setNotice("Stopping…");
     setStopping(true);
-    if (await session.stop(address)) setNotice("Stop requested.");
+    setNotice(await session.stop(address) ? "Stop requested." : "");
     setStopping(false);
+  }
+
+  const actions = [{
+    id: "archive", label: archived ? "Restore" : "Archive", disabled: saving,
+    onSelect: () => void patch({ archived: !archived }, archived ? "Chat restored." : "Chat archived."),
+  }];
+  if (!isTerminal(agent.state)) {
+    actions.push({ id: "stop", label: "Stop", disabled: stopping || Boolean(session.status), onSelect: () => void stop() });
   }
 
   return (
@@ -46,12 +54,7 @@ export function Conversation({ session, current, agent, machine }: ConversationP
         <p>{[machine, agent.model, agent.effort, agent.workspace?.kind].filter(Boolean).join(" · ")}</p>
         <div className="setup-actions">
           <StatusBadge>{stateLabel(agent.state)}</StatusBadge>
-          <Button variant="secondary" disabled={saving}
-            onClick={() => patch({ archived: !archived }, archived ? "Chat restored." : "Chat archived.")}>
-            {archived ? "Restore" : "Archive"}
-          </Button>
-          {!isTerminal(agent.state) && <Button variant="secondary" pending={stopping} pendingLabel="Stopping…"
-            disabled={Boolean(session.status)} onClick={stop}>Stop</Button>}
+          <Menu label="Chat actions" actions={actions} />
         </div>
         <SessionLinks agent={agent} session={session} ids={metadata?.links?.ids ?? []} saving={saving} patch={patch} />
       </header>

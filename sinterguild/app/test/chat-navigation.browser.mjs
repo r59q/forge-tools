@@ -220,14 +220,14 @@ test("keyboard users can read a live transcript, answer permissions and manage a
   await transcript(page, "Allowed").waitFor();
   assert.deepEqual(chat.legacy.answers, [{ allow: true }]);
 
-  await page.getByRole("button", { name: "Archive", exact: true }).press("Enter");
+  await chooseChatAction(page, "Archive");
   await page.getByText("Chat archived.").waitFor();
   assert.equal(await selected.count(), 0);
   await navigation.getByRole("button", { name: "Show archived" }).press("Enter");
   await selected.waitFor();
-  await page.getByRole("button", { name: "Restore", exact: true }).press("Enter");
+  await chooseChatAction(page, "Restore");
   await page.getByText("Chat restored.").waitFor();
-  await page.getByRole("button", { name: "Stop", exact: true }).press("Enter");
+  await chooseChatAction(page, "Stop");
   await page.getByText("Stop requested.").waitFor();
   assert.ok(await composer.isDisabled());
   assert.equal(chat.legacy.agent.state, "stopped");
@@ -243,4 +243,12 @@ test("keyboard users can read a live transcript, answer permissions and manage a
 async function assertFocus(control) {
   assert.ok(await control.evaluate(el => el === document.activeElement && el.matches(":focus-visible")
     && getComputedStyle(el).outlineStyle !== "none"));
+}
+
+async function chooseChatAction(page, label) {
+  const trigger = page.getByRole("button", { name: "Chat actions" });
+  await trigger.press("ArrowDown");
+  const menu = page.getByRole("menu", { name: "Chat actions" });
+  await menu.getByRole("menuitem", { name: label, exact: true }).press("Enter");
+  await trigger.and(page.locator(":focus-visible")).waitFor();
 }

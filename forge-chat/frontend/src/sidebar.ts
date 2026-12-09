@@ -1,16 +1,9 @@
+import { chatLabel, stateLabel } from "./format.js";
 import { chatKey } from "./address.js";
 import { recentChats, sessionTree } from "./chats.js";
 import type { ChatCatalog, SessionNode } from "./chats.js";
 import { button, element } from "./dom.js";
 import type { Agent, ChatAddress } from "./types.js";
-
-export function chatLabel(agent: Agent): string {
-  return `${agent.client === "claude" ? "Claude Code" : agent.client} · ${agent.id.slice(0, 8)}`;
-}
-
-export function stateLabel(state: string): string {
-  return state.replaceAll("_", " ");
-}
 
 export class Sidebar {
   readonly element: HTMLElement;

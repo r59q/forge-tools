@@ -1,3 +1,4 @@
+import { messageParts } from "./format.js";
 import { element, submit } from "./dom.js";
 import type { Transcript, TranscriptChange } from "./transcript.js";
 import type { InputAnswer, TranscriptEvent } from "./types.js";
@@ -77,19 +78,16 @@ function message(label: string, text?: string, style = ""): HTMLElement {
 
 function messageText(text: string): HTMLParagraphElement {
   const paragraph = element("p", "message-text");
-  let offset = 0;
-  const links = /\[([^\]\n]+)\]\((https?:\/\/[^\s<>"')]+)\)|https?:\/\/[^\s<>"']+/g;
-  for (const match of text.matchAll(links)) {
-    const href = match[2] ?? match[0].replace(/[.,;!?)]+$/, "");
-    if (!URL.canParse(href)) continue;
-    const link = element("a", "", match[1] ?? href);
-    link.href = href;
-    link.target = "_blank";
-    link.rel = "noopener noreferrer";
-    paragraph.append(text.slice(offset, match.index), link);
-    offset = match.index + (match[2] ? match[0].length : href.length);
+  for (const part of messageParts(text)) {
+    if (typeof part === "string") paragraph.append(part);
+    else {
+      const link = element("a", "", part.label);
+      link.href = part.href;
+      link.target = "_blank";
+      link.rel = "noopener noreferrer";
+      paragraph.append(link);
+    }
   }
-  paragraph.append(text.slice(offset));
   return paragraph;
 }
 

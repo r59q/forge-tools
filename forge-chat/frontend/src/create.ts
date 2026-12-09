@@ -1,3 +1,4 @@
+import { clientEfforts } from "./format.js";
 import { billingMethod } from "./credentials.js";
 import { machineField } from "./create-machine.js";
 import { element, field, option, submit } from "./dom.js";
@@ -14,10 +15,7 @@ function input(placeholder: string): HTMLInputElement {
 }
 
 function efforts(client: string): HTMLOptionElement[] {
-  const common = ["low", "medium", "high", "xhigh"];
-  const values = client === "claude" ? [...common, "max"] : ["none", "minimal", ...common];
-  const choices = client === "gemini" ? [] : values.map(value => option(value, value));
-  return [option("", "Client default"), ...choices];
+  return [option("", "Client default"), ...clientEfforts(client).map(value => option(value, value))];
 }
 
 export function createForm(

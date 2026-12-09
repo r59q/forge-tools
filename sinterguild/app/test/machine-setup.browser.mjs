@@ -1,19 +1,17 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { chromium } from "playwright";
-import { repositorySelectionKey } from "../../connection/src/repository-selection.ts";
-import { operatorToken, startFixture, subscriberToken, target } from "./fixture.mjs";
-import { assertPrivate, observeURLs } from "./journey-enrollment.mjs";
+import { operatorToken, subscriberToken, target } from "./fixture.mjs";
+import { assertPrivate } from "./journey-enrollment.mjs";
+import { action, endpoint, openApp, operatorRequest, routePairings } from "./machine-setup-fixture.mjs";
 
-const endpoint = "/api/setup/v1/machines";
 const first = "a".repeat(32);
 const second = "b".repeat(32);
 const code = "fixture-machine-enrollment-code";
 const replacement = "fixture-fresh-machine-code";
 const device = "Enter synthetic device code FIRST-MACHINE";
 const instructions = {
-  compose: "services:\n  worker:\n    image: fixture/sinterguild-worker",
-  commands: "docker compose up -d",
+  compose: "services:\n  worker:\n    image: fixture/sinterguild-worker\n",
+  commands: "docker compose config\ndocker compose up -d\n",
   prerequisites: ["Install Docker with Compose."],
   sinterGuildUrl: "https://sinterguild.example/",
 };
@@ -80,32 +78,123 @@ test("a status poll superseded by retry cannot show the old pairing as connected
   const { page } = await openApp(t);
   const late = Promise.withResolvers();
   const release = Promise.withResolvers();
-  const worker = { machineId: first, name: "Builder", state: "waiting" };
+  t.after(() => release.resolve());
+  const worker = { machineId: first, name: "Builder", state: "offline" };
+  const connected = { machineId: second, name: "Reviewer", state: "connected" };
   let polls = 0;
   await routePairings(page, async route => {
     const { method } = await operatorRequest(route);
-    if (method === "POST") return route.fulfill({ json: { ...enrollment(replacement), instructions: undefined } });
+    if (method === "POST") {
+      worker.state = "waiting";
+      return route.fulfill({ json: { ...enrollment(replacement), instructions: undefined } });
+    }
     if (++polls === 2) {
       late.resolve(route.request());
       await release.promise;
-      return route.fulfill({ json: { machines: [{ ...worker, state: "connected" }] } }).catch(() => {});
+      return route.fulfill({ json: { machines: [{ ...worker, state: "connected" }, connected] } }).catch(() => {});
     }
-    return route.fulfill({ json: { machines: [worker] } });
+    return route.fulfill({ json: { machines: [worker, connected] } });
   });
   await action(page, "Add a machine").click();
-  await page.getByText("Waiting for machine", { exact: true }).waitFor();
+  const builder = page.getByRole("region", { name: "Builder", exact: true });
+  const reviewer = page.getByRole("region", { name: "Reviewer", exact: true });
+  await builder.getByText("Disconnected", { exact: true }).waitFor();
   const stalePoll = await late.promise;
   const cancelled = page.waitForEvent("requestfailed", request => request === stalePoll);
-  await action(page, "Retry pairing").click();
+  await action(builder, "Retry pairing").click();
   await cancelled;
   release.resolve();
-  await page.getByText("Waiting for machine", { exact: true }).waitFor();
-  assert.equal(await action(page, "Open client setup").count(), 0);
-  await page.getByLabel("Enrollment code").waitFor();
+  await builder.getByText("Waiting for machine", { exact: true }).waitFor();
+  assert.equal(await action(builder, "Open client setup").count(), 0);
+  await assertCopy(page, "Enrollment code", "Copy enrollment code", replacement);
   await page.getByText(/did not supply a Compose file/).waitFor();
-  await action(page, "Back to client setup").click();
+  assert.equal(await page.getByLabel("SinterGuild URL").inputValue(), new URL(page.url()).origin);
+  await action(reviewer, "Open client setup").click();
+  await page.getByText("Client readiness for Reviewer", { exact: true }).waitFor();
+  await page.getByText(second, { exact: true }).waitFor();
   assert.equal(await page.getByLabel("Enrollment code").count(), 0);
 });
+
+test("keyboard pairing at a narrow width clears replaced and locally expired codes", { timeout: 20_000 }, async t => {
+  const { page, urls } = await openApp(t);
+  await page.setViewportSize({ width: 320, height: 800 });
+  await page.clock.install();
+  const retry = Promise.withResolvers();
+  t.after(() => retry.resolve());
+  const nameless = target.sourceId;
+  await page.route("**/api/management/v1/connections", route => route.fulfill({ json: { connections: [
+    { id: nameless, status: "ok" },
+    { id: "local", name: "Local forge", status: "ok" },
+    { id: "disabled", status: "error" },
+  ] } }));
+  await routeKeyboardPairing(page, nameless, retry.promise);
+  await action(page, "Add a machine").click();
+  await page.getByRole("status").getByText("No machines have been added.").waitFor();
+  const choice = page.getByRole("checkbox", { name: nameless, exact: true });
+  await choice.waitFor();
+  const name = page.getByLabel("Machine name");
+  await name.fill("Keyboard worker");
+  await name.press("Tab");
+  await assertFocus(choice);
+  await page.keyboard.press("Space");
+  assert.ok(await choice.isChecked());
+  await page.keyboard.press("Tab");
+  await assertFocus(page.getByRole("checkbox", { name: "Local forge · local", exact: true }));
+  await page.keyboard.press("Tab");
+  await assertFocus(action(page, "Generate instructions"));
+  await page.keyboard.press("Enter");
+  await assertFocus(page.getByRole("heading", { name: "Pair Keyboard worker", exact: true }));
+  await assertInstructions(page);
+  assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth));
+  await assertManualCopy(page);
+
+  await action(page, "Retry pairing").press("Enter");
+  await page.getByRole("status").getByText("Retrying pairing…").waitFor();
+  assert.equal(await page.getByLabel("Enrollment code").count(), 0);
+  retry.resolve();
+  await assertCopy(page, "Enrollment code", "Copy enrollment code", replacement);
+  await page.clock.fastForward(61_000);
+  await page.getByRole("alert").getByText(/The enrollment code expired/).waitFor();
+  assert.equal(await page.getByLabel("Enrollment code").count(), 0);
+  assert.equal(await action(page, "Copy enrollment code").count(), 0);
+  await assertPrivate(page, urls, code, replacement);
+});
+
+async function routeKeyboardPairing(page, connectionId, retry) {
+  const worker = { machineId: first, name: "Keyboard worker", state: "waiting" };
+  let created = false;
+  await routePairings(page, async route => {
+    const { method, path, body } = await operatorRequest(route);
+    if (method === "GET") return route.fulfill({ json: { machines: created ? [worker] : [] } });
+    if (path === endpoint) {
+      assert.deepEqual(body, { name: worker.name, connectionIds: [connectionId] });
+      created = true;
+      return route.fulfill({ json: enrollment(code) });
+    }
+    await retry;
+    const expiresAt = new Date(Date.now() + 60_000).toISOString();
+    return route.fulfill({ json: { ...enrollment(replacement), expiresAt } });
+  });
+}
+
+async function assertManualCopy(page) {
+  await page.evaluate(commands => {
+    const write = navigator.clipboard.writeText.bind(navigator.clipboard);
+    navigator.clipboard.writeText = value => value === commands
+      ? Promise.reject(new Error("Fixture clipboard denial"))
+      : write(value);
+  }, instructions.commands);
+  await action(page, "Copy commands").press("Enter");
+  await page.getByRole("status").getByText(/Clipboard unavailable/).waitFor();
+  const field = page.getByLabel("Commands");
+  assert.ok(await field.evaluate(input => input.readOnly && document.activeElement === input
+    && input.selectionStart === 0 && input.selectionEnd === input.value.length));
+}
+
+async function assertFocus(locator) {
+  await locator.and(locator.page().locator(":focus-visible")).waitFor();
+  assert.equal(await locator.evaluate(element => getComputedStyle(element).outlineWidth), "2px");
+}
 
 test("client setup scopes keys, readiness and Codex approval to the selected machine", { timeout: 25_000 }, async t => {
   const { page, urls, diagnostics } = await openApp(t);
@@ -207,40 +296,6 @@ test("paired client setup can recover from denied subscriber access and a discon
   await codex.getByText("Shared · Needs setup · Saved API key").waitFor();
 });
 
-async function openApp(t) {
-  const { url } = await startFixture(t);
-  const browser = await chromium.launch({ executablePath: process.env.CHROMIUM_EXECUTABLE });
-  t.after(() => browser.close());
-  const context = await browser.newContext({ permissions: ["clipboard-read", "clipboard-write"] });
-  const storage = [repositorySelectionKey("sinterguild"), JSON.stringify([target])];
-  await context.addInitScript(([key, value]) => localStorage.setItem(key, value), storage);
-  const page = await context.newPage();
-  page.setDefaultTimeout(7_000);
-  const urls = observeURLs(page);
-  const diagnostics = [];
-  page.on("console", message => diagnostics.push(message.text()));
-  page.on("pageerror", error => diagnostics.push(error.message));
-  await page.goto(url);
-  await action(page, "Set up agent clients").click();
-  await page.getByLabel("Management operator token").fill(operatorToken);
-  await action(page, "Open client setup").click();
-  return { page, urls, diagnostics };
-}
-
-function routePairings(page, handler) {
-  return page.route(url => url.pathname === endpoint || url.pathname.startsWith(endpoint + "/"), handler);
-}
-
-async function operatorRequest(route) {
-  const req = route.request();
-  const headers = await req.allHeaders();
-  assert.equal(headers.authorization, `Bearer ${operatorToken}`);
-  assert.equal(headers["x-forge-subscriber-token"], undefined);
-  const url = new URL(req.url());
-  assert.equal(url.search, "");
-  return { method: req.method(), path: url.pathname, body: req.postDataJSON() };
-}
-
 function enrollment(enrollmentCode) {
   return { machineId: first, enrollmentCode, expiresAt: new Date(Date.now() + 600_000).toISOString(), instructions };
 }
@@ -258,13 +313,10 @@ async function assertCopy(page, label, name, value) {
   const input = page.getByLabel(label, { exact: true });
   await input.waitFor();
   assert.equal(await input.inputValue(), value);
-  await action(page, name).click();
-  await input.locator("../..").getByRole("status").getByText("Copied to clipboard.").waitFor();
+  const copy = action(page, name);
+  await copy.click();
+  await copy.locator("..").getByRole("status").getByText("Copied to clipboard.").waitFor();
   assert.equal(await page.evaluate(() => navigator.clipboard.readText()), value);
-}
-
-function action(container, name) {
-  return container.getByRole("button", { name, exact: true });
 }
 
 function delayedResponse() {

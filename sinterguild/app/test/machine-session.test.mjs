@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import { MachineSetupSession } from "../src/machine-setup.ts";
 
-test("a superseded poll cannot replace the retry result or enable client setup", async t => {
+test("a superseded poll cannot replace the retry result or enable client setup", { timeout: 5_000 }, async t => {
   const first = { machineId: "a".repeat(32), name: "Builder", state: "offline" };
   const second = { machineId: "b".repeat(32), name: "Reviewer", state: "connected" };
   const waiting = { ...first, state: "waiting" };

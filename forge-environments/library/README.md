@@ -7,6 +7,9 @@ providers through one Go broker. Import
 Package `native` manages forge-owned repository environments through
 forge-connector sessions. See [Native environments](#native-environments).
 
+Package `daytona` rents on-demand Daytona sandboxes. See
+[Daytona provider](#daytona-provider).
+
 ## Scope and boundaries
 
 - **Rented resources vs native repository environments**: `Broker` owns rented
@@ -16,8 +19,8 @@ forge-connector sessions. See [Native environments](#native-environments).
 - **Broker vs provider**: `Broker` assigns immutable broker IDs, enforces state
   transitions and policies, and persists records. A `Provider` handles VM or
   hardware operations for one vendor and returns provider-side handles.
-- **Out of scope here**: concrete vendor integrations, service startup wiring
-  and service transports belong in separate packages or projects. Use
+- **Vendor integrations**: each lives in its own package, such as `daytona`.
+  Service startup wiring and transports belong in the service. Use
   `fakeprovider` for tests and local examples.
 
 ## Segments and expiration policy
@@ -111,6 +114,86 @@ example using `MemoryStore` and `fakeprovider`.
 ```sh
 go test -run '^ExampleBroker$' -v ./environments
 ```
+
+## Daytona provider
+
+`daytona.Provider` rents [Daytona](https://www.daytona.io/docs/) sandboxes
+for the on-demand segment. Register it under `daytona.Vendor`:
+
+```go
+p, err := daytona.New(daytona.Config{
+	APIKey:   daytona.Secret(apiKey), // injected, e.g. from daytona_api_key
+	Snapshot: "my-snapshot",
+})
+broker, err := environments.New(ctx, environments.Config{
+	Store:     store,
+	Providers: map[string]environments.Provider{daytona.Vendor: p},
+})
+```
+
+### Configuration
+
+| Field | Default | Notes |
+|---|---|---|
+| `APIKey` | required | Sent only as a bearer header. Formats as `[REDACTED]`. |
+| `APIURL` | `https://app.daytona.io/api` | https only; http for loopback tests. |
+| `OrganizationID` | none | Sent as `X-Daytona-Organization-ID`. |
+| `Snapshot`, `Target` | vendor default | `Spec.Image` and `Spec.Region` override them. |
+| `AutoStopMinutes` | vendor default (15) | `0` disables idle auto-stop. |
+| `PollInterval`, `ReadyTimeout` | `2s`, `5m` | Bound each wait for a state change. |
+
+The library never reads the environment or a secret store. The service
+injects the key, for example from a `daytona_api_key` secret. A missing key
+or an insecure URL fails `New` with `ErrConfig`, so the vendor is never
+registered. Vendor access is separate from forge-connector sessions.
+
+### Behavior
+
+- **Segments**: only `on_demand`. `stable`, `Spec.Profile` (sizes come from
+  the snapshot) and labels under `forge-tools/`, `daytona.io/` or `daytona/`
+  fail before any vendor call. Workloads and demos are not supported yet.
+- **Identity**: the broker handle is the Daytona sandbox ID. Each sandbox is
+  named `forge-<resource ID>` and labeled `forge-tools/resource-id`.
+- **Create** waits until the sandbox is `started`. Sandboxes are private
+  (`public: false`), never get env vars, and have auto-delete disabled so
+  the broker owns deletion.
+- **Stop** waits for `stopped`. **Restart** stops if needed, then starts.
+  **Delete** waits until Daytona no longer finds the sandbox.
+- **Recovery**: if readiness fails or times out (`ErrNotReady`), the broker
+  keeps the sandbox ID as a `failed` record. If the create response is lost
+  (timeout, cancellation, 5xx), the handle is the sandbox name, which
+  Daytona also accepts, so `Delete` still releases an unseen sandbox. A
+  clear 4xx rejection leaves no handle.
+- **Errors**: vendor errors are `*daytona.APIError`; 404 wraps
+  `ErrNotFound` and 409 wraps `ErrConflict`. Caller cancellation stays
+  matchable with `errors.Is`. The key is redacted from messages, inspection
+  details omit the sandbox env, and redirects are refused.
+- **Remote work and previews**: `Provider.Resolve` returns a started
+  `Sandbox` with its toolbox URL. `Client.API` and `Client.Toolbox` send
+  authenticated requests, for example to `/sandbox/{id}/ports/{port}/preview-url`.
+
+### What Daytona offers
+
+Checked against the Daytona docs and API source (v0.190.0, the last public
+release; development moved to a private codebase in June 2026).
+
+- **Isolation**: the default class is a container on the Sysbox runtime,
+  with Linux namespaces and per-sandbox vCPU, RAM and disk. It is not a
+  hardware VM. A `linux-vm` class exists and comes from the snapshot, not the
+  create request. Inspection reports it as `class`.
+- **Lifetime**: running sandboxes auto-stop after 15 idle minutes by
+  default, even with background processes. Stopped sandboxes auto-archive
+  after 7 days. Auto-delete is off by default.
+- **Restart**: there is no in-place restart. Stop keeps the filesystem but
+  ends processes and clears memory on container runners; on VM runners stop
+  pauses and keeps memory. Starting an archived sandbox restores it first and
+  takes longer.
+
+> [!WARNING]
+> Default Daytona sandboxes are containers, not VMs, and stop on their own
+> after 15 idle minutes. If on-demand rentals must be VMs, use a `linux-vm`
+> snapshot and check `class` on inspection. Set `AutoStopMinutes` to `0` if
+> the broker's expiration should be the only lifetime limit.
 
 ## Native environments
 

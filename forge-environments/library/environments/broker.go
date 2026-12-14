@@ -43,10 +43,12 @@ type Broker struct {
 	providers map[string]Provider
 	nowFn     func() time.Time
 
-	mu       sync.Mutex
-	closed   bool
-	inflight map[string]*resourceActivity
-	wg       sync.WaitGroup
+	mu           sync.Mutex
+	closed       bool
+	closedCh     chan struct{}
+	deadlineSubs map[*deadlineSub]struct{}
+	inflight     map[string]*resourceActivity
+	wg           sync.WaitGroup
 }
 
 // New validates cfg, recovers any interrupted transitions in Store as failed
@@ -70,10 +72,12 @@ func New(ctx context.Context, cfg Config) (*Broker, error) {
 	}
 
 	b := &Broker{
-		store:     cfg.Store,
-		providers: providers,
-		nowFn:     nowFn,
-		inflight:  map[string]*resourceActivity{},
+		store:        cfg.Store,
+		providers:    providers,
+		nowFn:        nowFn,
+		closedCh:     make(chan struct{}),
+		deadlineSubs: map[*deadlineSub]struct{}{},
+		inflight:     map[string]*resourceActivity{},
 	}
 	if err := b.recover(ctx); err != nil {
 		return nil, err
@@ -92,6 +96,7 @@ func (b *Broker) Close() error {
 	}
 
 	b.closed = true
+	close(b.closedCh)
 	b.mu.Unlock()
 	b.wg.Wait()
 
@@ -390,6 +395,9 @@ func validRecord(r Record) bool {
 		return false
 	}
 	if res.Segment == SegmentStable && res.ExpiresAt != nil {
+		return false
+	}
+	if res.ExpiresAt != nil && res.ExpiresAt.IsZero() {
 		return false
 	}
 

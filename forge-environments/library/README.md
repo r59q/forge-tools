@@ -16,8 +16,8 @@ forge-connector sessions. See [Native environments](#native-environments).
 - **Broker vs provider**: `Broker` assigns immutable broker IDs, enforces state
   transitions and policies, and persists records. A `Provider` handles VM or
   hardware operations for one vendor and returns provider-side handles.
-- **Out of scope here**: concrete vendor integrations, automatic background
-  cleanup and service transports belong in separate packages or projects. Use
+- **Out of scope here**: concrete vendor integrations, service startup wiring
+  and service transports belong in separate packages or projects. Use
   `fakeprovider` for tests and local examples.
 
 ## Segments and expiration policy
@@ -54,13 +54,54 @@ the broker retains it for `CloseDemo` and `Delete` cleanup.
 
 `Store.Read` returns isolated snapshots; `Store.Update` serializes concurrent
 access, commits successful callbacks atomically and rolls back errors.
-`MemoryStore` is included for tests and short-lived processes; supply a durable
-`Store` for restart recovery.
+`MemoryStore` is included for tests and short-lived processes.
+
+For restart recovery, use `OpenFileStore` with a private (`0700`) directory on
+a local filesystem that supports advisory `flock`, atomic rename and `fsync`
+(not network storage). Run one active broker process per store directory at a
+time; on restart, reopen the same directory so persisted resource IDs,
+deadlines, provider handles and demo handles are recovered intact. Corrupt
+store files fail startup without being overwritten.
 
 `New` recovers any interrupted transient state (`creating`, `stopping`,
-`restarting`, `deleting`) as `failed` while retaining provider and demo handles
-for cleanup. Conflicting concurrent operations on the same resource fail
-immediately with `ErrConflict`.
+`restarting`, `deleting`) as `failed` while retaining provider handles, demo
+handles and expiration deadlines for cleanup. Conflicting concurrent operations
+on the same resource fail immediately with `ErrConflict`.
+
+## Automatic expiration cleanup
+
+`Broker.ReclaimExpired` runs one synchronous cleanup pass, and `Reclaimer`
+drives automatic cleanup for long-running services with controlled shutdown.
+
+- **Selection policy**: Only `SegmentOnDemand` resources with a non-nil
+  `ExpiresAt` at or before `Now` (`now >= ExpiresAt`) are selected, regardless
+  of whether their state is `running`, `stopped` or `failed`. `SegmentStable`
+  resources and on-demand resources without a deadline are never selected.
+  Stopping and restarting a resource keeps its original deadline.
+- **Cleanup timing**: A resource stays available until `now == ExpiresAt`.
+  `Reclaimer.Run` runs an immediate recovery sweep on startup, then waits for
+  the earliest of the next upcoming deadline, any pending `RetryInterval`
+  (default `30s`) or `PollInterval` (default `1m`). Creating a new expiring
+  resource wakes `Reclaimer` immediately so rentals and demo access are
+  reclaimed on time even if the VM is stopped or no further requests arrive.
+  Supply `Config.Now` and `ReclaimConfig.Wait` for deterministic tests.
+- **Failure handling and concurrency**: Cleanup closes tracked demo handles
+  (including failed demo allocations) before deleting the provider instance and
+  forgetting the broker record. A provider `ErrNotFound` during demo or VM
+  teardown is treated as already removed on the vendor so crash-interrupted
+  deletes finish cleanly. Any other transient error leaves the record in
+  `failed` state with its remaining handles preserved for retry without
+  blocking other overdue resources. Failures are reported via `ReclaimReport`,
+  `OnPass`, `OnError`, `LastReport` and `LastError`. Concurrent manual `Delete`
+  or repeated cleanup passes serialize per resource: already-removed resources
+  are listed in `AlreadyDeleted`, busy resources in `Deferred`, and neither is
+  reported in `Reclaimed` or allowed to affect unrelated resources.
+- **Recovery and shutdown**: After a broker restart, `New` recovers interrupted
+  states and `Reclaimer.Run` immediately reclaims overdue rentals while
+  scheduling surviving future deadlines. Canceling `Run`'s context stops new
+  resource deletions immediately; set `ShutdownTimeout` to allow an in-flight
+  deletion to drain for a bounded time before canceling it (leaving handles
+  preserved as `failed`). Closing the broker also stops `Run` cleanly.
 
 ## Example
 

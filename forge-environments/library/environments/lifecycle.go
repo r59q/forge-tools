@@ -22,6 +22,9 @@ func (b *Broker) Create(ctx context.Context, in CreateInput) (Resource, error) {
 	if err = b.acquireExclusive(id); err != nil {
 		return Resource{}, err
 	}
+	if expiresAt != nil {
+		defer b.notifyDeadline()
+	}
 	defer b.releaseExclusive(id)
 
 	now := b.now()
@@ -285,16 +288,22 @@ func validateRestartedInstance(vendor, expectedHandle string, inst Instance) err
 // Delete removes any tracked temporary demos, deletes the resource through its vendor
 // provider when a provider handle exists, and then forgets the broker record.
 // On provider failure, the record stays failed with its handles preserved for retry.
+// A provider ErrNotFound during deletion is treated as already removed on the vendor.
 func (b *Broker) Delete(ctx context.Context, id string) error {
 	if !validID(id) {
 		return ErrInvalid
 	}
+
+	return b.deleteResource(ctx, id, false)
+}
+
+func (b *Broker) deleteResource(ctx context.Context, id string, requireExpired bool) error {
 	if err := b.acquireExclusive(id); err != nil {
 		return err
 	}
 	defer b.releaseExclusive(id)
 
-	r, vendor, err := b.beginDelete(ctx, id)
+	r, vendor, err := b.beginDelete(ctx, id, requireExpired)
 	if err != nil {
 		return err
 	}
@@ -305,16 +314,29 @@ func (b *Broker) Delete(ctx context.Context, id string) error {
 	}
 
 	if r.ProviderHandle != "" {
-		if err = vendor.provider.Delete(ctx, r.ProviderHandle); err != nil {
+		if err = vendor.provider.Delete(ctx, r.ProviderHandle); err != nil && !errors.Is(err, ErrNotFound) {
 			b.markFailed(ctx, r, err)
 			return fmt.Errorf("environments: delete %s: %w", vendor.name, err)
 		}
 	}
 
-	return b.store.Update(ctx, func(s *Snapshot) error {
-		delete(s.Resources, id)
+	return b.forgetRecord(ctx, r)
+}
+
+func (b *Broker) forgetRecord(ctx context.Context, r Record) error {
+	forgetCtx, cancel := context.WithTimeout(context.WithoutCancel(ctx), failSaveTimeout)
+	defer cancel()
+
+	err := b.store.Update(forgetCtx, func(s *Snapshot) error {
+		delete(s.Resources, r.Resource.ID)
 		return nil
 	})
+	if err != nil {
+		b.markFailed(ctx, r, err)
+		return err
+	}
+
+	return nil
 }
 
 func (b *Broker) beginTransition(
@@ -355,7 +377,7 @@ func (b *Broker) beginTransition(
 	return rec, vendor, err
 }
 
-func (b *Broker) beginDelete(ctx context.Context, id string) (Record, resolvedVendor, error) {
+func (b *Broker) beginDelete(ctx context.Context, id string, requireExpired bool) (Record, resolvedVendor, error) {
 	var rec Record
 	var vendor resolvedVendor
 
@@ -366,6 +388,9 @@ func (b *Broker) beginDelete(ctx context.Context, id string) (Record, resolvedVe
 		}
 		if !validRecord(r) || isTransient(r.Resource.State) {
 			return ErrConflict
+		}
+		if requireExpired && !r.Resource.ExpiredAt(b.now()) {
+			return errNotExpired
 		}
 
 		needsProvider := r.ProviderHandle != "" || hasDemoHandle(r)

@@ -1,0 +1,275 @@
+syntax = "proto3";
+package forge.environments.v1;
+
+import "google/api/annotations.proto";
+import "google/protobuf/duration.proto";
+import "google/protobuf/timestamp.proto";
+
+option go_package = "github.com/r59q/forge-tools/forge-environments/service/environmentspb";
+
+// EnvironmentsService manages rented compute and distinct native forge environments.
+// Every RPC requires an authenticated agent; vendor credentials are never inputs.
+service EnvironmentsService {
+  // CreateResource Create a rented resource.
+  rpc CreateResource(CreateResourceRequest) returns (CreateResourceResponse) {
+    option (google.api.http) = {
+      post: "/v1/resources"
+      body: "*"
+    };
+  }
+  // GetResource Inspect a rented resource.
+  rpc GetResource(GetResourceRequest) returns (GetResourceResponse) {
+    option (google.api.http) = {get: "/v1/resources/{id}"};
+  }
+  // StopResource Stop a rented resource.
+  rpc StopResource(StopResourceRequest) returns (StopResourceResponse) {
+    option (google.api.http) = {
+      post: "/v1/resources/{id}:stop"
+      body: "*"
+    };
+  }
+  // RestartResource Restart a rented resource.
+  rpc RestartResource(RestartResourceRequest) returns (RestartResourceResponse) {
+    option (google.api.http) = {
+      post: "/v1/resources/{id}:restart"
+      body: "*"
+    };
+  }
+  // DeleteResource Delete a rented resource.
+  rpc DeleteResource(DeleteResourceRequest) returns (DeleteResourceResponse) {
+    option (google.api.http) = {delete: "/v1/resources/{id}"};
+  }
+  // RunWorkload Run a workload.
+  rpc RunWorkload(RunWorkloadRequest) returns (RunWorkloadResponse) {
+    option (google.api.http) = {
+      post: "/v1/resources/{id}:runWorkload"
+      body: "*"
+    };
+  }
+  // CreateDemo Open a demo endpoint.
+  rpc CreateDemo(CreateDemoRequest) returns (CreateDemoResponse) {
+    option (google.api.http) = {
+      post: "/v1/resources/{id}/demos"
+      body: "*"
+    };
+  }
+  // DeleteDemo Close a demo endpoint.
+  rpc DeleteDemo(DeleteDemoRequest) returns (DeleteDemoResponse) {
+    option (google.api.http) = {delete: "/v1/resources/{id}/demos/{demo_id}"};
+  }
+  // CreateNativeEnvironment Create a native environment.
+  rpc CreateNativeEnvironment(CreateNativeEnvironmentRequest) returns (CreateNativeEnvironmentResponse) {
+    option (google.api.http) = {
+      post: "/v1/sources/{source}/repositories/{repository}/environments"
+      body: "*"
+    };
+  }
+  // GetNativeEnvironment Look up a native environment.
+  rpc GetNativeEnvironment(GetNativeEnvironmentRequest) returns (GetNativeEnvironmentResponse) {
+    option (google.api.http) = {get: "/v1/sources/{source}/repositories/{repository}/environments/{name}"};
+  }
+  // DeleteNativeEnvironment Delete a native environment.
+  rpc DeleteNativeEnvironment(DeleteNativeEnvironmentRequest) returns (DeleteNativeEnvironmentResponse) {
+    option (google.api.http) = {delete: "/v1/sources/{source}/repositories/{repository}/environments/{name}"};
+  }
+  // StopNativeEnvironment Stop a native environment.
+  rpc StopNativeEnvironment(StopNativeEnvironmentRequest) returns (StopNativeEnvironmentResponse) {
+    option (google.api.http) = {
+      post: "/v1/sources/{source}/repositories/{repository}/environments/{name}:stop"
+      body: "*"
+    };
+  }
+  // RestartNativeEnvironment Restart a native environment.
+  rpc RestartNativeEnvironment(RestartNativeEnvironmentRequest) returns (RestartNativeEnvironmentResponse) {
+    option (google.api.http) = {
+      post: "/v1/sources/{source}/repositories/{repository}/environments/{name}:restart"
+      body: "*"
+    };
+  }
+}
+
+// Segment selects the resource lifetime policy.
+enum Segment {
+  SEGMENT_UNSPECIFIED = 0;
+  SEGMENT_STABLE = 1;
+  SEGMENT_ON_DEMAND = 2;
+}
+// ResourceSpec describes the desired compute; values are vendor-specific.
+message ResourceSpec {
+  string name = 1;
+  string image = 2;
+  string profile = 3;
+  string region = 4;
+  map<string, string> labels = 5;
+}
+// Resource describes rented compute. State is creating, running, stopping,
+// stopped, restarting, deleting or failed. IDs are opaque.
+message Resource {
+  string id = 1;
+  string vendor = 2;
+  Segment segment = 3;
+  ResourceSpec spec = 4;
+  string state = 5;
+  string address = 6;
+  google.protobuf.Timestamp created_at = 7;
+  google.protobuf.Timestamp updated_at = 8;
+  google.protobuf.Timestamp expires_at = 9;
+}
+// CreateResourceRequest selects a vendor and segment. expires_at is optional
+// for on-demand resources, must be in the future, and is forbidden for stable ones.
+message CreateResourceRequest {
+  string vendor = 1;
+  Segment segment = 2;
+  ResourceSpec spec = 3;
+  google.protobuf.Timestamp expires_at = 4;
+}
+// CreateResourceResponse contains the created resource.
+message CreateResourceResponse {
+  Resource resource = 1;
+}
+// GetResourceRequest selects a rented resource.
+message GetResourceRequest {
+  string id = 1;
+}
+// GetResourceResponse includes the resource and live vendor observation.
+message GetResourceResponse {
+  Resource resource = 1;
+  string provider_state = 2;
+  string address = 3;
+  google.protobuf.Timestamp observed_at = 4;
+  map<string, string> details = 5;
+  bool expired = 6;
+  repeated Demo demos = 7;
+}
+// StopResourceRequest selects a rented resource.
+message StopResourceRequest {
+  string id = 1;
+}
+// StopResourceResponse reports success.
+message StopResourceResponse {
+  Resource resource = 1;
+}
+// RestartResourceRequest selects a rented resource.
+message RestartResourceRequest {
+  string id = 1;
+}
+// RestartResourceResponse reports success.
+message RestartResourceResponse {
+  Resource resource = 1;
+}
+// DeleteResourceRequest selects a rented resource.
+message DeleteResourceRequest {
+  string id = 1;
+}
+// DeleteResourceResponse reports success.
+message DeleteResourceResponse {}
+// RunWorkloadRequest executes argv directly with optional working directory,
+// environment, stdin and timeout. Bytes use base64 in JSON.
+message RunWorkloadRequest {
+  string id = 1;
+  repeated string command = 2;
+  string work_dir = 3;
+  map<string, string> env = 4;
+  bytes stdin = 5;
+  google.protobuf.Duration timeout = 6;
+}
+// RunWorkloadResponse reports a completed process, including nonzero exits.
+// Each output is at most 1 MiB; truncation flags indicate omitted bytes.
+message RunWorkloadResponse {
+  int32 exit_code = 1;
+  bytes stdout = 2;
+  bytes stderr = 3;
+  bool stdout_truncated = 4;
+  bool stderr_truncated = 5;
+  google.protobuf.Timestamp started_at = 6;
+  google.protobuf.Timestamp finished_at = 7;
+}
+// Demo is an endpoint forwarding to a port on a rented resource.
+message Demo {
+  string id = 1;
+  string resource_id = 2;
+  string url = 3;
+  uint32 port = 4;
+  string protocol = 5;
+  string name = 6;
+  google.protobuf.Timestamp created_at = 7;
+  google.protobuf.Timestamp expires_at = 8;
+}
+// CreateDemoRequest exposes port 1 through 65535. Protocol is http (default),
+// https or tcp. expires_at, if supplied, must be in the future and no later
+// than the resource expiration.
+message CreateDemoRequest {
+  string id = 1;
+  uint32 port = 2;
+  string protocol = 3;
+  string name = 4;
+  google.protobuf.Timestamp expires_at = 5;
+}
+// CreateDemoResponse contains the endpoint.
+message CreateDemoResponse {
+  Demo demo = 1;
+}
+// DeleteDemoRequest selects an endpoint on a rented resource.
+message DeleteDemoRequest {
+  string id = 1;
+  string demo_id = 2;
+}
+// DeleteDemoResponse reports successful endpoint removal.
+message DeleteDemoResponse {}
+// NativeEnvironment is a forge-owned deployment target, not rented compute.
+// Source and repository identify its connector scope; name identifies it there.
+message NativeEnvironment {
+  string source = 1;
+  string repository = 2;
+  string name = 3;
+  string state = 4;
+  string url = 5;
+}
+// CreateNativeEnvironmentRequest selects a native environment in a source and repository.
+message CreateNativeEnvironmentRequest {
+  string source = 1;
+  string repository = 2;
+  string name = 3;
+}
+// CreateNativeEnvironmentResponse reports the operation result.
+message CreateNativeEnvironmentResponse {
+  NativeEnvironment environment = 1;
+}
+// GetNativeEnvironmentRequest selects a native environment in a source and repository.
+message GetNativeEnvironmentRequest {
+  string source = 1;
+  string repository = 2;
+  string name = 3;
+}
+// GetNativeEnvironmentResponse reports the operation result.
+message GetNativeEnvironmentResponse {
+  NativeEnvironment environment = 1;
+}
+// DeleteNativeEnvironmentRequest selects a native environment in a source and repository.
+message DeleteNativeEnvironmentRequest {
+  string source = 1;
+  string repository = 2;
+  string name = 3;
+}
+// DeleteNativeEnvironmentResponse reports the operation result.
+message DeleteNativeEnvironmentResponse {}
+// StopNativeEnvironmentRequest selects a native environment in a source and repository.
+message StopNativeEnvironmentRequest {
+  string source = 1;
+  string repository = 2;
+  string name = 3;
+}
+// StopNativeEnvironmentResponse reports the operation result.
+message StopNativeEnvironmentResponse {
+  NativeEnvironment environment = 1;
+}
+// RestartNativeEnvironmentRequest selects a native environment in a source and repository.
+message RestartNativeEnvironmentRequest {
+  string source = 1;
+  string repository = 2;
+  string name = 3;
+}
+// RestartNativeEnvironmentResponse reports the operation result.
+message RestartNativeEnvironmentResponse {
+  NativeEnvironment environment = 1;
+}

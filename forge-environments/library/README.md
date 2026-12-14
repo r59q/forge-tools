@@ -4,18 +4,21 @@ Manages rented compute resources (VMs or hardware) across pluggable vendor
 providers through one Go broker. Import
 `github.com/r59q/forge-tools/forge-environments/library/environments`.
 
+Package `native` manages forge-owned repository environments through
+forge-connector sessions. See [Native environments](#native-environments).
+
 ## Scope and boundaries
 
 - **Rented resources vs native repository environments**: `Broker` owns rented
   compute `Resource`s (identity, lifecycle state, concurrency and expiration
   policy). Native forge repository environments (deployment targets tied to a
-  repository) are distinct and live outside this broker.
+  repository) are distinct and live in package `native`, outside this broker.
 - **Broker vs provider**: `Broker` assigns immutable broker IDs, enforces state
   transitions and policies, and persists records. A `Provider` handles VM or
   hardware operations for one vendor and returns provider-side handles.
 - **Out of scope here**: concrete vendor integrations, automatic background
-  cleanup, native forge operations and service transports belong in separate
-  packages or projects. Use `fakeprovider` for tests and local examples.
+  cleanup and service transports belong in separate packages or projects. Use
+  `fakeprovider` for tests and local examples.
 
 ## Segments and expiration policy
 
@@ -67,6 +70,51 @@ example using `MemoryStore` and `fakeprovider`.
 ```sh
 go test -run '^ExampleBroker$' -v ./environments
 ```
+
+## Native environments
+
+`native.Client` finds and manages named deployment environments on a
+repository. Callers pass `native.Source` values holding a connector ID and a
+`forgeauth.Session`; the package never sees tokens. Each call names its source
+and repository, so sources never share results. No vendor configuration is
+needed, and no action touches rented compute.
+
+```go
+c, err := native.New(native.Source{ID: "github", Session: session})
+ref := native.Ref{
+	RepositoryRef: native.RepositoryRef{Source: "github", Repository: "o/r"},
+	Name:          "prod/eu",
+}
+env, err := c.Create(ctx, ref)
+```
+
+`List`, `Get`, `Create`, `Delete`, `Stop` and `Restart` validate input before
+any request. Errors are `ErrInvalid`, `ErrUnknownSource`, `ErrUnsupported`,
+`ErrExists`, `ErrNotFound` (wrapping the forge's 404) and `ErrTooLarge`.
+Other forge failures are `*forgehttp.Error` values. `Sources` reports each
+source's `Capabilities`.
+
+Names are escaped, so `prod/eu` is sent as `prod%2Feu`. GitHub matches names
+case-insensitively. `Create` looks the name up first and returns `ErrExists`
+rather than changing an existing environment; GitHub's API creates or
+updates, so a concurrent create can still race.
+
+### Support matrix
+
+| Action | GitHub | GitLab | Forgejo |
+|---|---|---|---|
+| List, Get | yes | not yet | no API |
+| Create, Delete | yes | not yet | no API |
+| Stop | no API | not yet | no API |
+| Restart | no API | no API | no API |
+
+- **GitHub**: repository environments API. It has no environment stop or
+  restart, so both return `ErrUnsupported`.
+- **GitLab**: has an environments API with numeric IDs, a native stop, and
+  delete only after stop. Not implemented yet; all actions return
+  `ErrUnsupported`.
+- **Forgejo**: has no repository environments API; all actions return
+  `ErrUnsupported`.
 
 ## Build and test
 

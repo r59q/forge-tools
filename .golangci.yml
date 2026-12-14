@@ -43,6 +43,24 @@ linters:
           deny:
             - pkg: "github.com/r59q/forge-tools/forge-chat"
               desc: forge-chat is a presentation tool
+        environments-no-other-tools:
+          list-mode: lax
+          files:
+            - "**/forge-environments/**"
+          allow:
+            - "github.com/r59q/forge-tools/forge-environments"
+            - "github.com/r59q/forge-tools/forge-core"
+            - "github.com/r59q/forge-tools/forge-connector"
+          deny:
+            - pkg: "github.com/r59q/forge-tools/forge-"
+              desc: tools must not depend on each other
+        no-environments-dependency:
+          files:
+            - "**/forge-*/**"
+            - "!**/forge-environments/**"
+          deny:
+            - pkg: "github.com/r59q/forge-tools/forge-environments"
+              desc: tools must not depend on each other
         library-no-transport:
           files:
             - "**/forge-*/library/**"
@@ -83,6 +101,8 @@ linters:
             - pkg: "github.com/r59q/forge-tools/forge-evidence/service"
               desc: libraries must not import services
             - pkg: "github.com/r59q/forge-tools/forge-agents/service"
+              desc: libraries must not import services
+            - pkg: "github.com/r59q/forge-tools/forge-environments/service"
               desc: libraries must not import services
         core-no-tools:
           files:

@@ -859,6 +859,10 @@ func TestReclaimDeferredConflictAndPartialFailedCreateRetry(t *testing.T) {
 	clock.WaitForTarget(t, deadline)
 
 	// Start an in-flight workload before the deadline arrives.
+	var releaseOnce sync.Once
+	releaseWork := func() { releaseOnce.Do(func() { close(workRelease) }) }
+	defer releaseWork()
+
 	workDone := make(chan error, 1)
 	go func() {
 		_, runErr := broker.RunWorkload(ctx, busyRes.ID, environments.WorkloadInput{Command: []string{"sleep"}})
@@ -874,7 +878,7 @@ func TestReclaimDeferredConflictAndPartialFailedCreateRetry(t *testing.T) {
 	}
 
 	// Finish workload and advance RetryInterval -> busy resource is reclaimed on retry.
-	close(workRelease)
+	releaseWork()
 	if err = <-workDone; err != nil {
 		t.Fatalf("in-flight workload failed: %v", err)
 	}

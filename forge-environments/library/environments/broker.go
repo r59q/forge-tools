@@ -46,7 +46,7 @@ type Broker struct {
 	mu           sync.Mutex
 	closed       bool
 	closedCh     chan struct{}
-	deadlineSubs map[chan struct{}]struct{}
+	deadlineSubs map[*deadlineSub]struct{}
 	inflight     map[string]*resourceActivity
 	wg           sync.WaitGroup
 }
@@ -76,7 +76,7 @@ func New(ctx context.Context, cfg Config) (*Broker, error) {
 		providers:    providers,
 		nowFn:        nowFn,
 		closedCh:     make(chan struct{}),
-		deadlineSubs: map[chan struct{}]struct{}{},
+		deadlineSubs: map[*deadlineSub]struct{}{},
 		inflight:     map[string]*resourceActivity{},
 	}
 	if err := b.recover(ctx); err != nil {

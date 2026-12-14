@@ -23,7 +23,8 @@ func (b *Broker) Create(ctx context.Context, in CreateInput) (Resource, error) {
 		return Resource{}, err
 	}
 	if expiresAt != nil {
-		defer b.notifyDeadline()
+		exp := *expiresAt
+		defer b.notifyDeadline(exp)
 	}
 	defer b.releaseExclusive(id)
 

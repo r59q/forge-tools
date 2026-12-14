@@ -146,7 +146,7 @@ func (r *Reclaimer) Run(ctx context.Context) error {
 		return nil
 	}
 
-	wakeup, unsubscribe := r.broker.subscribeDeadlines()
+	sub, unsubscribe := r.broker.subscribeDeadlines()
 	defer unsubscribe()
 	closed := r.broker.closeSignal()
 
@@ -159,14 +159,15 @@ func (r *Reclaimer) Run(ctx context.Context) error {
 			return nil
 		}
 
-		drainSignal(wakeup)
-		delay, planErr := r.planNextDelay(ctx, retryAt, attempted)
+		sub.takeEarliest()
+		drainSignal(sub.ch)
+		target, planErr := r.planNextTarget(ctx, retryAt, attempted)
 		if planErr != nil {
 			return nil
 		}
 
-		if delay > 0 {
-			reason := r.waitForNext(ctx, delay, wakeup, closed)
+		if delay := target.Sub(r.broker.now()); delay > 0 {
+			reason := r.waitForNext(ctx, target, delay, sub, closed)
 			if reason == wakeStopped {
 				return nil
 			}
@@ -286,28 +287,28 @@ func (r *Reclaimer) nextRetryState(report ReclaimReport, err error) (time.Time, 
 	return r.broker.now().Add(r.retryInterval), attempted
 }
 
-func (r *Reclaimer) planNextDelay(ctx context.Context, retryAt time.Time, attempted map[string]bool) (time.Duration, error) {
+func (r *Reclaimer) planNextTarget(ctx context.Context, retryAt time.Time, attempted map[string]bool) (time.Time, error) {
 	now := r.broker.now()
-	delay := r.pollInterval
+	target := now.Add(r.pollInterval)
 	if !retryAt.IsZero() {
 		if !now.Before(retryAt) {
-			return 0, nil
+			return now, nil
 		}
-		if rem := retryAt.Sub(now); rem < delay {
-			delay = rem
+		if retryAt.Before(target) {
+			target = retryAt
 		}
 	}
 
 	resources, err := r.broker.List(ctx)
 	if err != nil {
 		if ctx.Err() != nil || r.broker.isClosed() {
-			return 0, err
+			return time.Time{}, err
 		}
 		r.recordPlanError(err)
-		if r.retryInterval < delay {
-			delay = r.retryInterval
+		if retryTarget := now.Add(r.retryInterval); retryTarget.Before(target) {
+			target = retryTarget
 		}
-		return delay, nil
+		return target, nil
 	}
 
 	for _, res := range resources {
@@ -316,16 +317,16 @@ func (r *Reclaimer) planNextDelay(ctx context.Context, retryAt time.Time, attemp
 		}
 		if res.ExpiredAt(now) {
 			if !attempted[res.ID] {
-				return 0, nil
+				return now, nil
 			}
 			continue
 		}
-		if until := res.ExpiresAt.Sub(now); until < delay {
-			delay = until
+		if res.ExpiresAt.Before(target) {
+			target = *res.ExpiresAt
 		}
 	}
 
-	return delay, nil
+	return target, nil
 }
 
 func (r *Reclaimer) recordPlanError(err error) {
@@ -340,8 +341,9 @@ func (r *Reclaimer) recordPlanError(err error) {
 
 func (r *Reclaimer) waitForNext(
 	ctx context.Context,
+	target time.Time,
 	delay time.Duration,
-	wakeup <-chan struct{},
+	sub *deadlineSub,
 	closed <-chan struct{},
 ) wakeReason {
 	waitCtx, cancel := context.WithCancel(ctx)
@@ -354,15 +356,22 @@ func (r *Reclaimer) waitForNext(
 
 	go func() {
 		defer close(stopped)
-		select {
-		case <-wakeup:
-			mu.Lock()
-			wokeByEvent = true
-			mu.Unlock()
-			cancel()
-		case <-closed:
-			cancel()
-		case <-done:
+		for {
+			select {
+			case <-sub.ch:
+				if exp := sub.takeEarliest(); !exp.IsZero() && exp.Before(target) {
+					mu.Lock()
+					wokeByEvent = true
+					mu.Unlock()
+					cancel()
+					return
+				}
+			case <-closed:
+				cancel()
+				return
+			case <-done:
+				return
+			}
 		}
 	}()
 

@@ -144,26 +144,47 @@ func (b *Broker) closeSignal() <-chan struct{} {
 	return b.closedCh
 }
 
-func (b *Broker) subscribeDeadlines() (<-chan struct{}, func()) {
-	ch := make(chan struct{}, 1)
+type deadlineSub struct {
+	broker   *Broker
+	ch       chan struct{}
+	earliest time.Time
+}
+
+func (s *deadlineSub) takeEarliest() time.Time {
+	s.broker.mu.Lock()
+	exp := s.earliest
+	s.earliest = time.Time{}
+	s.broker.mu.Unlock()
+
+	return exp
+}
+
+func (b *Broker) subscribeDeadlines() (*deadlineSub, func()) {
+	sub := &deadlineSub{
+		broker: b,
+		ch:     make(chan struct{}, 1),
+	}
 	b.mu.Lock()
-	b.deadlineSubs[ch] = struct{}{}
+	b.deadlineSubs[sub] = struct{}{}
 	b.mu.Unlock()
 
 	unsubscribe := func() {
 		b.mu.Lock()
-		delete(b.deadlineSubs, ch)
+		delete(b.deadlineSubs, sub)
 		b.mu.Unlock()
 	}
 
-	return ch, unsubscribe
+	return sub, unsubscribe
 }
 
-func (b *Broker) notifyDeadline() {
+func (b *Broker) notifyDeadline(exp time.Time) {
 	b.mu.Lock()
-	for ch := range b.deadlineSubs {
+	for sub := range b.deadlineSubs {
+		if sub.earliest.IsZero() || exp.Before(sub.earliest) {
+			sub.earliest = exp
+		}
 		select {
-		case ch <- struct{}{}:
+		case sub.ch <- struct{}{}:
 		default:
 		}
 	}

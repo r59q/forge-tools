@@ -13,7 +13,7 @@ const chatRoutes = {
   POST: new RegExp(`^/v1/agents(?:/${id}/(?:messages|stop|inputs/${id}))?$`),
   PATCH: new RegExp(`^/v1/chat-metadata/${id}$`),
 };
-const client = "/v1/clients/(?:claude|codex|gemini)";
+const client = "/v1/clients/(?:agy|claude|codex|gemini)";
 const setupRoutes = {
   GET: new RegExp(`^(?:/v1/clients|${client}/sign-in)$`),
   POST: new RegExp(`^${client}/(?:key/verify|sign-in/(?:start|cancel|sign-out))$`),

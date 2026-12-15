@@ -24,6 +24,10 @@ test("machine routes retain the destination and forward only the appropriate bro
       ["setup", "POST", "/clients/codex/sign-in/sign-out", true], ["setup", "PUT", "/clients/gemini/key", true],
       ["setup", "DELETE", "/clients/gemini/key", true], ["setup", "PUT", "/clients/gemini/source", true],
       ["setup", "POST", "/clients/gemini/key/verify", true],
+      ["setup", "POST", "/clients/agy/key/verify", true], ["setup", "PUT", "/clients/agy/key", true],
+      ["setup", "DELETE", "/clients/agy/key", true], ["setup", "PUT", "/clients/agy/source", true],
+      ["setup", "POST", "/clients/agy/sign-in/start", true], ["setup", "GET", "/clients/agy/sign-in", true],
+      ["setup", "POST", "/clients/agy/sign-in/cancel", true], ["setup", "POST", "/clients/agy/sign-in/sign-out", true],
       ["chat", "GET", "/agents", true], ["chat", "POST", "/agents", true], ["chat", "GET", "/agents/same", true],
       ["chat", "GET", "/agents/same/events?after=2&limit=1", true], ["chat", "GET", "/agents/same/stream?after=4", true],
       ["chat", "POST", "/agents/same/messages", true], ["chat", "POST", "/agents/same/inputs/q", true],
@@ -39,6 +43,7 @@ test("machine routes retain the destination and forward only the appropriate bro
       };
       const reply = await fetch(url + "/api/" + prefix + path, { method, headers });
       assert.equal(reply.status, 200);
+      assert.equal(reply.headers.get("cache-control"), "no-store");
       assert.equal(await reply.text(), path);
       const last = calls.at(-1);
       assert.equal(last.method, method);
@@ -66,6 +71,8 @@ test("qualified addresses cannot widen the gateway allowlist", async t => {
     ["setup", "POST", scope + "/agents"], ["chat", "GET", scope + "/clients"],
     ["setup", "POST", scope + "/machine-enrollments/exchange"], ["setup", "POST", scope + "/subscriber-invites"],
     ["setup", "POST", scope + "/clients/other/sign-in/start"], ["setup", "GET", scope + "/clients/codex/key"],
+    ["setup", "GET", scope + "/clients/agy/key"], ["setup", "POST", scope + "/clients/agy/sign-in"],
+    ["chat", "POST", scope + "/clients/agy/sign-in/start"], ["setup", "POST", scope + "/clients/agy-extra/sign-in/start"],
   ]) {
     const req = request(url, { method, path: "/api/" + prefix + path });
     req.end();

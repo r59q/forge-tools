@@ -37,6 +37,24 @@ RUN apk add --no-cache git ca-certificates ripgrep libgcc libstdc++ && \
       @google/gemini-cli@0.68.0 && \
     npm cache clean --force && \
     addgroup -g 65532 agent && adduser -D -u 65532 -G agent -h /home/agent agent
+# Google's musl builds run on Alpine. Pin the release URL and manifest hash
+# for each architecture so a rebuild cannot pick up a newer CLI.
+ARG TARGETARCH
+RUN set -eu; \
+    release=1.5.31-6688508300099584; \
+    case "$TARGETARCH" in \
+      amd64) asset=linux-x64-musl/cli_linux_x64_musl.tar.gz; \
+             sha512=11a0ce133eaa77ecfe392b569a25eea1fda26f2a468d975f466dddb16b943c5699d522681913106d2b36f375af59cc3c2878196385224a9208e1dd60e1b5a0f6 ;; \
+      arm64) asset=linux-arm-musl/cli_linux_arm64_musl.tar.gz; \
+             sha512=7be88be634e9bfa30189c5660c71ef2f0e5b24392c4468ae96b83dbb331880b79b68c7afee190c74f891a7486d52b22da5cea8d9dd71246f30f6ec0269cdb00e ;; \
+      *) echo "Antigravity CLI is unavailable for linux/$TARGETARCH" >&2; exit 1 ;; \
+    esac; \
+    staging=$(mktemp -d); \
+    trap 'rm -rf "$staging"' EXIT; \
+    wget -O "$staging/agy.tar.gz" "https://storage.googleapis.com/antigravity-public/antigravity-cli/$release/$asset"; \
+    printf '%s  %s\n' "$sha512" "$staging/agy.tar.gz" | sha512sum -c -; \
+    tar -xzf "$staging/agy.tar.gz" -C "$staging" antigravity; \
+    install -m 0755 "$staging/antigravity" /usr/local/bin/agy
 # Create a searchable directory before COPY applies the settings file's mode.
 # Set /agents-data to 0700 before Docker uses it to initialize fresh volumes.
 RUN install -d -m 0755 -o 0 -g 0 /etc/forge-agents && \

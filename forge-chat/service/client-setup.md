@@ -24,13 +24,29 @@ own provider sessions for the verified subscriber.
 | `POST /v1/clients/{client}/sign-in/cancel` | Empty | Progress |
 | `POST /v1/clients/{client}/sign-in/sign-out` | Empty | Progress |
 
-Clients are `claude`, `codex` and `gemini`. Each listing entry has `client`,
+Clients are `agy`, `claude`, `codex` and `gemini`. Each listing entry has `client`,
 `source` (environment, saved or account), `state` (ready, needs_setup or
 needs_attention), and boolean `deploymentKey`, `canSaveKey` and `canSignIn`.
 Progress has a `phase` (pending, completed, cancelled, expired or denied).
 Only pending progress may include the provider's approved `instruction` for
 the initiating subscriber. The Agents provider owns extraction of that field
 from CLI output. Display it as text. Status listings omit instructions.
+
+### Antigravity setup text
+
+Antigravity (`agy`) capabilities are deployment-reported through
+`deploymentKey`, `canSaveKey` and `canSignIn` in the status listing. Do not
+assume fixed key or sign-in support across deployments.
+
+Offer API key controls only when `canSaveKey` is true, and allow switching
+between shared sources when supported by the deployment. Offer subscriber
+sign-in only when `canSignIn` is true. When a capability is false or a setup
+endpoint returns 501, explain that this deployment does not support that setup
+method for `agy`.
+
+When `canSignIn` is true, display pending `instruction` text only to the
+initiating subscriber and clear it on every terminal phase. Start
+account-backed chats with `credentialSource: "account"`.
 
 ### Claude setup text
 

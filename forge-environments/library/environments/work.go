@@ -3,6 +3,7 @@ package environments
 import (
 	"bytes"
 	"context"
+	"errors"
 	"fmt"
 	"maps"
 	"path"
@@ -122,8 +123,11 @@ func (b *Broker) RequestDemo(ctx context.Context, id string, in DemoInput) (Demo
 		b.preserveFailedDemo(ctx, id, endpoint, alloc.Handle)
 		return DemoEndpoint{}, fmt.Errorf("%w: open demo %s returned incomplete allocation", ErrProvider, vendor.name)
 	}
+	if err = applyDemoAllocation(&endpoint, alloc, vendor.name); err != nil {
+		b.preserveFailedDemo(ctx, id, endpoint, alloc.Handle)
+		return DemoEndpoint{}, err
+	}
 
-	endpoint.URL = alloc.URL
 	demoRec := DemoRecord{Endpoint: endpoint, ProviderHandle: alloc.Handle}
 	if err = b.storeDemoRecord(ctx, id, demoRec); err != nil {
 		b.preserveFailedDemo(ctx, id, endpoint, alloc.Handle)
@@ -168,7 +172,7 @@ func (b *Broker) CloseDemo(ctx context.Context, resourceID, demoID string) error
 			return fmt.Errorf("%w: %s does not support demos", ErrUnsupported, vendor.name)
 		}
 
-		if err = dp.CloseDemo(ctx, r.ProviderHandle, demo.ProviderHandle); err != nil {
+		if err = dp.CloseDemo(ctx, r.ProviderHandle, demo.ProviderHandle); err != nil && !errors.Is(err, ErrNotFound) {
 			demo.Failed = true
 			b.saveFailedDemo(ctx, resourceID, demo)
 			return fmt.Errorf("environments: close demo %s: %w", vendor.name, err)
@@ -371,4 +375,20 @@ func resolveDemoExpiration(res Resource, requested *time.Time) (*time.Time, erro
 	}
 
 	return cloneTimePtr(requested), nil
+}
+
+func applyDemoAllocation(endpoint *DemoEndpoint, alloc DemoAllocation, vendor string) error {
+	if alloc.ExpiresAt != nil {
+		if alloc.ExpiresAt.IsZero() {
+			return fmt.Errorf("%w: open demo %s returned invalid expiration", ErrProvider, vendor)
+		}
+		if endpoint.ExpiresAt == nil || alloc.ExpiresAt.Before(*endpoint.ExpiresAt) {
+			endpoint.ExpiresAt = cloneTimePtr(alloc.ExpiresAt)
+		}
+	}
+
+	endpoint.URL = alloc.URL
+	endpoint.Access = alloc.Access
+	endpoint.Details = cloneDetails(alloc.Details)
+	return nil
 }

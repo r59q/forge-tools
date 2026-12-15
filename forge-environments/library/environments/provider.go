@@ -2,6 +2,8 @@ package environments
 
 import (
 	"context"
+	"fmt"
+	"log/slog"
 	"time"
 )
 
@@ -64,10 +66,43 @@ type DemoRequest struct {
 
 // DemoAllocation describes a provider-side temporary demo endpoint.
 // On partial failures, providers should still populate Handle so the broker
-// retains it for cleanup.
+// retains it for cleanup. Formatting or logging it redacts Handle and URL.
 type DemoAllocation struct {
-	Handle string
-	URL    string
+	Handle    string
+	URL       string
+	ExpiresAt *time.Time
+	Access    DemoAccess
+	Details   map[string]string
+}
+
+// String formats allocation metadata without the sensitive handle or URL.
+func (a DemoAllocation) String() string {
+	return fmt.Sprintf(
+		"DemoAllocation{Handle:%q URL:%q Access:%q ExpiresAt:%s}",
+		redactIfSet(a.Handle), redactIfSet(a.URL), a.Access, formatTimePtr(a.ExpiresAt),
+	)
+}
+
+// GoString formats allocation metadata without the sensitive handle or URL.
+func (a DemoAllocation) GoString() string { return a.String() }
+
+// Format writes the redacted representation for every fmt verb.
+func (a DemoAllocation) Format(f fmt.State, _ rune) { _, _ = f.Write([]byte(a.String())) }
+
+// LogValue returns structured log attributes with Handle and URL redacted.
+func (a DemoAllocation) LogValue() slog.Value {
+	attrs := []slog.Attr{
+		slog.String("handle", redactIfSet(a.Handle)),
+		slog.String("url", redactIfSet(a.URL)),
+	}
+	if a.Access != "" {
+		attrs = append(attrs, slog.String("access", string(a.Access)))
+	}
+	if a.ExpiresAt != nil {
+		attrs = append(attrs, slog.Time("expires_at", *a.ExpiresAt))
+	}
+
+	return slog.GroupValue(attrs...)
 }
 
 // Provider manages rented VM or hardware lifecycle operations for one vendor.

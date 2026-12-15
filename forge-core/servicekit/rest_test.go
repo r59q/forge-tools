@@ -1,6 +1,7 @@
 package servicekit
 
 import (
+	"context"
 	"io"
 	"net/http"
 	"net/http/httptest"
@@ -46,5 +47,23 @@ func TestRESTErrorHidesMessage(t *testing.T) {
 	RESTError(t.Context(), mux, marshaler, w, r, io.EOF)
 	if w.Code != http.StatusInternalServerError || strings.Contains(w.Body.String(), "EOF") {
 		t.Errorf("got %d %s", w.Code, w.Body)
+	}
+}
+
+func TestNewMuxAppliesExtraOptionsWithoutWeakeningDefaults(t *testing.T) {
+	mux := NewMux(
+		false,
+		runtime.WithUnescapingMode(runtime.UnescapingModeAllExceptReserved),
+		runtime.WithErrorHandler(func(_ context.Context, _ *runtime.ServeMux, _ runtime.Marshaler, w http.ResponseWriter, _ *http.Request, err error) {
+			http.Error(w, err.Error(), http.StatusTeapot)
+		}),
+	)
+
+	w := httptest.NewRecorder()
+	r := httptest.NewRequestWithContext(t.Context(), http.MethodGet, "/missing", nil)
+	mux.ServeHTTP(w, r)
+
+	if w.Code != http.StatusNotFound {
+		t.Fatalf("expected default error handler 404, got %d %s", w.Code, w.Body.String())
 	}
 }

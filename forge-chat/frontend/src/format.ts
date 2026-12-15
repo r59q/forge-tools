@@ -10,11 +10,17 @@ export function stateLabel(state: string): string {
   return state.replaceAll("_", " ");
 }
 
+const commonEfforts = ["low", "medium", "high", "xhigh"];
+const effortsByClient: Record<string, readonly string[]> = {
+  agy: ["none", ...commonEfforts, "max"],
+  claude: [...commonEfforts, "max"],
+  codex: ["none", "minimal", ...commonEfforts],
+  gemini: [],
+};
+
 /** Supported reasoning efforts in addition to the client default. */
 export function clientEfforts(client: string): string[] {
-  const common = ["low", "medium", "high", "xhigh"];
-  const values = client === "claude" ? [...common, "max"] : ["none", "minimal", ...common];
-  return client === "gemini" ? [] : values;
+  return Object.hasOwn(effortsByClient, client) ? [...effortsByClient[client]!] : [];
 }
 
 /** Split plain text and HTTP links for safe rendering in either frontend. */

@@ -15,18 +15,24 @@ const maxBody = 1 << 20
 
 // NewMux returns a grpc-gateway mux that rejects unknown JSON fields,
 // forwards no headers as metadata and replies to errors with only a status.
-// With emitUnpopulated, responses include fields with zero values.
-func NewMux(emitUnpopulated bool) *runtime.ServeMux {
+// With emitUnpopulated, responses include fields with zero values. Extra
+// options apply before those defaults so they cannot weaken header or error
+// handling.
+func NewMux(emitUnpopulated bool, opts ...runtime.ServeMuxOption) *runtime.ServeMux {
 	marshaler := &runtime.JSONPb{
 		MarshalOptions:   protojson.MarshalOptions{EmitUnpopulated: emitUnpopulated},
 		UnmarshalOptions: protojson.UnmarshalOptions{DiscardUnknown: false},
 	}
 
-	return runtime.NewServeMux(
+	all := make([]runtime.ServeMuxOption, 0, len(opts)+3)
+	all = append(all, opts...)
+	all = append(all,
 		runtime.WithMarshalerOption(runtime.MIMEWildcard, marshaler),
 		runtime.WithIncomingHeaderMatcher(func(string) (string, bool) { return "", false }),
 		runtime.WithErrorHandler(RESTError),
 	)
+
+	return runtime.NewServeMux(all...)
 }
 
 // RESTError replies with only the status of err, never its message.

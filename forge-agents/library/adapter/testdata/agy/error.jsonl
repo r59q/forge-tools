@@ -1,0 +1,5 @@
+warning: --mode auto is not available; continuing in the default mode.
+{"event":"init","conversation_id":"7a8b9c0d-1e2f-4a3b-8c4d-5e6f7a8b9c0e","init":{"cwd":"/work","tools":[],"permission_mode":"request-review","model":"gemini-4-neon"}}
+{"event":"step_update","step_update":{"conversation_id":"7a8b9c0d-1e2f-4a3b-8c4d-5e6f7a8b9c0e","step_index":0,"state":"DONE","step_type":"user_input"}}
+{"event":"step_update","step_update":{"conversation_id":"7a8b9c0d-1e2f-4a3b-8c4d-5e6f7a8b9c0e","step_index":1,"state":"DONE","step_type":"error_message"}}
+{"event":"result","result":{"conversation_id":"7a8b9c0d-1e2f-4a3b-8c4d-5e6f7a8b9c0e","status":"ERROR","response":"","error":"agent executor error: API key not valid","duration_seconds":0.04,"num_turns":1,"usage":{"input_tokens":0,"output_tokens":0,"thinking_tokens":0,"cache_read_tokens":0,"total_tokens":0},"finished_reason":"error"}}

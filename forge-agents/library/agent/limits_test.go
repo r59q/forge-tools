@@ -9,6 +9,7 @@ import (
 	"time"
 
 	"github.com/r59q/forge-tools/forge-agents/library/adapter"
+	"github.com/r59q/forge-tools/forge-agents/library/adapter/agy"
 	"github.com/r59q/forge-tools/forge-agents/library/adapter/claude"
 	"github.com/r59q/forge-tools/forge-agents/library/adapter/codex"
 	"github.com/r59q/forge-tools/forge-agents/library/agent"
@@ -55,14 +56,16 @@ func TestAgentAndTurnLimits(t *testing.T) {
 func TestInvalidSpecs(t *testing.T) {
 	h := start(t, agent.Bounds{TurnTimeout: time.Minute})
 	for name, spec := range map[string]agent.Spec{
-		"client":    {Client: "cursor"},
-		"model":     {Client: claude.Name, Model: "--dangerously-skip-permissions"},
-		"effort":    {Client: codex.Name, Effort: "ultra"},
-		"ask":       {Client: codex.Name, Policy: adapter.Policy{Mode: adapter.ModeEdit, Ask: true}},
-		"timeout":   {Client: claude.Name, Limits: agent.Limits{TurnTimeout: time.Hour}},
-		"events":    {Client: claude.Name, Limits: agent.Limits{MaxEvents: 3}},
-		"parent":    {Client: claude.Name, Parent: "missing"},
-		"workspace": {Client: claude.Name, Workspace: workspace.Spec{Kind: workspace.KindPath, Path: "/"}},
+		"client":     {Client: "cursor"},
+		"agy-ask":    {Client: agy.Name, Policy: adapter.Policy{Mode: adapter.ModeEdit, Ask: true}},
+		"agy-effort": {Client: agy.Name, Effort: "minimal"},
+		"model":      {Client: claude.Name, Model: "--dangerously-skip-permissions"},
+		"effort":     {Client: codex.Name, Effort: "ultra"},
+		"ask":        {Client: codex.Name, Policy: adapter.Policy{Mode: adapter.ModeEdit, Ask: true}},
+		"timeout":    {Client: claude.Name, Limits: agent.Limits{TurnTimeout: time.Hour}},
+		"events":     {Client: claude.Name, Limits: agent.Limits{MaxEvents: 3}},
+		"parent":     {Client: claude.Name, Parent: "missing"},
+		"workspace":  {Client: claude.Name, Workspace: workspace.Spec{Kind: workspace.KindPath, Path: "/"}},
 	} {
 		if _, err := h.Create(t.Context(), spec); err == nil {
 			t.Errorf("%s: created", name)

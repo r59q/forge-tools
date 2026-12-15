@@ -1,0 +1,63 @@
+{
+  "session": "7a8b9c0d-1e2f-4a3b-8c4d-5e6f7a8b9c0d",
+  "result": true,
+  "events": [
+    {
+      "kind": "message",
+      "role": "assistant",
+      "text": "I'll count the tests.\n"
+    },
+    {
+      "kind": "tool_call",
+      "toolId": "step-2",
+      "toolName": "run_command",
+      "input": "{\"CommandLine\":\"grep -c '^func Test' main_test.go\"}"
+    },
+    {
+      "kind": "tool_result",
+      "text": "3\n",
+      "toolId": "step-2"
+    },
+    {
+      "kind": "tool_call",
+      "toolId": "step-3",
+      "toolName": "mcp_forge-agents_ask_user",
+      "input": "{\"question\":\"Count benchmarks too?\"}"
+    },
+    {
+      "kind": "tool_result",
+      "text": "No, only tests.",
+      "toolId": "step-3"
+    },
+    {
+      "kind": "tool_call",
+      "toolId": "step-4",
+      "toolName": "read_file",
+      "input": "{\"Path\":\"/work/missing.go\"}"
+    },
+    {
+      "kind": "tool_result",
+      "text": "File not found: /work/missing.go",
+      "toolId": "step-4",
+      "isError": true
+    },
+    {
+      "kind": "message",
+      "role": "assistant",
+      "text": "There are 3 tests in main_test.go.\n"
+    },
+    {
+      "kind": "usage",
+      "usage": {
+        "inputTokens": 2500,
+        "outputTokens": 95,
+        "cachedTokens": 1200
+      }
+    },
+    {
+      "kind": "result",
+      "text": "There are 3 tests in main_test.go.\n",
+      "status": "success"
+    }
+  ]
+}

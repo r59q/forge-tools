@@ -13,6 +13,7 @@ import (
 	"time"
 
 	"github.com/r59q/forge-tools/forge-agents/library/adapter"
+	"github.com/r59q/forge-tools/forge-agents/library/adapter/agy"
 	"github.com/r59q/forge-tools/forge-agents/library/adapter/claude"
 	"github.com/r59q/forge-tools/forge-agents/library/adapter/codex"
 	"github.com/r59q/forge-tools/forge-agents/library/adapter/gemini"
@@ -69,6 +70,7 @@ func startWithScripts(t *testing.T, store *agent.MemoryStore, bounds agent.Bound
 	m, err := agent.Open(t.Context(), agent.Config{
 		Store: store,
 		Clients: map[string]agent.Client{
+			agy.Name:    {Adapter: agy.Adapter{}, Path: exe},
 			claude.Name: {Adapter: claude.Adapter{}, Path: exe},
 			codex.Name:  {Adapter: codex.Adapter{}, Path: exe},
 			gemini.Name: {Adapter: gemini.Adapter{}, Path: exe},
@@ -182,6 +184,7 @@ func TestTurnsResumeEachClient(t *testing.T) {
 		client, fixture, resume string
 		policy                  adapter.Policy
 	}{
+		{agy.Name, "turn", "--conversation\n7a8b9c0d-1e2f-4a3b-8c4d-5e6f7a8b9c0d", adapter.Policy{Mode: adapter.ModeEdit}},
 		{claude.Name, "turn", "--resume\n6f1c2a9e-3b7d-4e8a-9c1f-2d5b8a7e4c10", adapter.Policy{Mode: adapter.ModeEdit, Ask: true}},
 		{codex.Name, "turn", "0199a213-81c0-7800-8aa1-bbab2a035a53\n-", adapter.Policy{Mode: adapter.ModeEdit}},
 		{gemini.Name, "turn", "--resume\nc3d4e5f6-a7b8-4c9d-8e0f-1a2b3c4d5e6f", adapter.Policy{Mode: adapter.ModeReadOnly}},

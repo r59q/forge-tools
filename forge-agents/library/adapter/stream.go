@@ -9,13 +9,15 @@ import (
 
 // Stream collects the events and session of one turn's output.
 type Stream struct {
-	session string
-	events  []transcript.Event
-	last    string
-	result  bool
-	role    string
-	buffer  strings.Builder
-	seen    map[string]bool
+	session  string
+	events   []transcript.Event
+	last     string
+	result   bool
+	role     string
+	buffer   strings.Builder
+	seen     map[string]bool
+	usage    transcript.Usage
+	hasUsage bool
 }
 
 // SetSession records the client session the turn ran in.
@@ -67,6 +69,20 @@ func (s *Stream) LastText() string {
 // HasResult reports whether the client ended the turn with a result.
 func (s *Stream) HasResult() bool {
 	return s.result
+}
+
+// AddUsage accumulates token and cost counts reported for the current turn.
+func (s *Stream) AddUsage(u transcript.Usage) {
+	s.usage.InputTokens += u.InputTokens
+	s.usage.OutputTokens += u.OutputTokens
+	s.usage.CachedTokens += u.CachedTokens
+	s.usage.CostUSD += u.CostUSD
+	s.hasUsage = true
+}
+
+// Usage returns the token and cost counts accumulated for the current turn.
+func (s *Stream) Usage() (transcript.Usage, bool) {
+	return s.usage, s.hasUsage
 }
 
 // Take returns and forgets the events emitted so far. Close the stream

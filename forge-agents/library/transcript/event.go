@@ -1,5 +1,5 @@
 // Package transcript holds the events every client adapter produces, the
-// same for Claude Code, Codex and Gemini CLI.
+// same for Antigravity, Claude Code, Codex and Gemini CLI.
 package transcript
 
 import (

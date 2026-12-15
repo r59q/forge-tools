@@ -7,6 +7,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"io/fs"
 	"os"
 	"path/filepath"
 	"slices"
@@ -270,10 +271,14 @@ func writeFiles(dir string, files map[string][]byte) error {
 		return fmt.Errorf("run directory: %w", err)
 	}
 	for name, data := range files {
-		if filepath.Base(name) != name {
+		if !fs.ValidPath(name) || name == "." || !filepath.IsLocal(name) {
 			return fmt.Errorf("%w: run file %q", ErrInvalid, name)
 		}
-		if err := os.WriteFile(filepath.Join(dir, name), data, 0o600); err != nil {
+		dst := filepath.Join(dir, filepath.FromSlash(name))
+		if err := os.MkdirAll(filepath.Dir(dst), 0o700); err != nil {
+			return fmt.Errorf("run file: %w", err)
+		}
+		if err := os.WriteFile(dst, data, 0o600); err != nil {
 			return fmt.Errorf("run file: %w", err)
 		}
 	}

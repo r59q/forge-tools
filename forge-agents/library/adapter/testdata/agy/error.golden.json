@@ -1,0 +1,15 @@
+{
+  "session": "7a8b9c0d-1e2f-4a3b-8c4d-5e6f7a8b9c0e",
+  "result": true,
+  "events": [
+    {
+      "kind": "error",
+      "text": "agent executor error: API key not valid"
+    },
+    {
+      "kind": "result",
+      "text": "agent executor error: API key not valid",
+      "status": "error"
+    }
+  ]
+}

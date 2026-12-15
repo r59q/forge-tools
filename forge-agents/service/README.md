@@ -37,11 +37,25 @@ Build the image from the repository root:
 docker build -f forge-agents/service/Dockerfile -t forge-agents-service .
 ```
 
-The image is Node 24 on Alpine with Git, ripgrep and pinned versions of the
-three CLIs. It runs as user 65532, the same user as the forge-checkouts
-image, so agents can write in its worktrees. It keeps its data in the
+The image is Node 24 on Alpine with Git, ripgrep, and pinned versions of
+Claude Code, Codex, Gemini CLI and Google Antigravity CLI (`agy`). It runs as
+user 65532, the same user as the forge-checkouts image, so agents can write
+in its worktrees. It keeps its data in the
 `/agents-data` volume, including private CLI homes, and
 listens on 9090 (gRPC) and 8080 (REST).
+
+`agy` is packaged at version `1.5.31` (Google build `6688508300099584`). The
+image supports `linux/amd64` and `linux/arm64` using Google's static musl
+archives, with the SHA-512 hashes pinned in the Dockerfile.
+[amd64 archive](https://storage.googleapis.com/antigravity-public/antigravity-cli/1.5.31-6688508300099584/linux-x64-musl/cli_linux_x64_musl.tar.gz) ·
+[arm64 archive](https://storage.googleapis.com/antigravity-public/antigravity-cli/1.5.31-6688508300099584/linux-arm-musl/cli_linux_arm64_musl.tar.gz)
+
+Run the credential-free Antigravity image check from the repository root:
+
+```sh
+docker run --rm -i --network none --entrypoint node forge-agents-service \
+  < forge-agents/service/testdata/agy-image.cjs
+```
 
 From the repository root, run the production Compose volume regression
 against the image you built:

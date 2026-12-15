@@ -115,15 +115,20 @@ func record(text string) {
 func toolServer() (string, string) {
 	var cfg struct {
 		MCPServers map[string]struct {
-			URL     string            `json:"url"`
-			HTTPURL string            `json:"httpUrl"`
-			Headers map[string]string `json:"headers"`
+			URL       string            `json:"url"`
+			HTTPURL   string            `json:"httpUrl"`
+			ServerURL string            `json:"serverUrl"`
+			Headers   map[string]string `json:"headers"`
 		} `json:"mcpServers"`
 	}
 	args := os.Args[1:]
 	for i, a := range args {
 		if a == "--mcp-config" && i+1 < len(args) {
 			data, _ := os.ReadFile(args[i+1])
+			_ = json.Unmarshal(data, &cfg)
+		}
+		if a == "--add-dir" && i+1 < len(args) {
+			data, _ := os.ReadFile(filepath.Join(args[i+1], ".agents", "mcp_config.json"))
 			_ = json.Unmarshal(data, &cfg)
 		}
 		if v, ok := strings.CutPrefix(a, "mcp_servers.forge-agents.url="); ok {
@@ -136,7 +141,7 @@ func toolServer() (string, string) {
 		_ = json.Unmarshal(data, &cfg)
 	}
 	s := cfg.MCPServers["forge-agents"]
-	return s.URL + s.HTTPURL, s.Headers["Authorization"]
+	return s.URL + s.HTTPURL + s.ServerURL, s.Headers["Authorization"]
 }
 
 func callTool(name string, args map[string]any) string {

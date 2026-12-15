@@ -5,8 +5,10 @@ import (
 	"context"
 	"fmt"
 	"maps"
+	"path"
 	"strings"
 	"time"
+	"unicode/utf8"
 )
 
 const (
@@ -51,9 +53,13 @@ func (b *Broker) RunWorkload(ctx context.Context, id string, in WorkloadInput) (
 		return WorkloadResult{}, fmt.Errorf("environments: workload %s: %w", vendor.name, err)
 	}
 
+	stdout, stdoutTrunc := boundOutput(res.Stdout, MaxWorkloadOutputBytes)
+	stderr, stderrTrunc := boundOutput(res.Stderr, MaxWorkloadOutputBytes)
 	res.ResourceID = id
-	res.Stdout = bytes.Clone(res.Stdout)
-	res.Stderr = bytes.Clone(res.Stderr)
+	res.Stdout = stdout
+	res.Stderr = stderr
+	res.StdoutTruncated = res.StdoutTruncated || stdoutTrunc
+	res.StderrTruncated = res.StderrTruncated || stderrTrunc
 
 	return res, nil
 }
@@ -259,20 +265,79 @@ func validateWorkloadInput(in WorkloadInput) error {
 		}
 	}
 
+	return validateWorkloadFiles(in.Files)
+}
+
+func validateWorkloadFiles(files map[string][]byte) error {
+	if len(files) > MaxWorkloadFiles {
+		return fmt.Errorf("%w: too many workload files", ErrInvalid)
+	}
+
+	total := 0
+	for name, content := range files {
+		if !validWorkloadFilePath(name) {
+			return fmt.Errorf("%w: invalid workload file path %q", ErrInvalid, name)
+		}
+		if len(content) > MaxWorkloadFileBytes-total {
+			return fmt.Errorf("%w: workload files exceed size limit", ErrInvalid)
+		}
+		total += len(content)
+	}
+
 	return nil
+}
+
+func validWorkloadFilePath(p string) bool {
+	if p == "" || strings.ContainsAny(p, "\x00\r\n\\") || strings.HasPrefix(p, "/") || strings.HasSuffix(p, "/") {
+		return false
+	}
+	if path.Clean(p) != p {
+		return false
+	}
+
+	return p != "." && p != ".." && !strings.HasPrefix(p, "../")
 }
 
 func cloneWorkloadInput(in WorkloadInput) WorkloadInput {
 	cmd := make([]string, len(in.Command))
 	copy(cmd, in.Command)
 
-	return WorkloadInput{
-		Command: cmd,
-		WorkDir: in.WorkDir,
-		Env:     maps.Clone(in.Env),
-		Stdin:   bytes.Clone(in.Stdin),
-		Timeout: in.Timeout,
+	var files map[string][]byte
+	if in.Files != nil {
+		files = make(map[string][]byte, len(in.Files))
+		for k, v := range in.Files {
+			files[k] = bytes.Clone(v)
+		}
 	}
+
+	return WorkloadInput{
+		Command:    cmd,
+		WorkDir:    in.WorkDir,
+		Env:        maps.Clone(in.Env),
+		Stdin:      bytes.Clone(in.Stdin),
+		Files:      files,
+		Timeout:    in.Timeout,
+		Background: in.Background,
+	}
+}
+
+func boundOutput(b []byte, limit int) ([]byte, bool) {
+	if len(b) <= limit {
+		return bytes.Clone(b), false
+	}
+
+	cut := limit
+	for cut > 0 && limit-cut < utf8.UTFMax && !utf8.RuneStart(b[cut]) {
+		cut--
+	}
+	if cut < limit {
+		r, size := utf8.DecodeRune(b[cut:])
+		if r == utf8.RuneError || cut+size <= limit {
+			cut = limit
+		}
+	}
+
+	return bytes.Clone(b[:cut]), true
 }
 
 func validateDemoInput(in DemoInput, now time.Time) (string, error) {

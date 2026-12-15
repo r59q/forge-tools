@@ -31,3 +31,66 @@ func TestLocalAgentsOnlyServesChatOperations(t *testing.T) {
 		}
 	}
 }
+
+func TestLocalAgentsForwardsAgySetupAndRejectsUnknownClient(t *testing.T) {
+	var seen []string
+	local := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.Header.Get("Authorization") != "Bearer local-delegation" {
+			t.Errorf("%s %s used unexpected authorization", r.Method, r.URL.RequestURI())
+		}
+		seen = append(seen, r.Method+" "+r.URL.RequestURI()+" op="+r.Header.Get("X-Forge-Operator")+" sub="+r.Header.Get("X-Forge-Subscriber"))
+		w.Header().Set("Content-Type", "application/json")
+		_, _ = w.Write([]byte(`{}`))
+	}))
+	defer local.Close()
+	target, _ := url.Parse(local.URL)
+	h := web.LocalAgents(target, forgeauth.StaticToken("local-agents"), forgeauth.StaticToken("local-delegation"))
+
+	allowed := []struct{ method, path, op, sub string }{
+		{"GET", "/v1/clients", "true", ""},
+		{"GET", "/v1/clients?source=account", "", "alice"},
+		{"POST", "/v1/clients/agy/key/verify", "true", ""},
+		{"PUT", "/v1/clients/agy/key", "true", ""},
+		{"DELETE", "/v1/clients/agy/key", "true", ""},
+		{"PUT", "/v1/clients/agy/source", "true", ""},
+		{"POST", "/v1/clients/agy/sign-in/start", "true", "alice"},
+		{"GET", "/v1/clients/agy/sign-in", "true", "alice"},
+		{"POST", "/v1/clients/agy/sign-in/cancel", "true", "alice"},
+		{"POST", "/v1/clients/agy/sign-in/sign-out", "true", "alice"},
+	}
+	for _, tc := range allowed {
+		r := httptest.NewRequest(tc.method, tc.path, nil)
+		if tc.op != "" {
+			r.Header.Set("X-Forge-Operator", tc.op)
+		}
+		if tc.sub != "" {
+			r.Header.Set("X-Forge-Subscriber", tc.sub)
+		}
+		w := httptest.NewRecorder()
+		h.ServeHTTP(w, r)
+		if w.Code != http.StatusOK {
+			t.Fatalf("%s %s returned %d, want 200", tc.method, tc.path, w.Code)
+		}
+	}
+	if len(seen) != len(allowed) {
+		t.Fatalf("forwarded %d requests, want %d", len(seen), len(allowed))
+	}
+
+	before := len(seen)
+	for _, tc := range []struct{ method, path string }{
+		{"POST", "/v1/clients/other/sign-in/start"},
+		{"HEAD", "/v1/clients/agy/sign-in"},
+		{"GET", "/v1/clients/agy/sign-in?source=account"},
+		{"GET", "/v1/clients/agy/key"},
+	} {
+		r := httptest.NewRequest(tc.method, tc.path, nil)
+		w := httptest.NewRecorder()
+		h.ServeHTTP(w, r)
+		if w.Code < 400 {
+			t.Errorf("%s %s returned %d, want error", tc.method, tc.path, w.Code)
+		}
+	}
+	if len(seen) != before {
+		t.Fatal("rejected agy or unknown setup route reached local Agents")
+	}
+}

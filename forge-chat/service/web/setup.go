@@ -14,7 +14,7 @@ import (
 const clientsPath = "/v1/clients"
 
 func supportedClient(client string) bool {
-	return client == "codex" || client == "claude" || client == "gemini"
+	return client == "agy" || client == "codex" || client == "claude" || client == "gemini"
 }
 
 func setupPatterns() []string {

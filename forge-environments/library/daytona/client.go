@@ -185,6 +185,7 @@ func (c *Client) doRaw(
 	maxBytes int64,
 	longRunning bool,
 	out any,
+	extraSecrets ...string,
 ) error {
 	req, err := c.newRequest(ctx, method, target, contentType, body)
 	if err != nil {
@@ -193,16 +194,16 @@ func (c *Client) doRaw(
 
 	resp, err := c.httpClient(ctx, longRunning).Do(req)
 	if err != nil {
-		return c.transportError(err)
+		return c.transportError(err, extraSecrets...)
 	}
 	defer func() { _ = resp.Body.Close() }()
 
 	data, err := io.ReadAll(io.LimitReader(resp.Body, maxBytes+1))
 	if err != nil {
-		return c.transportError(err)
+		return c.transportError(err, extraSecrets...)
 	}
 	if resp.StatusCode < 200 || resp.StatusCode > 299 {
-		return &APIError{Status: resp.StatusCode, Message: c.message(data)}
+		return &APIError{Status: resp.StatusCode, Message: c.messageWith(data, extraSecrets...)}
 	}
 	if int64(len(data)) > maxBytes {
 		return fmt.Errorf("%w: daytona response exceeded size limit", environments.ErrProvider)
@@ -251,14 +252,14 @@ func (c *Client) newRequest(ctx context.Context, method, target, contentType str
 	return req, nil
 }
 
-// transportError keeps context errors matchable and redacts the key in case a
-// transport echoes request details.
-func (c *Client) transportError(err error) error {
+// transportError keeps context errors matchable and redacts credentials and
+// sensitive tokens in case a transport echoes request URLs or headers.
+func (c *Client) transportError(err error, extraSecrets ...string) error {
 	if errors.Is(err, context.Canceled) || errors.Is(err, context.DeadlineExceeded) {
 		return fmt.Errorf("daytona: request interrupted: %w", contextCause(err))
 	}
 
-	return fmt.Errorf("%w: daytona request failed: %s", environments.ErrProvider, c.redact(err.Error()))
+	return fmt.Errorf("%w: daytona request failed: %s", environments.ErrProvider, c.redactWith(err.Error(), extraSecrets...))
 }
 
 func contextCause(err error) error {
@@ -270,6 +271,10 @@ func contextCause(err error) error {
 }
 
 func (c *Client) message(body []byte) string {
+	return c.messageWith(body)
+}
+
+func (c *Client) messageWith(body []byte, extraSecrets ...string) string {
 	var parsed struct {
 		Message any `json:"message"`
 	}
@@ -278,7 +283,7 @@ func (c *Client) message(body []byte) string {
 	if json.Unmarshal(body, &parsed) == nil && parsed.Message != nil {
 		msg = fmt.Sprint(parsed.Message)
 	}
-	msg = c.redact(msg)
+	msg = c.redactWith(msg, extraSecrets...)
 	if len(msg) > maxMessageBytes {
 		msg = msg[:maxMessageBytes]
 	}
@@ -288,4 +293,15 @@ func (c *Client) message(body []byte) string {
 
 func (c *Client) redact(s string) string {
 	return strings.ReplaceAll(s, c.cfg.apiKey, redacted)
+}
+
+func (c *Client) redactWith(s string, extraSecrets ...string) string {
+	out := c.redact(s)
+	for _, secret := range extraSecrets {
+		if secret != "" {
+			out = strings.ReplaceAll(out, secret, redacted)
+		}
+	}
+
+	return out
 }

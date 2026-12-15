@@ -25,13 +25,20 @@ func reservedLabelPrefixes() []string {
 	return []string{"forge-tools/", "daytona.io/", "daytona/"}
 }
 
-// Provider rents on-demand Daytona sandboxes and runs remote workloads inside
-// them. It implements environments.Provider and environments.WorkloadRunner;
-// preview URLs (demos) have a separate owner.
+// Provider rents on-demand Daytona sandboxes, runs remote workloads inside
+// them and exposes temporary signed browser preview endpoints. It implements
+// environments.Provider, environments.WorkloadRunner and
+// environments.DemoProvider.
 type Provider struct {
 	client *Client
 	now    func() time.Time
 }
+
+var (
+	_ environments.Provider       = (*Provider)(nil)
+	_ environments.WorkloadRunner = (*Provider)(nil)
+	_ environments.DemoProvider   = (*Provider)(nil)
+)
 
 // New validates cfg and returns a Provider. Missing or insecure
 // configuration fails with ErrConfig, so the vendor is never registered.
@@ -43,7 +50,7 @@ func New(cfg Config) (*Provider, error) {
 
 	return &Provider{
 		client: client,
-		now:    func() time.Time { return time.Now().UTC() },
+		now:    client.cfg.now,
 	}, nil
 }
 
@@ -53,8 +60,8 @@ func (p *Provider) Client() *Client {
 	return p.client
 }
 
-// Capabilities reports on-demand lifecycle and remote workload support.
-// Stable resources and demos fail with environments.ErrUnsupported.
+// Capabilities reports on-demand lifecycle, remote workload and temporary demo
+// support. Stable resources fail with environments.ErrUnsupported.
 func (p *Provider) Capabilities() environments.Capabilities {
 	return environments.Capabilities{
 		OnDemand: true,
@@ -63,6 +70,7 @@ func (p *Provider) Capabilities() environments.Capabilities {
 		Restart:  true,
 		Delete:   true,
 		Workload: true,
+		Demo:     true,
 	}
 }
 

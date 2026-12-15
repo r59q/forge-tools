@@ -66,7 +66,7 @@ func TestSecretNeverFormats(t *testing.T) {
 }
 
 func TestCapabilitiesOnDemandOnly(t *testing.T) {
-	want := environments.Capabilities{OnDemand: true, Inspect: true, Stop: true, Restart: true, Delete: true, Workload: true}
+	want := environments.Capabilities{OnDemand: true, Inspect: true, Stop: true, Restart: true, Delete: true, Workload: true, Demo: true}
 	if got := newFakeDaytona(t).provider().Capabilities(); got != want {
 		t.Fatalf("capabilities %+v", got)
 	}

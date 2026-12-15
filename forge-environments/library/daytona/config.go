@@ -8,6 +8,7 @@ package daytona
 import (
 	"errors"
 	"fmt"
+	"log/slog"
 	"net"
 	"net/http"
 	"net/url"
@@ -23,10 +24,18 @@ const Vendor = "daytona"
 // DefaultAPIURL is the public Daytona API.
 const DefaultAPIURL = "https://app.daytona.io/api"
 
+// DefaultDemoTTL is the default lifetime of a temporary Daytona demo link when
+// neither the demo request nor the rental specifies an expiration.
+const DefaultDemoTTL = time.Hour
+
+// MaxDemoTTL is the maximum lifetime Daytona accepts for a signed preview URL.
+const MaxDemoTTL = 24 * time.Hour
+
 const (
 	defaultPollInterval = 2 * time.Second
 	defaultReadyTimeout = 5 * time.Minute
 	defaultHTTPTimeout  = 90 * time.Second
+	minDemoTTL          = time.Second
 	redacted            = "[REDACTED]"
 )
 
@@ -43,6 +52,12 @@ func (Secret) String() string { return redacted }
 
 // GoString returns a redacted placeholder.
 func (Secret) GoString() string { return redacted }
+
+// Format writes a redacted placeholder for every fmt verb.
+func (Secret) Format(f fmt.State, _ rune) { _, _ = f.Write([]byte(redacted)) }
+
+// LogValue returns a redacted placeholder for log/slog.
+func (Secret) LogValue() slog.Value { return slog.StringValue(redacted) }
 
 // MarshalText returns a redacted placeholder.
 func (Secret) MarshalText() ([]byte, error) { return []byte(redacted), nil }
@@ -70,6 +85,12 @@ type Config struct {
 	PollInterval time.Duration
 	// ReadyTimeout bounds each wait for a state change. Defaults to 5m.
 	ReadyTimeout time.Duration
+	// DemoTTL is the default lifetime for temporary signed preview links when
+	// neither the demo request nor the rental sets an expiration. Defaults to
+	// DefaultDemoTTL (1h) and must not exceed MaxDemoTTL (24h).
+	DemoTTL time.Duration
+	// Now returns the current time in UTC. Defaults to time.Now().UTC().
+	Now func() time.Time
 }
 
 type settings struct {
@@ -82,6 +103,8 @@ type settings struct {
 	http         *http.Client
 	pollInterval time.Duration
 	readyTimeout time.Duration
+	demoTTL      time.Duration
+	now          func() time.Time
 }
 
 func (c Config) resolve() (settings, error) {
@@ -111,12 +134,23 @@ func (c Config) resolve() (settings, error) {
 		http:         noRedirectClient(c.HTTPClient),
 		pollInterval: orDefault(c.PollInterval, defaultPollInterval),
 		readyTimeout: orDefault(c.ReadyTimeout, defaultReadyTimeout),
+		demoTTL:      orDefault(c.DemoTTL, DefaultDemoTTL),
+		now:          resolveNow(c.Now),
 	}, nil
 }
 
 func validateDefaults(c Config) error {
 	if c.PollInterval < 0 || c.ReadyTimeout < 0 {
 		return configError("intervals must not be negative")
+	}
+	if c.DemoTTL < 0 {
+		return configError("demo ttl must not be negative")
+	}
+	if c.DemoTTL > 0 && c.DemoTTL < minDemoTTL {
+		return configError("demo ttl must be at least 1s")
+	}
+	if c.DemoTTL > MaxDemoTTL {
+		return configError("demo ttl exceeds 24h limit")
 	}
 	if c.AutoStopMinutes != nil && *c.AutoStopMinutes < 0 {
 		return configError("auto-stop minutes must not be negative")
@@ -204,4 +238,12 @@ func cloneInt(p *int) *int {
 
 	v := *p
 	return &v
+}
+
+func resolveNow(fn func() time.Time) func() time.Time {
+	if fn != nil {
+		return func() time.Time { return fn().UTC() }
+	}
+
+	return func() time.Time { return time.Now().UTC() }
 }

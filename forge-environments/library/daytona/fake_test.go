@@ -1,6 +1,7 @@
 package daytona
 
 import (
+	"context"
 	"encoding/json"
 	"fmt"
 	"io"
@@ -20,14 +21,35 @@ const (
 	testToolbox = "/toolbox"
 )
 
+type fakeSession struct {
+	id       string
+	running  bool
+	commands []SessionExecuteRequest
+}
+
+type fakeExecRecord struct {
+	sandboxID string
+	sessionID string
+	req       SessionExecuteRequest
+	raw       string
+}
+
+type fakeUploadRecord struct {
+	sandboxID string
+	path      string
+	content   []byte
+}
+
 // fakeSandbox is one simulated sandbox. pending counts the GETs before
 // state becomes next, to simulate delayed readiness.
 type fakeSandbox struct {
 	Sandbox
-	desired string
-	next    string
-	pending int
-	labels  map[string]string
+	desired  string
+	next     string
+	pending  int
+	labels   map[string]string
+	files    map[string][]byte
+	sessions map[string]*fakeSession
 }
 
 // fakeDaytona simulates the Daytona sandbox API without network rentals.
@@ -35,19 +57,24 @@ type fakeDaytona struct {
 	t      *testing.T
 	server *httptest.Server
 
-	mu         sync.Mutex
-	seq        int
-	delay      int
-	sandboxes  map[string]*fakeSandbox
-	calls      []string
-	failNext   map[string]int
-	creates    []SandboxRequest
-	headers    []http.Header
-	holdCreate bool
-	// createFails makes created sandboxes end in this state with createReason.
-	createFails  string
-	createReason string
-	createRaw    []string
+	mu              sync.Mutex
+	seq             int
+	cmdSeq          int
+	delay           int
+	sandboxes       map[string]*fakeSandbox
+	calls           []string
+	failNext        map[string]int
+	creates         []SandboxRequest
+	headers         []http.Header
+	holdCreate      bool
+	createFails     string
+	createReason    string
+	createRaw       []string
+	uploads         []fakeUploadRecord
+	execs           []fakeExecRecord
+	deletedSessions []string
+	rawExecResponse string
+	onExec          func(ctx context.Context, sbID, sessionID string, req SessionExecuteRequest) (SessionExecuteResponse, int, string)
 }
 
 func newFakeDaytona(t *testing.T) *fakeDaytona {
@@ -142,6 +169,66 @@ func (f *fakeDaytona) requestHeaders() []http.Header {
 	return append([]http.Header(nil), f.headers...)
 }
 
+func (f *fakeDaytona) uploadLog() []fakeUploadRecord {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	return append([]fakeUploadRecord(nil), f.uploads...)
+}
+
+func (f *fakeDaytona) execLog() []fakeExecRecord {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	return append([]fakeExecRecord(nil), f.execs...)
+}
+
+func (f *fakeDaytona) deletedSessionLog() []string {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	return append([]string(nil), f.deletedSessions...)
+}
+
+func (f *fakeDaytona) sandboxFiles(id string) map[string][]byte {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+
+	sb, ok := f.sandboxes[id]
+	if !ok {
+		return nil
+	}
+
+	out := make(map[string][]byte, len(sb.files))
+	for k, v := range sb.files {
+		out[k] = append([]byte(nil), v...)
+	}
+
+	return out
+}
+
+func (f *fakeDaytona) sessionRunning(sbID, sessionID string) bool {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+
+	sb, ok := f.sandboxes[sbID]
+	if !ok {
+		return false
+	}
+
+	sess, ok := sb.sessions[sessionID]
+	return ok && sess.running
+}
+
+func (f *fakeDaytona) activeSessionCount(sbID string) int {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+
+	sb, ok := f.sandboxes[sbID]
+	if !ok {
+		return 0
+	}
+
+	return len(sb.sessions)
+}
+
 // update changes fake settings under the lock.
 func (f *fakeDaytona) update(change func(*fakeDaytona)) {
 	f.mu.Lock()
@@ -190,8 +277,18 @@ func (f *fakeDaytona) route(w http.ResponseWriter, r *http.Request, route string
 		f.transition(w, r, f.stop)
 	case "DELETE /api/sandbox/{h}":
 		f.transition(w, r, f.destroy)
+	case "GET /api/sandbox/{h}/ports/{port}/preview-url":
+		f.previewURL(w, r)
 	case "POST /toolbox/{h}/process/execute":
 		writeJSON(w, map[string]any{"exitCode": 0, "result": "ok"})
+	case "POST /toolbox/{h}/files/upload":
+		f.uploadFile(w, r)
+	case "POST /toolbox/{h}/process/session":
+		f.createSession(w, r)
+	case "POST /toolbox/{h}/process/session/{sid}/exec":
+		f.execSession(w, r)
+	case "DELETE /toolbox/{h}/process/session/{sid}":
+		f.deleteSession(w, r)
 	default:
 		writeError(w, http.StatusNotFound, "no route "+route)
 	}
@@ -202,8 +299,14 @@ func routePattern(path string) string {
 	switch {
 	case len(parts) >= 3 && parts[0] == "api" && parts[1] == "sandbox":
 		parts[2] = "{h}"
+		if len(parts) >= 5 && parts[3] == "ports" {
+			parts[4] = "{port}"
+		}
 	case len(parts) >= 2 && parts[0] == "toolbox":
 		parts[1] = "{h}"
+		if len(parts) >= 5 && parts[2] == "process" && parts[3] == "session" {
+			parts[4] = "{sid}"
+		}
 	}
 
 	return "/" + strings.Join(parts, "/")
@@ -232,7 +335,9 @@ func (f *fakeDaytona) create(w http.ResponseWriter, r *http.Request) {
 			Class:           "container",
 			ToolboxProxyURL: f.server.URL + testToolbox,
 		},
-		labels: req.Labels,
+		labels:   req.Labels,
+		files:    map[string][]byte{},
+		sessions: map[string]*fakeSession{},
 	}
 	f.sandboxes[sb.ID] = sb
 	f.begin(sb, StateCreating, StateStarted)
@@ -329,13 +434,213 @@ func (f *fakeDaytona) stop(sb *fakeSandbox) (int, string) {
 		return http.StatusBadRequest, "Sandbox is not in a stoppable state"
 	}
 
+	clear(sb.sessions)
 	f.begin(sb, StateStopping, StateStopped)
 	return 0, ""
 }
 
 func (f *fakeDaytona) destroy(sb *fakeSandbox) (int, string) {
+	clear(sb.sessions)
 	f.begin(sb, StateDestroying, StateDestroyed)
 	return 0, ""
+}
+
+func (f *fakeDaytona) lookupToolbox(path string) *fakeSandbox {
+	parts := strings.Split(strings.Trim(path, "/"), "/")
+	if len(parts) < 2 || parts[0] != "toolbox" {
+		return nil
+	}
+
+	sb, ok := f.sandboxes[parts[1]]
+	if !ok || sb.State == StateDestroyed {
+		return nil
+	}
+
+	return sb
+}
+
+func (f *fakeDaytona) uploadFile(w http.ResponseWriter, r *http.Request) {
+	dest := r.URL.Query().Get("path")
+	if dest == "" {
+		writeError(w, http.StatusBadRequest, "missing path")
+		return
+	}
+
+	file, _, err := r.FormFile("file")
+	if err != nil {
+		writeError(w, http.StatusBadRequest, "missing file")
+		return
+	}
+	defer func() { _ = file.Close() }()
+
+	content, err := io.ReadAll(file)
+	if err != nil {
+		writeError(w, http.StatusBadRequest, "read file failed")
+		return
+	}
+
+	f.mu.Lock()
+	defer f.mu.Unlock()
+
+	sb := f.lookupToolbox(r.URL.Path)
+	if sb == nil {
+		writeError(w, http.StatusNotFound, "Sandbox not found")
+		return
+	}
+	if sb.State != StateStarted {
+		writeError(w, http.StatusBadRequest, "Sandbox is not started")
+		return
+	}
+
+	sb.files[dest] = append([]byte(nil), content...)
+	f.uploads = append(f.uploads, fakeUploadRecord{
+		sandboxID: sb.ID,
+		path:      dest,
+		content:   append([]byte(nil), content...),
+	})
+	w.WriteHeader(http.StatusOK)
+}
+
+func (f *fakeDaytona) createSession(w http.ResponseWriter, r *http.Request) {
+	var body struct {
+		SessionID string `json:"sessionId"`
+	}
+	if err := json.NewDecoder(r.Body).Decode(&body); err != nil || body.SessionID == "" {
+		writeError(w, http.StatusBadRequest, "bad session request")
+		return
+	}
+
+	f.mu.Lock()
+	defer f.mu.Unlock()
+
+	sb := f.lookupToolbox(r.URL.Path)
+	if sb == nil {
+		writeError(w, http.StatusNotFound, "Sandbox not found")
+		return
+	}
+	if sb.State != StateStarted {
+		writeError(w, http.StatusBadRequest, "Sandbox is not started")
+		return
+	}
+
+	sb.sessions[body.SessionID] = &fakeSession{id: body.SessionID}
+	w.WriteHeader(http.StatusCreated)
+}
+
+func (f *fakeDaytona) execSession(w http.ResponseWriter, r *http.Request) {
+	raw, _ := io.ReadAll(r.Body)
+	var req SessionExecuteRequest
+	if err := json.Unmarshal(raw, &req); err != nil || req.Command == "" {
+		writeError(w, http.StatusBadRequest, "bad exec request")
+		return
+	}
+
+	parts := strings.Split(strings.Trim(r.URL.Path, "/"), "/")
+	sessionID := parts[4]
+
+	f.mu.Lock()
+	sb := f.lookupToolbox(r.URL.Path)
+	if sb == nil {
+		f.mu.Unlock()
+		writeError(w, http.StatusNotFound, "Sandbox not found")
+		return
+	}
+	sess, ok := sb.sessions[sessionID]
+	if !ok {
+		f.mu.Unlock()
+		writeError(w, http.StatusNotFound, "Session not found")
+		return
+	}
+
+	sess.commands = append(sess.commands, req)
+	f.execs = append(f.execs, fakeExecRecord{
+		sandboxID: sb.ID,
+		sessionID: sessionID,
+		req:       req,
+		raw:       string(raw),
+	})
+	f.cmdSeq++
+	cmdID := fmt.Sprintf("cmd-%d", f.cmdSeq)
+	sbID := sb.ID
+	hook := f.onExec
+	rawResp := f.rawExecResponse
+	f.rawExecResponse = ""
+	if req.RunAsync {
+		sess.running = true
+	}
+	f.mu.Unlock()
+
+	if rawResp != "" {
+		w.Header().Set("Content-Type", "application/json")
+		_, _ = w.Write([]byte(rawResp))
+		return
+	}
+	if hook != nil {
+		resp, status, msg := hook(r.Context(), sbID, sessionID, req)
+		if status != 0 {
+			writeError(w, status, msg)
+			return
+		}
+		if resp.CmdID == "" {
+			resp.CmdID = cmdID
+		}
+		writeJSON(w, resp)
+		return
+	}
+
+	if req.RunAsync {
+		writeJSON(w, SessionExecuteResponse{CmdID: cmdID})
+		return
+	}
+
+	code := 0
+	writeJSON(w, SessionExecuteResponse{
+		CmdID:    cmdID,
+		ExitCode: &code,
+		Stdout:   "ok\n",
+	})
+}
+
+func (f *fakeDaytona) deleteSession(w http.ResponseWriter, r *http.Request) {
+	parts := strings.Split(strings.Trim(r.URL.Path, "/"), "/")
+	sessionID := parts[4]
+
+	f.mu.Lock()
+	defer f.mu.Unlock()
+
+	sb := f.lookupToolbox(r.URL.Path)
+	if sb == nil {
+		writeError(w, http.StatusNotFound, "Sandbox not found")
+		return
+	}
+	if sess, ok := sb.sessions[sessionID]; ok {
+		sess.running = false
+		delete(sb.sessions, sessionID)
+	}
+	f.deletedSessions = append(f.deletedSessions, sb.ID+"/"+sessionID)
+	w.WriteHeader(http.StatusNoContent)
+}
+
+func (f *fakeDaytona) previewURL(w http.ResponseWriter, r *http.Request) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+
+	sb := f.lookup(r.URL.Path)
+	if sb == nil || sb.State == StateDestroyed {
+		writeError(w, http.StatusNotFound, "Sandbox not found")
+		return
+	}
+	if sb.State != StateStarted {
+		writeError(w, http.StatusBadRequest, "Sandbox is not started")
+		return
+	}
+
+	parts := strings.Split(strings.Trim(r.URL.Path, "/"), "/")
+	port := parts[4]
+	writeJSON(w, map[string]string{
+		"url":   fmt.Sprintf("https://%s-%s.proxy.daytona.example", port, sb.ID),
+		"token": "preview-token",
+	})
 }
 
 // wire returns the vendor JSON, including an env canary that must never

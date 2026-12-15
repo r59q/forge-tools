@@ -1,5 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
+import { ClientSetupSession } from "../src/client-setup.ts";
 import { clientStatuses, readinessLabel, readyClients } from "../src/client-status.ts";
 
 function status(client, source, state = "ready", extra = {}) {
@@ -9,22 +10,38 @@ function status(client, source, state = "ready", extra = {}) {
 test("only ready sources in the matching credential scope become chat choices", () => {
   const shared = [
     status("codex", "saved"), status("claude", "environment", "needs_attention"), status("gemini", "account"),
+    status("agy", "environment", "ready", { deploymentKey: true, canSaveKey: false }),
   ];
-  const account = [status("codex", "account"), status("claude", "saved"), status("gemini", "")];
+  const account = [
+    status("codex", "account"), status("claude", "saved"), status("gemini", ""),
+    status("agy", "account", "ready", { canSaveKey: false, canSignIn: true }),
+  ];
   assert.deepEqual(readyClients(shared, account), [
     { client: "codex", label: "Codex", credentialSource: "saved" },
+    { client: "agy", label: "Antigravity", credentialSource: "environment" },
     { client: "codex", label: "Codex", credentialSource: "account" },
+    { client: "agy", label: "Antigravity", credentialSource: "account" },
   ]);
+  assert.deepEqual(readyClients(
+    [status("agy", "saved", "needs_setup"), status("agy", "account", "ready")],
+    [status("agy", "account", "needs_attention"), status("agy", "saved", "ready")],
+  ), []);
   assert.deepEqual(readyClients([], []), []);
 });
 
-test("status parsing drops private fields and rejects ambiguous or invalid status", () => {
-  const ready = status("gemini", "environment", "ready", { deploymentKey: true });
-  assert.deepEqual(clientStatuses({ clients: [{ ...ready, key: "ignored", instruction: "ignored" }] }), [ready]);
+test("status parsing handles mixed listings with agy and rejects invalid status", () => {
+  const gemini = status("gemini", "environment", "ready", { deploymentKey: true });
+  const agy = status("agy", "account", "needs_setup", { canSaveKey: false, canSignIn: true });
+  assert.deepEqual(clientStatuses({ clients: [
+    { ...gemini, key: "ignored", instruction: "ignored" },
+    { ...agy, token: "ignored", instruction: "ignored" },
+  ] }), [gemini, agy]);
   for (const clients of [
-    [ready, ready],
+    [gemini, gemini],
+    [agy, agy],
     [status("unrecognized", "saved")],
     [status("codex", "unknown")],
+    [status("agy", "saved", "unknown")],
     [status("codex", "saved", "ready", { canSignIn: "true" })],
     [null],
   ]) {
@@ -34,8 +51,57 @@ test("status parsing drops private fields and rejects ambiguous or invalid statu
 
 test("readiness labels describe the effective billing method in both scopes", () => {
   assert.equal(readinessLabel(status("gemini", "environment")), "Ready · Deployment API key");
+  assert.equal(readinessLabel(status("agy", "environment")), "Ready · Deployment API key");
+  assert.equal(readinessLabel(status("agy", "saved", "needs_attention")), "Needs attention · Saved API key");
+  assert.equal(readinessLabel(status("agy", "account", "needs_setup")), "Needs setup · Provider account");
+  assert.equal(readinessLabel(status("agy", "", "needs_setup")), "Needs setup · No credential method selected");
   assert.equal(readinessLabel(status("claude", "saved", "needs_attention")), "Needs attention · Saved API key");
   assert.equal(readinessLabel(status("codex", "account", "needs_setup")), "Needs setup · Provider account");
   assert.equal(readinessLabel(status("codex", "", "needs_setup")), "Needs setup · No credential method selected");
   assert.equal(readinessLabel(), "Unavailable");
 });
+
+test("setup session tracks agy capability changes and 501 responses without promising Google access", async t => {
+  const original = globalThis.fetch;
+  t.after(() => { globalThis.fetch = original; });
+  let canSaveKey = false;
+  let canSignIn = true;
+  let signInStatus = 501;
+  let keyStatus = 501;
+  globalThis.fetch = async (url, init) => {
+    const path = String(url);
+    if (path.endsWith("/clients") || path.endsWith("/clients?source=account")) {
+      const account = path.includes("source=account");
+      return jsonResponse(200, { clients: [{
+        client: "agy", source: account ? "account" : "", state: "needs_setup",
+        deploymentKey: false, canSaveKey, canSignIn,
+      }] });
+    }
+    if (path.endsWith("/agy/sign-in/start") && init?.method === "POST") return jsonResponse(signInStatus, {});
+    if (path.endsWith("/agy/key") && init?.method === "PUT") return jsonResponse(keyStatus, {});
+    throw new Error(`Unexpected fetch ${init?.method ?? "GET"} ${path}`);
+  };
+
+  let latest;
+  const session = new ClientSetupSession({ operator: "op", subscriber: "sub" }, state => { latest = state; });
+  t.after(() => session.dispose());
+  await session.refresh();
+  assert.equal(latest.shared[0].canSaveKey, false);
+  assert.equal(latest.shared[0].canSignIn, true);
+  await session.native("agy", "start");
+  assert.equal(latest.error, "Antigravity account sign-in is unavailable on this deployment.");
+  assert.doesNotMatch(latest.error, /Google|API key/i);
+
+  canSaveKey = true;
+  await session.refresh();
+  assert.equal(latest.shared[0].canSaveKey, true);
+  await session.native("agy", "start");
+  assert.equal(latest.error, "Antigravity account sign-in is unavailable on this deployment. Set up an API key above.");
+
+  await session.key("agy", "save", "synthetic-key");
+  assert.equal(latest.error, "This deployment does not support that setup method. Refresh readiness and try again.");
+});
+
+function jsonResponse(statusCode, body) {
+  return new Response(JSON.stringify(body), { status: statusCode, headers: { "Content-Type": "application/json" } });
+}

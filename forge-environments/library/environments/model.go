@@ -118,23 +118,46 @@ type Inspection struct {
 	Demos         []DemoEndpoint
 }
 
-// WorkloadInput describes a command and optional payload to run on a running resource.
+const (
+	// MaxWorkloadOutputBytes caps each workload output stream (stdout and stderr) at 1 MiB.
+	MaxWorkloadOutputBytes = 1 << 20
+	// MaxWorkloadFiles caps the number of files staged in one workload request.
+	MaxWorkloadFiles = 256
+	// MaxWorkloadFileBytes caps total staged file content in one workload request at 16 MiB.
+	MaxWorkloadFileBytes = 16 << 20
+)
+
+// WorkloadInput describes a command, optional staged files and payload to run on
+// a running resource. Files are staged relative to WorkDir (or the resource's
+// default working directory when WorkDir is empty) before Command runs. When
+// Background is true, the command starts and continues running after RunWorkload
+// returns; Timeout then bounds startup rather than process lifetime.
 type WorkloadInput struct {
-	Command []string
-	WorkDir string
-	Env     map[string]string
-	Stdin   []byte
-	Timeout time.Duration
+	Command    []string
+	WorkDir    string
+	Env        map[string]string
+	Stdin      []byte
+	Files      map[string][]byte
+	Timeout    time.Duration
+	Background bool
 }
 
 // WorkloadResult reports the outcome of a workload executed on a running resource.
+// Stdout and Stderr are each bounded to MaxWorkloadOutputBytes, with
+// StdoutTruncated and StderrTruncated reporting omitted bytes. When Background
+// is true, the command continues running in the resource and ProcessID holds the
+// provider's opaque handle for it.
 type WorkloadResult struct {
-	ResourceID string
-	ExitCode   int
-	Stdout     []byte
-	Stderr     []byte
-	StartedAt  time.Time
-	FinishedAt time.Time
+	ResourceID      string
+	ExitCode        int
+	Stdout          []byte
+	Stderr          []byte
+	StdoutTruncated bool
+	StderrTruncated bool
+	Background      bool
+	ProcessID       string
+	StartedAt       time.Time
+	FinishedAt      time.Time
 }
 
 // DemoInput requests a temporary demo endpoint targeting a port on a running resource.

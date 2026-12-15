@@ -25,8 +25,9 @@ func reservedLabelPrefixes() []string {
 	return []string{"forge-tools/", "daytona.io/", "daytona/"}
 }
 
-// Provider rents on-demand Daytona sandboxes. It implements
-// environments.Provider; workloads and demos are not supported yet.
+// Provider rents on-demand Daytona sandboxes and runs remote workloads inside
+// them. It implements environments.Provider and environments.WorkloadRunner;
+// preview URLs (demos) have a separate owner.
 type Provider struct {
 	client *Client
 	now    func() time.Time
@@ -52,8 +53,8 @@ func (p *Provider) Client() *Client {
 	return p.client
 }
 
-// Capabilities reports on-demand lifecycle support. Stable resources,
-// workloads and demos fail with environments.ErrUnsupported.
+// Capabilities reports on-demand lifecycle and remote workload support.
+// Stable resources and demos fail with environments.ErrUnsupported.
 func (p *Provider) Capabilities() environments.Capabilities {
 	return environments.Capabilities{
 		OnDemand: true,
@@ -61,6 +62,7 @@ func (p *Provider) Capabilities() environments.Capabilities {
 		Stop:     true,
 		Restart:  true,
 		Delete:   true,
+		Workload: true,
 	}
 }
 

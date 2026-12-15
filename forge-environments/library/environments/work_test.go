@@ -1,10 +1,13 @@
 package environments_test
 
 import (
+	"bytes"
 	"context"
 	"errors"
+	"fmt"
 	"testing"
 	"time"
+	"unicode/utf8"
 
 	"github.com/r59q/forge-tools/forge-environments/library/environments"
 	"github.com/r59q/forge-tools/forge-environments/library/fakeprovider"
@@ -51,12 +54,26 @@ func TestWorkloadInputResultsAndTimeout(t *testing.T) {
 	}
 
 	// Input validation.
+	tooManyFiles := make(map[string][]byte, environments.MaxWorkloadFiles+1)
+	for i := range environments.MaxWorkloadFiles + 1 {
+		tooManyFiles[fmt.Sprintf("f%d.txt", i)] = []byte("x")
+	}
 	for name, bad := range map[string]environments.WorkloadInput{
 		"empty_command":   {},
 		"blank_cmd_0":     {Command: []string{""}},
 		"nul_in_arg":      {Command: []string{"echo", "a\x00b"}},
 		"bad_env_key":     {Command: []string{"env"}, Env: map[string]string{"A=B": "1"}},
 		"negative_timers": {Command: []string{"echo"}, Timeout: -time.Second},
+		"empty_file_path": {Command: []string{"echo"}, Files: map[string][]byte{"": []byte("x")}},
+		"abs_file_path":   {Command: []string{"echo"}, Files: map[string][]byte{"/etc/passwd": []byte("x")}},
+		"parent_traverse": {Command: []string{"echo"}, Files: map[string][]byte{"../escape": []byte("x")}},
+		"nested_traverse": {Command: []string{"echo"}, Files: map[string][]byte{"a/../b": []byte("x")}},
+		"dot_file_path":   {Command: []string{"echo"}, Files: map[string][]byte{".": []byte("x")}},
+		"backslash_path":  {Command: []string{"echo"}, Files: map[string][]byte{`a\b`: []byte("x")}},
+		"trailing_slash":  {Command: []string{"echo"}, Files: map[string][]byte{"dir/": []byte("x")}},
+		"newline_path":    {Command: []string{"echo"}, Files: map[string][]byte{"a\nb": []byte("x")}},
+		"too_many_files":  {Command: []string{"echo"}, Files: tooManyFiles},
+		"files_too_large": {Command: []string{"echo"}, Files: map[string][]byte{"big.bin": make([]byte, environments.MaxWorkloadFileBytes+1)}},
 	} {
 		t.Run(name, func(t *testing.T) {
 			if _, err = broker.RunWorkload(ctx, res.ID, bad); !errors.Is(err, environments.ErrInvalid) {
@@ -65,21 +82,25 @@ func TestWorkloadInputResultsAndTimeout(t *testing.T) {
 		})
 	}
 
+	files := map[string][]byte{"cmd/main.go": []byte("package main")}
 	out, err := broker.RunWorkload(ctx, res.ID, environments.WorkloadInput{
 		Command: []string{"go", "test", "./..."},
 		WorkDir: "/workspace",
 		Env:     map[string]string{"CI": "1"},
 		Stdin:   []byte("input"),
+		Files:   files,
 		Timeout: 5 * time.Second,
 	})
 	if err != nil {
 		t.Fatal(err)
 	}
+	files["cmd/main.go"][0] = 'X'
 	if out.ResourceID != res.ID || out.ExitCode != 0 || string(out.Stdout) != "tests passed" || string(out.Stderr) != "warn" {
 		t.Fatalf("unexpected workload result: %+v", out)
 	}
-	if captured.WorkDir != "/workspace" || captured.Env["CI"] != "1" || string(captured.Stdin) != "input" {
-		t.Fatalf("provider did not receive workload input: %+v", captured)
+	if captured.WorkDir != "/workspace" || captured.Env["CI"] != "1" || string(captured.Stdin) != "input" ||
+		string(captured.Files["cmd/main.go"]) != "package main" {
+		t.Fatalf("provider did not receive isolated workload input: %+v", captured)
 	}
 
 	// Timeout cancels provider context without corrupting resource state.
@@ -92,6 +113,75 @@ func TestWorkloadInputResultsAndTimeout(t *testing.T) {
 	got, err := broker.Get(ctx, res.ID)
 	if err != nil || got.State != environments.StateRunning {
 		t.Fatalf("workload timeout should not break running resource: %+v err=%v", got, err)
+	}
+}
+
+func TestWorkloadOutputBoundingAndBackground(t *testing.T) {
+	ctx := t.Context()
+	store := &environments.MemoryStore{}
+
+	utf8Out := append(bytes.Repeat([]byte("a"), environments.MaxWorkloadOutputBytes-1), []byte("€end")...)
+	bigErr := bytes.Repeat([]byte("e"), environments.MaxWorkloadOutputBytes+32)
+
+	provider := fakeprovider.New(fakeprovider.Config{
+		Name: "alpha",
+		OnRunWorkload: func(_ context.Context, _ string, in environments.WorkloadInput) (environments.WorkloadResult, error) {
+			if in.Background {
+				return environments.WorkloadResult{Background: true, ProcessID: "svc-1"}, nil
+			}
+			if in.Command[0] == "pre-truncated" {
+				return environments.WorkloadResult{
+					Stdout:          []byte("short"),
+					StdoutTruncated: true,
+				}, nil
+			}
+			return environments.WorkloadResult{
+				ExitCode: 2,
+				Stdout:   utf8Out,
+				Stderr:   bigErr,
+			}, nil
+		},
+	})
+
+	broker, err := environments.New(ctx, environments.Config{
+		Store:     store,
+		Providers: map[string]environments.Provider{"alpha": provider},
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer broker.Close()
+
+	res, err := broker.Create(ctx, environments.CreateInput{Vendor: "alpha", Segment: environments.SegmentOnDemand})
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	out, err := broker.RunWorkload(ctx, res.ID, environments.WorkloadInput{Command: []string{"build"}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if out.ExitCode != 2 || !out.StdoutTruncated || !out.StderrTruncated {
+		t.Fatalf("expected truncated nonzero output: exit=%d trunc=%v/%v", out.ExitCode, out.StdoutTruncated, out.StderrTruncated)
+	}
+	if len(out.Stdout) != environments.MaxWorkloadOutputBytes-1 || !utf8.Valid(out.Stdout) {
+		t.Fatalf("stdout len=%d valid=%v", len(out.Stdout), utf8.Valid(out.Stdout))
+	}
+	if len(out.Stderr) != environments.MaxWorkloadOutputBytes {
+		t.Fatalf("stderr len=%d, want %d", len(out.Stderr), environments.MaxWorkloadOutputBytes)
+	}
+
+	pre, err := broker.RunWorkload(ctx, res.ID, environments.WorkloadInput{Command: []string{"pre-truncated"}})
+	if err != nil || !pre.StdoutTruncated {
+		t.Fatalf("provider truncation flag lost: %+v err=%v", pre, err)
+	}
+
+	bg, err := broker.RunWorkload(ctx, res.ID, environments.WorkloadInput{
+		Command:    []string{"server"},
+		Background: true,
+	})
+	if err != nil || !bg.Background || bg.ProcessID != "svc-1" {
+		t.Fatalf("unexpected background result: %+v err=%v", bg, err)
 	}
 }
 

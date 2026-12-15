@@ -44,7 +44,11 @@ with `ErrInactive`.
 Implement `Provider` for core lifecycle actions (`Capabilities`, `Create`,
 `Inspect`, `Stop`, `Restart`, `Delete`), and optionally implement:
 
-- `WorkloadRunner` (`RunWorkload`) for running commands on a running resource.
+- `WorkloadRunner` (`RunWorkload`) for running commands on a running resource,
+  with optional staged relative `Files` (up to `MaxWorkloadFiles` /
+  `MaxWorkloadFileBytes`), optional `Background` service mode, and per-stream
+  output bounded to `MaxWorkloadOutputBytes` (1 MiB) with `StdoutTruncated`
+  and `StderrTruncated`.
 - `DemoProvider` (`OpenDemo`, `CloseDemo`) for exposing and cleaning up
   temporary demo endpoints on a running resource.
 
@@ -151,7 +155,8 @@ registered. Vendor access is separate from forge-connector sessions.
 
 - **Segments**: only `on_demand`. `stable`, `Spec.Profile` (sizes come from
   the snapshot) and labels under `forge-tools/`, `daytona.io/` or `daytona/`
-  fail before any vendor call. Workloads and demos are not supported yet.
+  fail before any vendor call. Preview URLs (demos) have a separate owner and
+  return `ErrUnsupported`.
 - **Identity**: the broker handle is the Daytona sandbox ID. Each sandbox is
   named `forge-<resource ID>` and labeled `forge-tools/resource-id`.
 - **Create** waits until the sandbox is `started`. Sandboxes are private
@@ -159,18 +164,52 @@ registered. Vendor access is separate from forge-connector sessions.
   the broker owns deletion.
 - **Stop** waits for `stopped`. **Restart** stops if needed, then starts.
   **Delete** waits until Daytona no longer finds the sandbox.
+- **Workloads**: `Provider` implements `environments.WorkloadRunner` over the
+  selected sandbox's Daytona toolbox API and never executes on the broker host.
+  Relative `WorkloadInput.Files` are uploaded via `/files/upload` under
+  `WorkDir` (or the sandbox default working directory), then `Command` runs as
+  single-quoted argv inside a toolbox process session (`/process/session`).
+  Stdin up to 32 KiB is forwarded; larger inputs belong in `Files`.
+  - **Foreground builds and tests** (`Background: false`) return `ExitCode`
+    (including nonzero exits without error), `Stdout`, `Stderr`,
+    `StdoutTruncated` and `StderrTruncated`. Each stream is UTF-8 sanitized,
+    redacted, and capped at 1 MiB (`MaxWorkloadOutputBytes`). The ephemeral
+    session is deleted when execution finishes or is interrupted by timeout or
+    cancellation (`context.DeadlineExceeded` / `context.Canceled`).
+  - **Background services** (`Background: true`) start asynchronously in a
+    persistent session (`runAsync: true`) and return `Background: true` with
+    `ProcessID` so the service stays running in the rental while the caller
+    requests a preview or runs follow-up checks. `Timeout` bounds startup only.
+    Stopping or deleting the rental ends the service.
+  - **Availability and secrets**: stopped, expired or deleted broker resources
+    fail before any vendor call; out-of-band stopped or deleted sandboxes fail
+    with `ErrInactive` or `ErrNotFound` before staging or execution. Inputs
+    carrying the provider API key are rejected with `ErrInvalid`, connector
+    and host environment variables are never forwarded, and provider secrets
+    are redacted from outputs and errors before truncation.
 - **Recovery**: if readiness fails or times out (`ErrNotReady`), the broker
   keeps the sandbox ID as a `failed` record. If the create response is lost
   (timeout, cancellation, 5xx), the handle is the sandbox name, which
   Daytona also accepts, so `Delete` still releases an unseen sandbox. A
   clear 4xx rejection leaves no handle.
-- **Errors**: vendor errors are `*daytona.APIError`; 404 wraps
-  `ErrNotFound` and 409 wraps `ErrConflict`. Caller cancellation stays
-  matchable with `errors.Is`. The key is redacted from messages, inspection
-  details omit the sandbox env, and redirects are refused.
+- **Errors**: vendor errors are `*daytona.APIError`; 404 wraps `ErrNotFound`,
+  409 wraps `ErrConflict`, and other statuses and transport errors wrap
+  `ErrProvider`. Caller timeout and cancellation stay matchable with
+  `errors.Is`. The key is redacted from messages, inspection details omit the
+  sandbox env, and redirects are refused.
 - **Remote work and previews**: `Provider.Resolve` returns a started
   `Sandbox` with its toolbox URL. `Client.API` and `Client.Toolbox` send
   authenticated requests, for example to `/sandbox/{id}/ports/{port}/preview-url`.
+
+### Workload example
+
+See [daytona/example_test.go](daytona/example_test.go) for a runnable example
+that stages files, runs tests and starts a temporary background service on a
+selected running rental against a local stub:
+
+```sh
+go test -run '^ExampleProvider_RunWorkload$' -v ./daytona
+```
 
 ### What Daytona offers
 

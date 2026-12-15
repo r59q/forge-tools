@@ -57,6 +57,7 @@ type Provider struct {
 	mu        sync.Mutex
 	seq       int
 	demoSeq   int
+	procSeq   int
 	instances map[string]*fakeInstance
 	calls     []Call
 }
@@ -245,12 +246,26 @@ func (p *Provider) RunWorkload(ctx context.Context, handle string, in environmen
 	p.mu.Lock()
 	inst, ok := p.instances[handle]
 	running := ok && inst.state == environments.StateRunning
+	var procID string
+	if running && in.Background {
+		p.procSeq++
+		procID = fmt.Sprintf("%s-proc-%d", p.name, p.procSeq)
+	}
 	p.mu.Unlock()
 	if !ok {
 		return environments.WorkloadResult{}, environments.ErrNotFound
 	}
 	if !running {
 		return environments.WorkloadResult{}, environments.ErrInactive
+	}
+
+	now := p.now().UTC()
+	if in.Background {
+		return environments.WorkloadResult{
+			Background: true,
+			ProcessID:  procID,
+			StartedAt:  now,
+		}, nil
 	}
 
 	var out bytes.Buffer
@@ -260,7 +275,6 @@ func (p *Provider) RunWorkload(ctx context.Context, handle string, in environmen
 		out.Write(in.Stdin)
 	}
 
-	now := p.now().UTC()
 	return environments.WorkloadResult{
 		ExitCode:   0,
 		Stdout:     out.Bytes(),

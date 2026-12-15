@@ -226,10 +226,6 @@ func TestBrokerUnsupportedActions(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	_, err = e.broker.RunWorkload(ctx, res.ID, environments.WorkloadInput{Command: []string{"true"}})
-	if !errors.Is(err, environments.ErrUnsupported) {
-		t.Fatalf("workload: %v", err)
-	}
 	if _, err = e.broker.RequestDemo(ctx, res.ID, environments.DemoInput{Port: 3000}); !errors.Is(err, environments.ErrUnsupported) {
 		t.Fatalf("demo: %v", err)
 	}

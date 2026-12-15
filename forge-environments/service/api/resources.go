@@ -127,8 +127,8 @@ func (s *Server) RunWorkload(ctx context.Context, r *pb.RunWorkloadRequest) (*pb
 			ExitCode:        clampInt32(res.ExitCode),
 			Stdout:          stdout,
 			Stderr:          stderr,
-			StdoutTruncated: stdoutTrunc,
-			StderrTruncated: stderrTrunc,
+			StdoutTruncated: res.StdoutTruncated || stdoutTrunc,
+			StderrTruncated: res.StderrTruncated || stderrTrunc,
 			StartedAt:       timestampPtr(res.StartedAt),
 			FinishedAt:      timestampPtr(res.FinishedAt),
 		}, nil

@@ -9,9 +9,13 @@ package environments
 import (
 	"context"
 	"errors"
+	"fmt"
+	"log/slog"
 	"maps"
 	"time"
 )
+
+const redactedValue = "[REDACTED]"
 
 var (
 	// ErrInvalid means an argument, deadline or configuration value is malformed.
@@ -169,23 +173,101 @@ type DemoInput struct {
 	ExpiresAt *time.Time
 }
 
+// DemoAccess describes who can open a temporary demo endpoint.
+type DemoAccess string
+
+const (
+	// DemoAccessBearerLink means anyone holding the temporary URL can open it
+	// in a browser without provider or forge credentials until it expires or is closed.
+	DemoAccessBearerLink DemoAccess = "bearer_link"
+)
+
 // DemoEndpoint describes an active temporary demo endpoint on a running resource.
+// Formatting or logging it redacts URL so bearer access links stay out of logs.
 type DemoEndpoint struct {
-	ID         string     `json:"id"`
-	ResourceID string     `json:"resource_id"`
-	URL        string     `json:"url"`
-	Port       int        `json:"port"`
-	Protocol   string     `json:"protocol"`
-	Name       string     `json:"name,omitempty"`
-	CreatedAt  time.Time  `json:"created_at"`
-	ExpiresAt  *time.Time `json:"expires_at,omitempty"`
+	ID         string            `json:"id"`
+	ResourceID string            `json:"resource_id"`
+	URL        string            `json:"url"`
+	Port       int               `json:"port"`
+	Protocol   string            `json:"protocol"`
+	Name       string            `json:"name,omitempty"`
+	Access     DemoAccess        `json:"access,omitempty"`
+	Details    map[string]string `json:"details,omitempty"`
+	CreatedAt  time.Time         `json:"created_at"`
+	ExpiresAt  *time.Time        `json:"expires_at,omitempty"`
+}
+
+// ExpiredAt reports whether the demo endpoint has reached or passed now.
+func (d DemoEndpoint) ExpiredAt(now time.Time) bool {
+	return d.ExpiresAt != nil && !now.Before(*d.ExpiresAt)
+}
+
+// String formats metadata without the sensitive demo URL.
+func (d DemoEndpoint) String() string {
+	return fmt.Sprintf(
+		"DemoEndpoint{ID:%q ResourceID:%q URL:%q Port:%d Protocol:%q Name:%q Access:%q CreatedAt:%s ExpiresAt:%s}",
+		d.ID, d.ResourceID, redactIfSet(d.URL), d.Port, d.Protocol, d.Name, d.Access,
+		formatTime(d.CreatedAt), formatTimePtr(d.ExpiresAt),
+	)
+}
+
+// GoString formats metadata without the sensitive demo URL.
+func (d DemoEndpoint) GoString() string { return d.String() }
+
+// Format writes the redacted representation for every fmt verb.
+func (d DemoEndpoint) Format(f fmt.State, _ rune) { _, _ = f.Write([]byte(d.String())) }
+
+// LogValue returns structured log attributes with URL redacted.
+func (d DemoEndpoint) LogValue() slog.Value {
+	attrs := []slog.Attr{
+		slog.String("id", d.ID),
+		slog.String("resource_id", d.ResourceID),
+		slog.String("url", redactIfSet(d.URL)),
+		slog.Int("port", d.Port),
+		slog.String("protocol", d.Protocol),
+	}
+	if d.Name != "" {
+		attrs = append(attrs, slog.String("name", d.Name))
+	}
+	if d.Access != "" {
+		attrs = append(attrs, slog.String("access", string(d.Access)))
+	}
+	if !d.CreatedAt.IsZero() {
+		attrs = append(attrs, slog.Time("created_at", d.CreatedAt))
+	}
+	if d.ExpiresAt != nil {
+		attrs = append(attrs, slog.Time("expires_at", *d.ExpiresAt))
+	}
+
+	return slog.GroupValue(attrs...)
 }
 
 // DemoRecord persists a temporary demo endpoint together with its provider cleanup handle.
+// Formatting or logging it redacts ProviderHandle and Endpoint.URL.
 type DemoRecord struct {
 	Endpoint       DemoEndpoint `json:"endpoint"`
 	ProviderHandle string       `json:"provider_handle,omitempty"`
 	Failed         bool         `json:"failed,omitempty"`
+}
+
+// String formats metadata without the sensitive provider handle or demo URL.
+func (d DemoRecord) String() string {
+	return fmt.Sprintf("DemoRecord{Endpoint:%s ProviderHandle:%q Failed:%t}", d.Endpoint.String(), redactIfSet(d.ProviderHandle), d.Failed)
+}
+
+// GoString formats metadata without the sensitive provider handle or demo URL.
+func (d DemoRecord) GoString() string { return d.String() }
+
+// Format writes the redacted representation for every fmt verb.
+func (d DemoRecord) Format(f fmt.State, _ rune) { _, _ = f.Write([]byte(d.String())) }
+
+// LogValue returns structured log attributes with ProviderHandle and Endpoint.URL redacted.
+func (d DemoRecord) LogValue() slog.Value {
+	return slog.GroupValue(
+		slog.Any("endpoint", d.Endpoint),
+		slog.String("provider_handle", redactIfSet(d.ProviderHandle)),
+		slog.Bool("failed", d.Failed),
+	)
 }
 
 // Record persists broker resource metadata alongside provider handles needed for lifecycle and cleanup.
@@ -229,7 +311,32 @@ func cloneResource(r Resource) Resource {
 
 func cloneDemoEndpoint(d DemoEndpoint) DemoEndpoint {
 	d.ExpiresAt = cloneTimePtr(d.ExpiresAt)
+	d.Details = cloneDetails(d.Details)
 	return d
+}
+
+func redactIfSet(v string) string {
+	if v == "" {
+		return ""
+	}
+
+	return redactedValue
+}
+
+func formatTime(t time.Time) string {
+	if t.IsZero() {
+		return ""
+	}
+
+	return t.UTC().Format(time.RFC3339)
+}
+
+func formatTimePtr(t *time.Time) string {
+	if t == nil {
+		return ""
+	}
+
+	return formatTime(*t)
 }
 
 func cloneDemoRecord(d DemoRecord) DemoRecord {

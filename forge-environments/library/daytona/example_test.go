@@ -120,3 +120,85 @@ func ExampleProvider_RunWorkload() {
 	// tests exit=0 truncated=false output=ok  example.com/app
 	// service background=true started=true
 }
+
+func ExampleProvider_OpenDemo() {
+	// A minimal local Daytona API stub so the example runs without opening a real public service.
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Content-Type", "application/json")
+		switch {
+		case r.Method == http.MethodPost && r.URL.Path == "/api/sandbox":
+			_ = json.NewEncoder(w).Encode(daytona.Sandbox{ID: "sb-demo", State: daytona.StateStarted})
+		case r.Method == http.MethodGet && r.URL.Path == "/api/sandbox/sb-demo":
+			_ = json.NewEncoder(w).Encode(daytona.Sandbox{ID: "sb-demo", State: daytona.StateStarted})
+		case r.Method == http.MethodGet && r.URL.Path == "/api/sandbox/sb-demo/ports/3000/signed-preview-url":
+			_ = json.NewEncoder(w).Encode(daytona.SignedPreviewURL{
+				SandboxID: "sb-demo",
+				Port:      3000,
+				Token:     "example-signed-token",
+				URL:       "https://3000-example-signed-token.proxy.daytona.example",
+			})
+		case r.Method == http.MethodPost && strings.HasSuffix(r.URL.Path, "/expire"):
+			w.WriteHeader(http.StatusNoContent)
+		case r.Method == http.MethodDelete && r.URL.Path == "/api/sandbox/sb-demo":
+			w.WriteHeader(http.StatusNoContent)
+		default:
+			w.WriteHeader(http.StatusNotFound)
+		}
+	}))
+	defer server.Close()
+
+	now := time.Date(2026, 12, 15, 18, 0, 0, 0, time.UTC)
+	clock := func() time.Time { return now }
+
+	provider, err := daytona.New(daytona.Config{
+		APIKey:       daytona.Secret("dtn_example-only-key"),
+		APIURL:       server.URL + "/api",
+		PollInterval: time.Millisecond,
+		Now:          clock,
+	})
+	if err != nil {
+		panic(err)
+	}
+
+	ctx := context.Background()
+	broker, err := environments.New(ctx, environments.Config{
+		Store:     &environments.MemoryStore{},
+		Providers: map[string]environments.Provider{daytona.Vendor: provider},
+		Now:       clock,
+	})
+	if err != nil {
+		panic(err)
+	}
+	defer func() { _ = broker.Close() }()
+
+	rentalExp := now.Add(30 * time.Minute)
+	rental, err := broker.Create(ctx, environments.CreateInput{
+		Vendor:    daytona.Vendor,
+		Segment:   environments.SegmentOnDemand,
+		Spec:      environments.Spec{Name: "qa-app"},
+		ExpiresAt: &rentalExp,
+	})
+	if err != nil {
+		panic(err)
+	}
+
+	demo, err := broker.RequestDemo(ctx, rental.ID, environments.DemoInput{
+		Port: 3000,
+		Name: "qa-preview",
+	})
+	if err != nil {
+		panic(err)
+	}
+
+	// Keep the bearer URL out of logs; pass demo.URL only to the caller opening it.
+	fmt.Printf("port=%d access=%s scope=%s ttl=%s expires=%s has_url=%v\n",
+		demo.Port, demo.Access, demo.Details["scope"], demo.Details["ttl_seconds"],
+		demo.ExpiresAt.Format(time.RFC3339), demo.URL != "")
+
+	if err = broker.CloseDemo(ctx, rental.ID, demo.ID); err != nil {
+		panic(err)
+	}
+
+	// Output:
+	// port=3000 access=bearer_link scope=port ttl=1800 expires=2026-12-15T18:30:00Z has_url=true
+}

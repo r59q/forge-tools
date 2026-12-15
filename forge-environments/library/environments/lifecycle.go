@@ -222,7 +222,8 @@ func (b *Broker) Stop(ctx context.Context, id string) (Resource, error) {
 	return cloneResource(r.Resource), nil
 }
 
-// Restart restarts a running or stopped resource through its vendor provider.
+// Restart restarts a running or stopped resource through its vendor provider,
+// closing any tracked temporary demo endpoints first.
 // Expired on-demand resources cannot be restarted.
 func (b *Broker) Restart(ctx context.Context, id string) (Resource, error) {
 	if !validID(id) {
@@ -247,6 +248,11 @@ func (b *Broker) Restart(ctx context.Context, id string) (Resource, error) {
 		return nil
 	})
 	if err != nil {
+		return Resource{}, err
+	}
+
+	if err = b.closeTrackedDemos(ctx, &r, vendor); err != nil {
+		b.markFailed(ctx, r, err)
 		return Resource{}, err
 	}
 

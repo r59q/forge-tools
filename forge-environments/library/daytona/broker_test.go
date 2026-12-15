@@ -226,8 +226,8 @@ func TestBrokerUnsupportedActions(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	if _, err = e.broker.RequestDemo(ctx, res.ID, environments.DemoInput{Port: 3000}); !errors.Is(err, environments.ErrUnsupported) {
-		t.Fatalf("demo: %v", err)
+	if _, err = e.broker.RequestDemo(ctx, res.ID, environments.DemoInput{Port: 3000, Protocol: "tcp"}); !errors.Is(err, environments.ErrUnsupported) {
+		t.Fatalf("tcp demo: %v", err)
 	}
 }
 

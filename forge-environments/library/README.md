@@ -50,7 +50,11 @@ Implement `Provider` for core lifecycle actions (`Capabilities`, `Create`,
   output bounded to `MaxWorkloadOutputBytes` (1 MiB) with `StdoutTruncated`
   and `StderrTruncated`.
 - `DemoProvider` (`OpenDemo`, `CloseDemo`) for exposing and cleaning up
-  temporary demo endpoints on a running resource.
+  temporary demo endpoints on a running resource. `DemoEndpoint` reports
+  effective `ExpiresAt`, `Access` (such as `DemoAccessBearerLink`) and
+  resource-specific `Details`, while redacting `URL` in `fmt` and `log/slog`
+  output. `Stop`, `Restart` and `Delete` close tracked demos before mutating
+  the resource.
 
 `Capabilities` declares supported segments and actions. Unsupported segments or
 actions fail with `ErrUnsupported` before mutating state. On partial `Create`
@@ -145,6 +149,8 @@ broker, err := environments.New(ctx, environments.Config{
 | `Snapshot`, `Target` | vendor default | `Spec.Image` and `Spec.Region` override them. |
 | `AutoStopMinutes` | vendor default (15) | `0` disables idle auto-stop. |
 | `PollInterval`, `ReadyTimeout` | `2s`, `5m` | Bound each wait for a state change. |
+| `DemoTTL` | `1h` (`DefaultDemoTTL`) | Default temporary demo link lifetime (`1s`–`24h`). |
+| `Now` | `time.Now().UTC()` | Optional UTC clock for deterministic tests. |
 
 The library never reads the environment or a secret store. The service
 injects the key, for example from a `daytona_api_key` secret. A missing key
@@ -155,8 +161,7 @@ registered. Vendor access is separate from forge-connector sessions.
 
 - **Segments**: only `on_demand`. `stable`, `Spec.Profile` (sizes come from
   the snapshot) and labels under `forge-tools/`, `daytona.io/` or `daytona/`
-  fail before any vendor call. Preview URLs (demos) have a separate owner and
-  return `ErrUnsupported`.
+  fail before any vendor call.
 - **Identity**: the broker handle is the Daytona sandbox ID. Each sandbox is
   named `forge-<resource ID>` and labeled `forge-tools/resource-id`.
 - **Create** waits until the sandbox is `started`. Sandboxes are private
@@ -187,6 +192,41 @@ registered. Vendor access is separate from forge-connector sessions.
     carrying the provider API key are rejected with `ErrInvalid`, connector
     and host environment variables are never forwarded, and provider secrets
     are redacted from outputs and errors before truncation.
+- **Temporary browser demos**: `Provider` implements `environments.DemoProvider`
+  via Daytona signed preview URLs
+  (`/sandbox/{id}/ports/{port}/signed-preview-url` and
+  `.../signed-preview-url/{token}/expire`). Sandboxes always remain private
+  (`public: false`); permanent public access is never created.
+  - **Who can open the link**: `DemoEndpoint.Access` is `DemoAccessBearerLink`.
+    Anyone holding the returned URL can open that single port in a browser
+    without Daytona or forge credentials until it expires or is revoked.
+    `DemoEndpoint.Details` identifies the target `sandbox_id`, `vendor`,
+    `scope` (`port`), `ttl_seconds`, `restart_behavior` (`revoked`) and
+    `browser_warning` (`interstitial`).
+  - **Lifetime and cleanup**: access is always temporary. Omitted demo
+    expirations inherit the rental's `ExpiresAt`, or fall back to
+    `Config.DemoTTL` (default `1h`) for open-ended rentals. Lifetimes are
+    capped at Daytona's `24h` (`MaxDemoTTL`) signed-URL maximum and reported in
+    `DemoEndpoint.ExpiresAt`. Calling `CloseDemo`, `Stop`, `Restart`, `Delete`
+    or letting the rental expire and be reclaimed revokes the signed token and
+    ends access.
+  - **Restart behavior**: Daytona has no in-place restart. `Broker.Restart`
+    revokes active demos before stopping and starting the sandbox, and
+    container-class sandboxes stop running processes on stop. After restart,
+    restart the service if needed and call `RequestDemo` again to obtain a
+    fresh working link.
+  - **Provider limitations**: Daytona signed preview URLs proxy HTTP/HTTPS
+    browser traffic over HTTPS (`Protocol: "tcp"` returns `ErrUnsupported`).
+    Daytona reserved internal ports (`2280` toolbox, `22222` web terminal,
+    `33333` recording) are rejected with `ErrInvalid`. Daytona's hosted proxy
+    shows a first-visit warning page in browsers. Services inside the sandbox
+    must bind an interface reachable by the Daytona proxy, and idle
+    `AutoStopMinutes` can stop the sandbox independently of demo TTL.
+  - **Secrets and logs**: provider API keys and forge credentials are never
+    exposed in demo links or responses. Sensitive bearer URLs and signed
+    preview tokens are redacted by `fmt` and `log/slog` on `DemoEndpoint`,
+    `DemoAllocation`, `DemoRecord` and `SignedPreviewURL`, and redacted from
+    vendor and transport errors.
 - **Recovery**: if readiness fails or times out (`ErrNotReady`), the broker
   keeps the sandbox ID as a `failed` record. If the create response is lost
   (timeout, cancellation, 5xx), the handle is the sandbox name, which
@@ -201,14 +241,14 @@ registered. Vendor access is separate from forge-connector sessions.
   `Sandbox` with its toolbox URL. `Client.API` and `Client.Toolbox` send
   authenticated requests, for example to `/sandbox/{id}/ports/{port}/preview-url`.
 
-### Workload example
+### Workload and demo examples
 
-See [daytona/example_test.go](daytona/example_test.go) for a runnable example
-that stages files, runs tests and starts a temporary background service on a
-selected running rental against a local stub:
+See [daytona/example_test.go](daytona/example_test.go) for runnable examples
+against local stubs (staging files, running tests, starting a background
+service, and opening/closing a temporary browser demo without a public service):
 
 ```sh
-go test -run '^ExampleProvider_RunWorkload$' -v ./daytona
+go test -run '^ExampleProvider_' -v ./daytona
 ```
 
 ### What Daytona offers

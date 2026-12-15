@@ -306,8 +306,14 @@ func (p *Provider) OpenDemo(ctx context.Context, handle string, req environments
 	p.demoSeq++
 	demoHandle := fmt.Sprintf("%s-demo-%d", p.name, p.demoSeq)
 	alloc := environments.DemoAllocation{
-		Handle: demoHandle,
-		URL:    fmt.Sprintf("%s://%s:%d/%s", req.Protocol, inst.address, req.Port, demoHandle),
+		Handle:    demoHandle,
+		URL:       fmt.Sprintf("%s://%s:%d/%s", req.Protocol, inst.address, req.Port, demoHandle),
+		ExpiresAt: req.ExpiresAt,
+		Access:    environments.DemoAccessBearerLink,
+		Details: map[string]string{
+			"vendor": p.name,
+			"scope":  "port",
+		},
 	}
 	inst.demos[demoHandle] = alloc
 

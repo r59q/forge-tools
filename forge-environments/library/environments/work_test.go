@@ -3,8 +3,11 @@ package environments_test
 import (
 	"bytes"
 	"context"
+	"encoding/json"
 	"errors"
 	"fmt"
+	"log/slog"
+	"strings"
 	"testing"
 	"time"
 	"unicode/utf8"
@@ -290,5 +293,119 @@ func TestDemoLifecycleExpirationAndCleanupOnStopAndDelete(t *testing.T) {
 	}
 	if provider.InstanceCount() != 0 {
 		t.Fatalf("expected provider instance deleted")
+	}
+}
+
+func TestDemoRedactionMetadataRestartAndIdempotentClose(t *testing.T) {
+	ctx := t.Context()
+	clock := newClock(time.Date(2026, 12, 15, 10, 0, 0, 0, time.UTC))
+	store := &environments.MemoryStore{}
+
+	const secretURL = "https://8080-signed-secret-token.preview.example/app"
+	const secretHandle = "8080:signed-secret-token"
+	var closed []string
+	closeNotFound := false
+
+	provider := fakeprovider.New(fakeprovider.Config{
+		Name: "alpha",
+		Now:  clock.Now,
+		OnOpenDemo: func(_ context.Context, _ string, _ environments.DemoRequest) (environments.DemoAllocation, error) {
+			tightExp := clock.Now().Add(20 * time.Minute)
+			return environments.DemoAllocation{
+				Handle:    secretHandle,
+				URL:       secretURL,
+				ExpiresAt: &tightExp,
+				Access:    environments.DemoAccessBearerLink,
+				Details:   map[string]string{"vendor": "alpha", "scope": "port"},
+			}, nil
+		},
+		OnCloseDemo: func(_ context.Context, _, demoHandle string) error {
+			closed = append(closed, demoHandle)
+			if closeNotFound {
+				return environments.ErrNotFound
+			}
+			return nil
+		},
+	})
+
+	broker, err := environments.New(ctx, environments.Config{
+		Store:     store,
+		Providers: map[string]environments.Provider{"alpha": provider},
+		Now:       clock.Now,
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer broker.Close()
+
+	resExp := clock.Now().Add(2 * time.Hour)
+	res, err := broker.Create(ctx, environments.CreateInput{
+		Vendor:    "alpha",
+		Segment:   environments.SegmentOnDemand,
+		ExpiresAt: &resExp,
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	demo, err := broker.RequestDemo(ctx, res.ID, environments.DemoInput{Port: 8080, Name: "qa"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if demo.URL != secretURL || demo.Access != environments.DemoAccessBearerLink || demo.Details["scope"] != "port" {
+		t.Fatalf("unexpected demo fields: url=%q access=%q details=%v", demo.URL, demo.Access, demo.Details)
+	}
+	wantExp := clock.Now().Add(20 * time.Minute)
+	if demo.ExpiresAt == nil || !demo.ExpiresAt.Equal(wantExp) {
+		t.Fatalf("provider tightened expiration lost: got %v want %v", demo.ExpiresAt, wantExp)
+	}
+	if demo.ExpiredAt(clock.Now()) || !demo.ExpiredAt(wantExp) {
+		t.Fatalf("ExpiredAt did not match demo deadline")
+	}
+
+	// Sensitive URL and provider handle stay out of fmt and slog output, while JSON keeps URL for callers.
+	snap, err := store.Read(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	rec := snap.Resources[res.ID].Demos[demo.ID]
+	alloc := environments.DemoAllocation{Handle: secretHandle, URL: secretURL, Access: environments.DemoAccessBearerLink}
+
+	var logBuf bytes.Buffer
+	slog.New(slog.NewTextHandler(&logBuf, nil)).Info("demo", "endpoint", demo, "record", rec, "alloc", alloc)
+	slog.New(slog.NewJSONHandler(&logBuf, nil)).Info("demo", "endpoint", demo, "record", rec, "alloc", alloc)
+	formatted := fmt.Sprintf("%v %+v %#v %s | %v %+v %#v | %v %+v %#v", demo, demo, demo, demo, rec, rec, rec, alloc, alloc, alloc)
+	combined := logBuf.String() + formatted
+	if strings.Contains(combined, "signed-secret-token") || strings.Contains(combined, secretURL) {
+		t.Fatalf("sensitive demo link or handle leaked to logs/fmt: %s", combined)
+	}
+	rawJSON, err := json.Marshal(demo)
+	if err != nil || !strings.Contains(string(rawJSON), secretURL) {
+		t.Fatalf("expected JSON serialization to preserve caller URL: %s err=%v", rawJSON, err)
+	}
+
+	// Direct Restart from running state closes tracked demos before restarting.
+	if _, err = broker.Restart(ctx, res.ID); err != nil {
+		t.Fatal(err)
+	}
+	if len(closed) != 1 || closed[0] != secretHandle {
+		t.Fatalf("expected Restart to close active demo, closed=%v", closed)
+	}
+	demos, err := broker.ListDemos(ctx, res.ID)
+	if err != nil || len(demos) != 0 {
+		t.Fatalf("expected 0 tracked demos after direct Restart, got %+v err=%v", demos, err)
+	}
+
+	// Caller can obtain a fresh demo after Restart; vendor ErrNotFound on CloseDemo still clears tracking.
+	fresh, err := broker.RequestDemo(ctx, res.ID, environments.DemoInput{Port: 8080})
+	if err != nil {
+		t.Fatal(err)
+	}
+	closeNotFound = true
+	if err = broker.CloseDemo(ctx, res.ID, fresh.ID); err != nil {
+		t.Fatalf("CloseDemo should treat vendor ErrNotFound as already closed, got %v", err)
+	}
+	if demos, err = broker.ListDemos(ctx, res.ID); err != nil || len(demos) != 0 {
+		t.Fatalf("expected 0 demos after idempotent CloseDemo, got %+v err=%v", demos, err)
 	}
 }

@@ -23,6 +23,9 @@ func TestNewRejectsUnsafeConfig(t *testing.T) {
 		"relative url":   {APIKey: testKey, APIURL: "/api"},
 		"negative poll":  {APIKey: testKey, PollInterval: -time.Second},
 		"negative stop":  {APIKey: testKey, AutoStopMinutes: ptr(-1)},
+		"negative demo":  {APIKey: testKey, DemoTTL: -time.Second},
+		"short demo ttl": {APIKey: testKey, DemoTTL: 500 * time.Millisecond},
+		"long demo ttl":  {APIKey: testKey, DemoTTL: MaxDemoTTL + time.Second},
 		"multi-line tgt": {APIKey: testKey, Target: "us\n"},
 	}
 
@@ -47,7 +50,7 @@ func TestNewAcceptsDefaults(t *testing.T) {
 	if c.cfg.apiURL.String() != DefaultAPIURL || c.cfg.pollInterval != defaultPollInterval {
 		t.Fatalf("settings %+v", c.cfg)
 	}
-	if c.cfg.readyTimeout != defaultReadyTimeout || c.cfg.autoStop != nil {
+	if c.cfg.readyTimeout != defaultReadyTimeout || c.cfg.autoStop != nil || c.cfg.demoTTL != DefaultDemoTTL {
 		t.Fatalf("settings %+v", c.cfg)
 	}
 }
@@ -66,7 +69,7 @@ func TestSecretNeverFormats(t *testing.T) {
 }
 
 func TestCapabilitiesOnDemandOnly(t *testing.T) {
-	want := environments.Capabilities{OnDemand: true, Inspect: true, Stop: true, Restart: true, Delete: true, Workload: true}
+	want := environments.Capabilities{OnDemand: true, Inspect: true, Stop: true, Restart: true, Delete: true, Workload: true, Demo: true}
 	if got := newFakeDaytona(t).provider().Capabilities(); got != want {
 		t.Fatalf("capabilities %+v", got)
 	}

@@ -7,6 +7,7 @@ import (
 	"io"
 	"net/http"
 	"net/http/httptest"
+	"strconv"
 	"strings"
 	"sync"
 	"testing"
@@ -40,6 +41,20 @@ type fakeUploadRecord struct {
 	content   []byte
 }
 
+type fakePreviewRequest struct {
+	sandboxID        string
+	port             int
+	expiresInSeconds int
+}
+
+type fakePreviewToken struct {
+	sandboxID string
+	port      int
+	token     string
+	expiresAt time.Time
+	revoked   bool
+}
+
 // fakeSandbox is one simulated sandbox. pending counts the GETs before
 // state becomes next, to simulate delayed readiness.
 type fakeSandbox struct {
@@ -50,6 +65,7 @@ type fakeSandbox struct {
 	labels   map[string]string
 	files    map[string][]byte
 	sessions map[string]*fakeSession
+	services map[int]string
 }
 
 // fakeDaytona simulates the Daytona sandbox API without network rentals.
@@ -57,24 +73,31 @@ type fakeDaytona struct {
 	t      *testing.T
 	server *httptest.Server
 
-	mu              sync.Mutex
-	seq             int
-	cmdSeq          int
-	delay           int
-	sandboxes       map[string]*fakeSandbox
-	calls           []string
-	failNext        map[string]int
-	creates         []SandboxRequest
-	headers         []http.Header
-	holdCreate      bool
-	createFails     string
-	createReason    string
-	createRaw       []string
-	uploads         []fakeUploadRecord
-	execs           []fakeExecRecord
-	deletedSessions []string
-	rawExecResponse string
-	onExec          func(ctx context.Context, sbID, sessionID string, req SessionExecuteRequest) (SessionExecuteResponse, int, string)
+	mu                 sync.Mutex
+	nowFn              func() time.Time
+	seq                int
+	cmdSeq             int
+	previewSeq         int
+	delay              int
+	sandboxes          map[string]*fakeSandbox
+	previews           map[string]*fakePreviewToken
+	calls              []string
+	failNext           map[string]int
+	creates            []SandboxRequest
+	headers            []http.Header
+	holdCreate         bool
+	createFails        string
+	createReason       string
+	createRaw          []string
+	uploads            []fakeUploadRecord
+	execs              []fakeExecRecord
+	deletedSessions    []string
+	previewRequests    []fakePreviewRequest
+	expiredTokens      []string
+	rawExecResponse    string
+	rawPreviewResponse string
+	onExec             func(ctx context.Context, sbID, sessionID string, req SessionExecuteRequest) (SessionExecuteResponse, int, string)
+	onExpirePreview    func(sbID string, port int, token string) (int, string)
 }
 
 func newFakeDaytona(t *testing.T) *fakeDaytona {
@@ -82,7 +105,9 @@ func newFakeDaytona(t *testing.T) *fakeDaytona {
 
 	f := &fakeDaytona{
 		t:         t,
+		nowFn:     func() time.Time { return time.Now().UTC() },
 		sandboxes: map[string]*fakeSandbox{},
+		previews:  map[string]*fakePreviewToken{},
 		failNext:  map[string]int{},
 	}
 	f.server = httptest.NewServer(http.HandlerFunc(f.serve))
@@ -236,7 +261,58 @@ func (f *fakeDaytona) update(change func(*fakeDaytona)) {
 	change(f)
 }
 
+func (f *fakeDaytona) setClock(fn func() time.Time) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	f.nowFn = fn
+}
+
+func (f *fakeDaytona) now() time.Time {
+	return f.nowFn().UTC()
+}
+
+// listenService registers a fake already-running HTTP service on port inside sbID.
+func (f *fakeDaytona) listenService(sbID string, port int, body string) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	if sb, ok := f.sandboxes[sbID]; ok {
+		sb.services[port] = body
+	}
+}
+
+func (f *fakeDaytona) previewRequestLog() []fakePreviewRequest {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	return append([]fakePreviewRequest(nil), f.previewRequests...)
+}
+
+func (f *fakeDaytona) expiredTokenLog() []string {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	return append([]string(nil), f.expiredTokens...)
+}
+
+func (f *fakeDaytona) activePreviewCount(sbID string) int {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+
+	now := f.now()
+	count := 0
+	for _, tok := range f.previews {
+		if tok.sandboxID == sbID && !tok.revoked && now.Before(tok.expiresAt) {
+			count++
+		}
+	}
+
+	return count
+}
+
 func (f *fakeDaytona) serve(w http.ResponseWriter, r *http.Request) {
+	if strings.HasPrefix(r.URL.Path, "/preview/") {
+		f.servePreview(w, r)
+		return
+	}
+
 	route := r.Method + " " + routePattern(r.URL.Path)
 
 	f.mu.Lock()
@@ -279,6 +355,10 @@ func (f *fakeDaytona) route(w http.ResponseWriter, r *http.Request, route string
 		f.transition(w, r, f.destroy)
 	case "GET /api/sandbox/{h}/ports/{port}/preview-url":
 		f.previewURL(w, r)
+	case "GET /api/sandbox/{h}/ports/{port}/signed-preview-url":
+		f.signedPreviewURL(w, r)
+	case "POST /api/sandbox/{h}/ports/{port}/signed-preview-url/{token}/expire":
+		f.expireSignedPreviewURL(w, r)
 	case "POST /toolbox/{h}/process/execute":
 		writeJSON(w, map[string]any{"exitCode": 0, "result": "ok"})
 	case "POST /toolbox/{h}/files/upload":
@@ -301,6 +381,9 @@ func routePattern(path string) string {
 		parts[2] = "{h}"
 		if len(parts) >= 5 && parts[3] == "ports" {
 			parts[4] = "{port}"
+			if len(parts) >= 8 && parts[5] == "signed-preview-url" && parts[7] == "expire" {
+				parts[6] = "{token}"
+			}
 		}
 	case len(parts) >= 2 && parts[0] == "toolbox":
 		parts[1] = "{h}"
@@ -338,6 +421,7 @@ func (f *fakeDaytona) create(w http.ResponseWriter, r *http.Request) {
 		labels:   req.Labels,
 		files:    map[string][]byte{},
 		sessions: map[string]*fakeSession{},
+		services: map[int]string{},
 	}
 	f.sandboxes[sb.ID] = sb
 	f.begin(sb, StateCreating, StateStarted)
@@ -435,12 +519,14 @@ func (f *fakeDaytona) stop(sb *fakeSandbox) (int, string) {
 	}
 
 	clear(sb.sessions)
+	clear(sb.services)
 	f.begin(sb, StateStopping, StateStopped)
 	return 0, ""
 }
 
 func (f *fakeDaytona) destroy(sb *fakeSandbox) (int, string) {
 	clear(sb.sessions)
+	clear(sb.services)
 	f.begin(sb, StateDestroying, StateDestroyed)
 	return 0, ""
 }
@@ -641,6 +727,160 @@ func (f *fakeDaytona) previewURL(w http.ResponseWriter, r *http.Request) {
 		"url":   fmt.Sprintf("https://%s-%s.proxy.daytona.example", port, sb.ID),
 		"token": "preview-token",
 	})
+}
+
+func (f *fakeDaytona) signedPreviewURL(w http.ResponseWriter, r *http.Request) {
+	parts := strings.Split(strings.Trim(r.URL.Path, "/"), "/")
+	port, err := strconv.Atoi(parts[4])
+	if err != nil || port < 1 || port > 65535 {
+		writeError(w, http.StatusBadRequest, "invalid port")
+		return
+	}
+
+	secs := 60
+	if raw := r.URL.Query().Get("expiresInSeconds"); raw != "" {
+		secs, err = strconv.Atoi(raw)
+		if err != nil || secs < 1 || secs > maxDemoTTLSeconds {
+			writeError(w, http.StatusBadRequest, "invalid expiresInSeconds")
+			return
+		}
+	}
+
+	f.mu.Lock()
+	sb := f.lookup(r.URL.Path)
+	if sb == nil || sb.State == StateDestroyed {
+		f.mu.Unlock()
+		writeError(w, http.StatusNotFound, "Sandbox not found")
+		return
+	}
+	if sb.State != StateStarted {
+		f.mu.Unlock()
+		writeError(w, http.StatusBadRequest, "Sandbox is not started")
+		return
+	}
+
+	rawResp := f.rawPreviewResponse
+	f.rawPreviewResponse = ""
+	if rawResp != "" {
+		f.mu.Unlock()
+		w.Header().Set("Content-Type", "application/json")
+		_, _ = w.Write([]byte(rawResp))
+		return
+	}
+
+	f.previewSeq++
+	tok := fmt.Sprintf("signed-tok-%d", f.previewSeq)
+	f.previews[tok] = &fakePreviewToken{
+		sandboxID: sb.ID,
+		port:      port,
+		token:     tok,
+		expiresAt: f.now().Add(time.Duration(secs) * time.Second),
+	}
+	f.previewRequests = append(f.previewRequests, fakePreviewRequest{
+		sandboxID:        sb.ID,
+		port:             port,
+		expiresInSeconds: secs,
+	})
+	resp := SignedPreviewURL{
+		SandboxID: sb.ID,
+		Port:      port,
+		Token:     tok,
+		URL:       fmt.Sprintf("%s/preview/%s/%d/%s", f.server.URL, sb.ID, port, tok),
+	}
+	f.mu.Unlock()
+
+	writeJSON(w, resp)
+}
+
+func (f *fakeDaytona) expireSignedPreviewURL(w http.ResponseWriter, r *http.Request) {
+	parts := strings.Split(strings.Trim(r.URL.Path, "/"), "/")
+	port, err := strconv.Atoi(parts[4])
+	if err != nil {
+		writeError(w, http.StatusBadRequest, "invalid port")
+		return
+	}
+	token := parts[6]
+
+	f.mu.Lock()
+	sb := f.lookup(r.URL.Path)
+	hook := f.onExpirePreview
+	if sb == nil || sb.State == StateDestroyed {
+		f.mu.Unlock()
+		writeError(w, http.StatusNotFound, "Sandbox not found")
+		return
+	}
+	sbID := sb.ID
+	f.mu.Unlock()
+
+	if hook != nil {
+		if status, msg := hook(sbID, port, token); status != 0 {
+			writeError(w, status, msg)
+			return
+		}
+	}
+
+	f.mu.Lock()
+	defer f.mu.Unlock()
+
+	rec, ok := f.previews[token]
+	if !ok || rec.sandboxID != sbID || rec.port != port {
+		writeError(w, http.StatusNotFound, "Preview token not found")
+		return
+	}
+
+	rec.revoked = true
+	f.expiredTokens = append(f.expiredTokens, fmt.Sprintf("%s:%d:%s", sbID, port, token))
+	w.WriteHeader(http.StatusNoContent)
+}
+
+// servePreview simulates opening a Daytona signed preview URL directly in a browser
+// without Daytona API keys or forge credentials.
+func (f *fakeDaytona) servePreview(w http.ResponseWriter, r *http.Request) {
+	parts := strings.Split(strings.Trim(r.URL.Path, "/"), "/")
+	if len(parts) != 4 {
+		http.Error(w, "invalid preview path", http.StatusNotFound)
+		return
+	}
+
+	sbID := parts[1]
+	port, err := strconv.Atoi(parts[2])
+	if err != nil {
+		http.Error(w, "invalid port", http.StatusBadRequest)
+		return
+	}
+	token := parts[3]
+
+	f.mu.Lock()
+	defer f.mu.Unlock()
+
+	rec, ok := f.previews[token]
+	if !ok || rec.sandboxID != sbID || rec.port != port {
+		http.Error(w, "invalid preview token", http.StatusUnauthorized)
+		return
+	}
+	if rec.revoked {
+		http.Error(w, "preview token revoked", http.StatusGone)
+		return
+	}
+	if !f.now().Before(rec.expiresAt) {
+		http.Error(w, "preview token expired", http.StatusGone)
+		return
+	}
+
+	sb, ok := f.sandboxes[sbID]
+	if !ok || sb.State != StateStarted {
+		http.Error(w, "sandbox not running", http.StatusServiceUnavailable)
+		return
+	}
+
+	body, listening := sb.services[port]
+	if !listening {
+		http.Error(w, "no service listening on port", http.StatusBadGateway)
+		return
+	}
+
+	w.Header().Set("Content-Type", "text/html; charset=utf-8")
+	_, _ = io.WriteString(w, body)
 }
 
 // wire returns the vendor JSON, including an env canary that must never

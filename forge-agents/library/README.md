@@ -1,12 +1,12 @@
 # forge-agents library
 
-Runs headless agent sessions over the Claude Code, Codex and Gemini CLIs,
+Runs headless agent sessions over the Antigravity, Claude Code, Codex and Gemini CLIs,
 as a Go library. It has no dependencies beyond the standard library.
 
-| Package      | What it holds                                                                      |
-| ------------ | ---------------------------------------------------------------------------------- |
-| `agent`      | The manager: agents, their trees and turns, input requests, bounds and the store. |
-| `adapter`    | The client interface, policies, and `claude`, `codex` and `gemini` adapters.       |
+| Package      | What it holds                                                                           |
+| ------------ | --------------------------------------------------------------------------------------- |
+| `agent`      | The manager: agents, their trees and turns, input requests, bounds and the store.       |
+| `adapter`    | The client interface, policies, and `agy`, `claude`, `codex` and `gemini` adapters.     |
 | `transcript` | The events every adapter produces.                                                 |
 | `workspace`  | Scratch, path and checkout workspaces, behind a provider interface.                |
 | `credential` | Private client setup, provider hooks and per-turn credential selection.            |
@@ -79,17 +79,69 @@ in `waiting_children` can continue with those results. See the
 Each turn runs one client process in the workspace, with the prompt on
 standard input. Later turns resume the session the client reported.
 
-| Client      | Command                                          | Permissions                                                 |
-| ----------- | ------------------------------------------------ | ----------------------------------------------------------- |
-| Claude Code | `claude -p --output-format stream-json --resume` | `read_only`, `edit` or `full`; with `ask`, the user decides |
-| Codex       | `codex exec --json`, then `codex exec resume`    | The sandbox from the mode, decided up front                 |
-| Gemini CLI  | `gemini --output-format stream-json --resume`    | The approval mode from the mode, decided up front           |
+| Client      | Command                                                               | Permissions                                                                 |
+| ----------- | --------------------------------------------------------------------- | --------------------------------------------------------------------------- |
+| Antigravity | `agy --input-format text --output-format stream-json --conversation`  | Per-turn `--settings` rules and mode flags, decided up front                |
+| Claude Code | `claude -p --output-format stream-json --resume`                      | `read_only`, `edit` or `full`; with `ask`, the user decides                 |
+| Codex       | `codex exec --json`, then `codex exec resume`                         | The sandbox from the mode, decided up front                                 |
+| Gemini CLI  | `gemini --output-format stream-json --resume`                         | The approval mode from the mode, decided up front                           |
 
 Every client gets the `ask_user` tool over MCP, which records an
 `input_request` and waits for `Manager.Answer`. With `Policy.Ask`, Claude
-Code's permission prompts go to the `approve` tool the same way. Codex and
-Gemini CLI cannot pause for permission headlessly, so they reject `ask`.
-The MCP server listens on loopback, and each turn has its own token.
+Code's permission prompts go to the `approve` tool the same way. Antigravity,
+Codex and Gemini CLI cannot pause for permission headlessly, so they reject
+`ask`. The MCP server listens on loopback, and each turn has its own token.
+
+### Antigravity CLI (`agy`)
+
+Verified against `agy` `1.5.31` (Google build `6688508300099584`).
+
+- **Headless invocation and resume**: In `1.5.31`, `--print` (`-p`, `--prompt`)
+  takes an inline prompt string and ignores standard input (`--print -` sends
+  literal `"-"`). The adapter omits `--print` and runs
+  `agy --input-format text --output-format stream-json --disable-slash-commands`
+  so prompts are read verbatim from standard input without triggering slash
+  commands. Resumed turns pass `--conversation <id>` (alias `--resume`) using
+  the captured `conversation_id`; initial turns never pass `--conversation` or
+  `--continue`, and unknown IDs fail instead of resuming another session.
+- **Models and reasoning effort**: `--model` takes a model slug (empty uses
+  the CLI default). `--effort` accepts `none`, `low`, `medium`, `high`, `xhigh`
+  or `max` (empty uses the model default). Per-model effort availability depends
+  on the active account or API catalog (for example, Orchestrator models have
+  fixed effort); `agy` exits with an `ERROR` result on unsupported model/effort
+  combinations.
+- **Policies and limitations**: Headless `agy` auto-denies actions that need
+  approval rather than pausing, so `Policy.Ask` is rejected. A per-turn
+  `--settings` file merges over `$HOME/.gemini/antigravity-cli/settings.json`
+  without saving to disk and pins `agentMode`, `toolPermission`,
+  `allowNonWorkspaceAccess`, `enableTerminalSandbox: false` and explicit
+  `permissions` rules:
+  - `read_only`: `request-review` with `write_file(*)`, `command(*)`,
+    `read_url(*)` and `execute_url(*)` denied.
+  - `edit`: `--mode accept-edits` with `request-review`, non-workspace access
+    disabled, and `command(*)`, `read_url(*)` and `execute_url(*)` denied.
+    In `1.5.31`, `accept-edits` still permits file tools to write to the OS
+    temp directory in addition to the workspace.
+  - `full`: `--dangerously-skip-permissions` (`always-proceed`, non-workspace
+    access enabled).
+  - `agy 1.5.31` has no `--disallowedTools` flag for built-in tools such as
+    `ask_question` or `search_web`. Headless `ask_question` immediately returns
+    `"User Skipped"` without blocking, so supervisor questions go only through
+    the scoped `forge-agents` MCP `ask_user` tool.
+- **Scoped MCP**: `agy 1.5.31` has no `--mcp-config` flag and rejects
+  `mcpServers` in `--settings`. The adapter writes the per-turn endpoint,
+  bearer header, `timeoutSeconds` and eager tool allowlist (`ask_user` and
+  child delegation tools, excluding `approve`) to
+  `<runDir>/.agents/mcp_config.json` (mode `0600`), passes `--add-dir <runDir>`
+  and denies `read_file(<runDir>)` in `--settings`. Under `full`, unsandboxed
+  shell commands run as the same OS user and still inherit OS-level file
+  visibility, matching the other adapters' run-directory files.
+- **Stream events**: `stream-json` emits `init`, `step_update` and `result`
+  lines and does not include model thinking text in `1.5.31`. Because
+  `result.usage` is cumulative across turns in a conversation, the adapter
+  sums per-step usage for the turn (including `cache_read_tokens` in
+  `InputTokens`, as `agy` reports uncached input separately) and falls back to
+  `result.usage` only on single-turn streams without step usage.
 
 ## Workspaces
 

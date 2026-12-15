@@ -80,22 +80,22 @@ func TestCommandPoliciesAndMCP(t *testing.T) {
 	}
 	type mcpDoc struct {
 		MCPServers map[string]struct {
-			ServerURL      string                  `json:"serverUrl"`
-			Headers        map[string]string       `json:"headers"`
-			TimeoutSeconds int64                   `json:"timeoutSeconds"`
-			EnabledTools   []string                `json:"enabledTools"`
+			ServerURL      string                     `json:"serverUrl"`
+			Headers        map[string]string          `json:"headers"`
+			TimeoutSeconds int64                      `json:"timeoutSeconds"`
+			EnabledTools   []string                   `json:"enabledTools"`
 			Tools          map[string]map[string]bool `json:"tools"`
 		} `json:"mcpServers"`
 	}
 
 	modes := []struct {
-		mode           string
-		wantFlag       string
-		forbidFlag     string
-		wantAgentMode  string
-		wantToolPerm   string
-		wantNonWS      bool
-		wantDenyRules  []string
+		mode          string
+		wantFlag      string
+		forbidFlag    string
+		wantAgentMode string
+		wantToolPerm  string
+		wantNonWS     bool
+		wantDenyRules []string
 	}{
 		{
 			mode:          adapter.ModeReadOnly,
@@ -201,10 +201,26 @@ func TestCommandValidationAndTimeoutRounding(t *testing.T) {
 		func() adapter.Turn { tr := baseTurn("", adapter.Policy{Mode: adapter.ModeEdit, Ask: true}); return tr }(),
 		func() adapter.Turn { tr := baseTurn("--evil", adapter.Policy{Mode: adapter.ModeEdit}); return tr }(),
 		func() adapter.Turn { tr := baseTurn("bad id", adapter.Policy{Mode: adapter.ModeEdit}); return tr }(),
-		func() adapter.Turn { tr := baseTurn("", adapter.Policy{Mode: adapter.ModeEdit}); tr.RunDir = ""; return tr }(),
-		func() adapter.Turn { tr := baseTurn("", adapter.Policy{Mode: adapter.ModeEdit}); tr.RunDir = "/run/bad(dir)"; return tr }(),
-		func() adapter.Turn { tr := baseTurn("", adapter.Policy{Mode: adapter.ModeEdit}); tr.Tools.URL = ""; return tr }(),
-		func() adapter.Turn { tr := baseTurn("", adapter.Policy{Mode: adapter.ModeEdit}); tr.Tools.Token = ""; return tr }(),
+		func() adapter.Turn {
+			tr := baseTurn("", adapter.Policy{Mode: adapter.ModeEdit})
+			tr.RunDir = ""
+			return tr
+		}(),
+		func() adapter.Turn {
+			tr := baseTurn("", adapter.Policy{Mode: adapter.ModeEdit})
+			tr.RunDir = "/run/bad(dir)"
+			return tr
+		}(),
+		func() adapter.Turn {
+			tr := baseTurn("", adapter.Policy{Mode: adapter.ModeEdit})
+			tr.Tools.URL = ""
+			return tr
+		}(),
+		func() adapter.Turn {
+			tr := baseTurn("", adapter.Policy{Mode: adapter.ModeEdit})
+			tr.Tools.Token = ""
+			return tr
+		}(),
 	}
 	for i, tr := range bad {
 		if _, err := a.Command(tr); !errors.Is(err, adapter.ErrInvalid) {

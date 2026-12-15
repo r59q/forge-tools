@@ -336,23 +336,28 @@ func parseTool(s *adapter.Stream, id string, u stepUpdate, terminal bool) {
 }
 
 func toolText(u stepUpdate, isError bool) string {
-	if u.ToolInfo != nil {
-		if text := adapter.Text(u.ToolInfo.Output); text != "" {
+	if info := u.ToolInfo; info != nil {
+		if text := adapter.Text(info.Output); text != "" {
 			return text
 		}
-		if u.ToolInfo.Error != nil {
-			if u.ToolInfo.Error.Message != "" {
-				return u.ToolInfo.Error.Message
-			}
-			if u.ToolInfo.Error.Type != "" {
-				return u.ToolInfo.Error.Type
-			}
+		if text := toolErrorText(info.Error); text != "" {
+			return text
 		}
 	}
 	if isError {
 		return strings.ToLower(u.State)
 	}
 	return ""
+}
+
+func toolErrorText(e *toolError) string {
+	if e == nil {
+		return ""
+	}
+	if e.Message != "" {
+		return e.Message
+	}
+	return e.Type
 }
 
 func parseResult(s *adapter.Stream, r resultEvent) {

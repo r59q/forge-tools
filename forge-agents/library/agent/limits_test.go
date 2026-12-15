@@ -60,12 +60,12 @@ func TestInvalidSpecs(t *testing.T) {
 		"agy-ask":    {Client: agy.Name, Policy: adapter.Policy{Mode: adapter.ModeEdit, Ask: true}},
 		"agy-effort": {Client: agy.Name, Effort: "minimal"},
 		"model":      {Client: claude.Name, Model: "--dangerously-skip-permissions"},
-		"effort":    {Client: codex.Name, Effort: "ultra"},
-		"ask":       {Client: codex.Name, Policy: adapter.Policy{Mode: adapter.ModeEdit, Ask: true}},
-		"timeout":   {Client: claude.Name, Limits: agent.Limits{TurnTimeout: time.Hour}},
-		"events":    {Client: claude.Name, Limits: agent.Limits{MaxEvents: 3}},
-		"parent":    {Client: claude.Name, Parent: "missing"},
-		"workspace": {Client: claude.Name, Workspace: workspace.Spec{Kind: workspace.KindPath, Path: "/"}},
+		"effort":     {Client: codex.Name, Effort: "ultra"},
+		"ask":        {Client: codex.Name, Policy: adapter.Policy{Mode: adapter.ModeEdit, Ask: true}},
+		"timeout":    {Client: claude.Name, Limits: agent.Limits{TurnTimeout: time.Hour}},
+		"events":     {Client: claude.Name, Limits: agent.Limits{MaxEvents: 3}},
+		"parent":     {Client: claude.Name, Parent: "missing"},
+		"workspace":  {Client: claude.Name, Workspace: workspace.Spec{Kind: workspace.KindPath, Path: "/"}},
 	} {
 		if _, err := h.Create(t.Context(), spec); err == nil {
 			t.Errorf("%s: created", name)

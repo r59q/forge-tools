@@ -238,3 +238,213 @@ func TestSubscriberRegistryRejectsInvalidRecords(t *testing.T) {
 		}
 	}
 }
+
+func checkNoStoreResponse(t *testing.T, h http.Handler, r *http.Request, status int) string {
+	t.Helper()
+	w := httptest.NewRecorder()
+	h.ServeHTTP(w, r)
+	if w.Code != status {
+		t.Errorf("%s %s returned %d, want %d", r.Method, r.URL.Path, w.Code, status)
+	}
+	if w.Header().Get("Cache-Control") != "no-store" {
+		t.Errorf("%s %s Cache-Control = %q, want no-store", r.Method, r.URL.Path, w.Header().Get("Cache-Control"))
+	}
+	for _, secret := range []string{privateOutput, aliceToken, bobToken, delegateToken, "fixture-api-key"} {
+		if strings.Contains(w.Body.String(), secret) || strings.Contains(fmt.Sprint(w.Header()), secret) {
+			t.Fatal("response contained private data")
+		}
+	}
+	return w.Body.String()
+}
+
+func TestClientListingProjectsAgyAndRejectsInvalidEntries(t *testing.T) {
+	sharedBody := fmt.Sprintf(`{"clients":[`+
+		`{"client":"agy","source":"environment","state":"ready","deploymentKey":true,"canSaveKey":false,"canSignIn":true,"secret":%q},`+
+		`{"client":"codex","source":"saved","state":"needs_attention","deploymentKey":false,"canSaveKey":true,"canSignIn":true},`+
+		`{"client":"claude","source":"","state":"needs_setup","deploymentKey":false,"canSaveKey":true,"canSignIn":false},`+
+		`{"client":"gemini","source":"environment","state":"ready","deploymentKey":true,"canSaveKey":true,"canSignIn":false}`+
+		`],"instruction":%q}`, privateOutput, privateOutput)
+	accountBody := fmt.Sprintf(`{"clients":[`+
+		`{"client":"agy","source":"account","state":"needs_setup","deploymentKey":false,"canSaveKey":false,"canSignIn":true,"session":%q},`+
+		`{"client":"codex","source":"account","state":"ready","deploymentKey":false,"canSaveKey":true,"canSignIn":true}`+
+		`],"instruction":%q}`, privateOutput, privateOutput)
+
+	wantShared := `{"clients":[` +
+		`{"client":"agy","source":"environment","state":"ready","deploymentKey":true,"canSaveKey":false,"canSignIn":true},` +
+		`{"client":"codex","source":"saved","state":"needs_attention","deploymentKey":false,"canSaveKey":true,"canSignIn":true},` +
+		`{"client":"claude","source":"","state":"needs_setup","deploymentKey":false,"canSaveKey":true,"canSignIn":false},` +
+		`{"client":"gemini","source":"environment","state":"ready","deploymentKey":true,"canSaveKey":true,"canSignIn":false}]}`
+	wantAccount := `{"clients":[` +
+		`{"client":"agy","source":"account","state":"needs_setup","deploymentKey":false,"canSaveKey":false,"canSignIn":true},` +
+		`{"client":"codex","source":"account","state":"ready","deploymentKey":false,"canSaveKey":true,"canSignIn":true}]}`
+
+	replyBody := sharedBody
+	upstream := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("X-Private", privateOutput)
+		w.Header().Set("Cache-Control", "public, max-age=300")
+		if r.URL.RawQuery == "source=account" {
+			if r.Header.Get("X-Forge-Subscriber") != "alice" || r.Header.Get("Authorization") != "Bearer "+delegateToken {
+				t.Error("subscriber listing lost verified subscriber authority")
+			}
+			_, _ = io.WriteString(w, replyBody)
+			return
+		}
+		_, _ = io.WriteString(w, replyBody)
+	}))
+	defer upstream.Close()
+	h, _ := handler(t, upstream.URL, delegated(t))
+
+	for _, prefix := range []string{"/v1", "/v1/chat-machines/default"} {
+		replyBody = sharedBody
+		for _, bearer := range []string{browserToken, operatorToken} {
+			got := checkNoStoreResponse(t, h, accessRequest("GET", prefix+"/clients", "", bearer, ""), 200)
+			if got != wantShared {
+				t.Fatalf("shared listing for %s = %s, want %s", prefix, got, wantShared)
+			}
+		}
+		checkNoStoreResponse(t, h, accessRequest("GET", prefix+"/clients", "", "", ""), 401)
+		checkNoStoreResponse(t, h, accessRequest("GET", prefix+"/clients?source=account", "", browserToken, ""), 403)
+
+		replyBody = accountBody
+		for _, bearer := range []string{browserToken, operatorToken} {
+			got := checkNoStoreResponse(t, h, accessRequest("GET", prefix+"/clients?source=account", "", bearer, aliceToken), 200)
+			if got != wantAccount {
+				t.Fatalf("account listing for %s = %s, want %s", prefix, got, wantAccount)
+			}
+		}
+	}
+
+	for _, invalid := range []string{
+		fmt.Sprintf(`{"clients":[{"client":"agy","source":"environment","state":"ready"},{"client":"other","source":"environment","state":"ready"}],"note":%q}`, privateOutput),
+		fmt.Sprintf(`{"clients":[{"client":"agy","source":"oauth","state":"ready"}],"note":%q}`, privateOutput),
+		fmt.Sprintf(`{"clients":[{"client":"agy","source":"account","state":"broken"}],"note":%q}`, privateOutput),
+	} {
+		replyBody = invalid
+		checkNoStoreResponse(t, h, accessRequest("GET", "/v1/clients", "", browserToken, ""), 502)
+		checkNoStoreResponse(t, h, accessRequest("GET", "/v1/clients?source=account", "", browserToken, aliceToken), 502)
+	}
+}
+
+func TestAgySetupRoutesEnforceAccessAndProjectResponses(t *testing.T) {
+	const pending = `{"phase":"pending","instruction":"Complete Antigravity sign-in"}`
+	var calls int
+	var mode string
+	upstream := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		calls++
+		if r.Header.Get("Authorization") != "Bearer "+delegateToken || r.Header.Get("X-Forge-Operator") != "true" ||
+			r.Header.Get("X-Forge-Subscriber-Token") != "" {
+			t.Error("invalid authority on agy setup hop")
+		}
+		w.Header().Set("X-Private", privateOutput)
+		w.Header().Set("Cache-Control", "public, max-age=60")
+		switch mode {
+		case "not_implemented":
+			http.Error(w, privateOutput, http.StatusNotImplemented)
+			return
+		case "redirect":
+			http.Redirect(w, r, "https://redirect.example/private", http.StatusFound)
+			return
+		case "unauthorized":
+			http.Error(w, privateOutput, http.StatusUnauthorized)
+			return
+		case "completed":
+			_, _ = fmt.Fprintf(w, `{"phase":"completed","instruction":%q,"stdout":%q}`, privateOutput, privateOutput)
+			return
+		}
+		if strings.Contains(r.URL.Path, "/sign-in") {
+			if r.Header.Get("X-Forge-Subscriber") != "alice" {
+				t.Error("agy sign-in missing verified subscriber")
+			}
+			body, err := io.ReadAll(r.Body)
+			if err != nil || len(body) != 0 {
+				t.Error("unexpected agy sign-in payload")
+			}
+			_, _ = fmt.Fprintf(w, `{"phase":"pending","instruction":"Complete Antigravity sign-in","stdout":%q,"session":%q}`, privateOutput, aliceToken)
+			return
+		}
+		if r.Header.Get("X-Forge-Subscriber") != "" {
+			t.Error("shared agy setup sent unexpected subscriber")
+		}
+		_, _ = io.WriteString(w, `{"key":"fixture-api-key"}`)
+	}))
+	defer upstream.Close()
+	h, _ := handler(t, upstream.URL+"/internal", delegated(t))
+
+	routes := []struct{ method, suffix, body string }{
+		{"POST", "key/verify", `{"key":"fixture-api-key"}`},
+		{"PUT", "key", `{"key":"fixture-api-key"}`},
+		{"DELETE", "key", ""},
+		{"PUT", "source", `{"source":"environment"}`},
+		{"POST", "sign-in/start", `{"subscriber":"bob"}`},
+		{"GET", "sign-in", ""},
+		{"POST", "sign-in/cancel", "{}"},
+		{"POST", "sign-in/sign-out", "{}"},
+	}
+
+	for _, prefix := range []string{"/v1", "/v1/chat-machines/default"} {
+		for _, tc := range routes {
+			path := prefix + "/clients/agy/" + tc.suffix
+			signIn := strings.HasPrefix(tc.suffix, "sign-in")
+			proof := ""
+			if signIn {
+				proof = aliceToken
+			}
+			before := calls
+			for _, bearer := range []string{"", browserToken, delegateToken} {
+				checkNoStoreResponse(t, h, accessRequest(tc.method, path, tc.body, bearer, proof), 401)
+			}
+			if signIn {
+				checkNoStoreResponse(t, h, accessRequest(tc.method, path, tc.body, operatorToken, ""), 403)
+				checkNoStoreResponse(t, h, accessRequest(tc.method, path, tc.body, operatorToken, "invalid"), 403)
+			}
+			if tc.method != "GET" {
+				r := accessRequest(tc.method, path, tc.body, operatorToken, proof)
+				r.Header.Set("Origin", "https://foreign.example")
+				checkResponse(t, h, r, 403)
+			}
+			if calls != before {
+				t.Fatalf("unauthorized agy setup reached upstream for %s %s", tc.method, path)
+			}
+
+			result := checkNoStoreResponse(t, h, accessRequest(tc.method, path, tc.body, operatorToken, proof), 200)
+			want := "{}"
+			if signIn {
+				want = pending
+			}
+			if result != want || calls != before+1 {
+				t.Fatalf("%s %s = %q (calls %d->%d), want %q", tc.method, path, result, before, calls, want)
+			}
+		}
+	}
+
+	mode = "not_implemented"
+	if got := checkNoStoreResponse(t, h, accessRequest("POST", "/v1/clients/agy/sign-in/start", "", operatorToken, aliceToken), 501); got != "" {
+		t.Fatalf("501 body = %q, want empty", got)
+	}
+	mode = "redirect"
+	checkNoStoreResponse(t, h, accessRequest("GET", "/v1/clients/agy/sign-in", "", operatorToken, aliceToken), 502)
+	mode = "unauthorized"
+	checkNoStoreResponse(t, h, accessRequest("PUT", "/v1/clients/agy/key", `{"key":"fixture-api-key"}`, operatorToken, ""), 502)
+	mode = "completed"
+	if got := checkNoStoreResponse(t, h, accessRequest("GET", "/v1/clients/agy/sign-in", "", operatorToken, aliceToken), 200); got != `{"phase":"completed"}` {
+		t.Fatalf("completed agy sign-in = %q", got)
+	}
+
+	before := calls
+	for _, tc := range []struct {
+		method, path string
+		status       int
+	}{
+		{"GET", "/v1/clients/agy/key", 405},
+		{"HEAD", "/v1/clients/agy/sign-in", 404},
+		{"POST", "/v1/clients/agy/sign-in/start?subscriber=alice", 400},
+		{"POST", "/v1/clients/agy/extra", 404},
+		{"GET", "/v1/chat-machines/default/clients/agy/key", 405},
+		{"POST", "/v1/chat-machines/default/clients/other/sign-in/start", 404},
+	} {
+		checkResponse(t, h, accessRequest(tc.method, tc.path, "", operatorToken, aliceToken), tc.status)
+	}
+	if calls != before {
+		t.Fatal("unrelated agy route reached upstream")
+	}
+}

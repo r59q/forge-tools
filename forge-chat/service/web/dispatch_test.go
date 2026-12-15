@@ -258,3 +258,106 @@ func TestMachineDispatchRejectsInvalidAuthorityLocally(t *testing.T) {
 	r.Header.Set("Origin", "https://foreign.example")
 	checkResponse(t, h, r, 403)
 }
+
+func TestMachineAgySetupForwardsAndEnforcesAccess(t *testing.T) {
+	const pending = `{"phase":"pending","instruction":"Approve Antigravity on worker"}`
+	var calls int
+	var listingBody string
+	workers := map[string]http.Handler{
+		workerA: http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			calls++
+			w.Header().Set("X-Private", privateOutput)
+			if r.URL.Path == "/v1/clients" {
+				if r.URL.RawQuery == "source=account" && r.Header.Get("X-Forge-Subscriber") != "alice" {
+					w.WriteHeader(http.StatusForbidden)
+					return
+				}
+				_, _ = io.WriteString(w, listingBody)
+				return
+			}
+			if r.Header.Get("X-Forge-Operator") != "true" {
+				w.WriteHeader(http.StatusForbidden)
+				return
+			}
+			if strings.Contains(r.URL.Path, "/sign-in") {
+				if r.Header.Get("X-Forge-Subscriber") != "alice" || r.ContentLength != 0 {
+					t.Error("invalid worker agy sign-in request")
+				}
+				_, _ = fmt.Fprintf(w, `{"phase":"pending","instruction":"Approve Antigravity on worker","session":%q}`, privateOutput)
+				return
+			}
+			if r.Header.Get("X-Forge-Subscriber") != "" {
+				t.Error("shared worker agy setup sent unexpected subscriber")
+			}
+			_, _ = io.WriteString(w, `{"key":"fixture-api-key"}`)
+		}),
+	}
+	h := workerHandler(t, workers)
+
+	listingBody = fmt.Sprintf(`{"clients":[`+
+		`{"client":"agy","source":"account","state":"ready","deploymentKey":false,"canSaveKey":false,"canSignIn":true,"key":%q},`+
+		`{"client":"codex","source":"account","state":"needs_setup","deploymentKey":false,"canSaveKey":true,"canSignIn":true}`+
+		`]}`, privateOutput)
+	wantListing := `{"clients":[` +
+		`{"client":"agy","source":"account","state":"ready","deploymentKey":false,"canSaveKey":false,"canSignIn":true},` +
+		`{"client":"codex","source":"account","state":"needs_setup","deploymentKey":false,"canSaveKey":true,"canSignIn":true}]}`
+	if got := checkNoStoreResponse(t, h, accessRequest("GET", workerPath(workerA, "/clients?source=account"), "", browserToken, aliceToken), 200); got != wantListing {
+		t.Fatalf("worker account listing = %s, want %s", got, wantListing)
+	}
+	listingBody = `{"clients":[{"client":"agy","source":"environment","state":"ready"},{"client":"unknown","source":"environment","state":"ready"}]}`
+	checkNoStoreResponse(t, h, accessRequest("GET", workerPath(workerA, "/clients"), "", browserToken, ""), 502)
+
+	for _, tc := range []struct{ method, suffix, body string }{
+		{"POST", "key/verify", `{"key":"fixture-api-key"}`},
+		{"PUT", "key", `{"key":"fixture-api-key"}`},
+		{"DELETE", "key", ""},
+		{"PUT", "source", `{"source":"saved"}`},
+		{"POST", "sign-in/start", `{"subscriber":"bob"}`},
+		{"GET", "sign-in", ""},
+		{"POST", "sign-in/cancel", "{}"},
+		{"POST", "sign-in/sign-out", "{}"},
+	} {
+		path := workerPath(workerA, "/clients/agy/"+tc.suffix)
+		signIn := strings.HasPrefix(tc.suffix, "sign-in")
+		proof := ""
+		if signIn {
+			proof = aliceToken
+		}
+		before := calls
+		checkNoStoreResponse(t, h, accessRequest(tc.method, path, tc.body, browserToken, proof), 401)
+		if signIn {
+			checkNoStoreResponse(t, h, accessRequest(tc.method, path, tc.body, operatorToken, ""), 403)
+		}
+		if tc.method != "GET" {
+			r := accessRequest(tc.method, path, tc.body, operatorToken, proof)
+			r.Header.Set("Origin", "https://foreign.example")
+			checkResponse(t, h, r, 403)
+		}
+		if calls != before {
+			t.Fatalf("unauthorized worker agy setup reached worker for %s %s", tc.method, path)
+		}
+		got := checkNoStoreResponse(t, h, accessRequest(tc.method, path, tc.body, operatorToken, proof), 200)
+		want := "{}"
+		if signIn {
+			want = pending
+		}
+		if got != want || calls != before+1 {
+			t.Fatalf("worker %s %s = %q, want %q", tc.method, path, got, want)
+		}
+	}
+
+	before := calls
+	for _, tc := range []struct {
+		method, path string
+		code         int
+	}{
+		{"GET", workerPath(workerA, "/clients/agy/key"), 405},
+		{"POST", workerPath(workerA, "/clients/other/sign-in/start"), 404},
+		{"POST", workerPath(workerA, "/clients/agy/extra"), 404},
+	} {
+		checkResponse(t, h, accessRequest(tc.method, tc.path, "", operatorToken, aliceToken), tc.code)
+	}
+	if calls != before {
+		t.Fatal("rejected worker agy route reached worker")
+	}
+}

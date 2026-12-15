@@ -105,6 +105,12 @@ test("the public gateway enforces the route and method allowlists before forward
     ["GET", "/api/chat/v1/agents/invalid%2Fid"],
     ["POST", "/api/chat/v1/clients/gemini/sign-in/start"],
     ["GET", "/api/setup/v1/clients/codex/key"],
+    ["GET", "/api/setup/v1/clients/agy/key"],
+    ["POST", "/api/setup/v1/clients/agy/sign-in"],
+    ["GET", "/api/setup/v1/clients/agy/sign-in/cancel"],
+    ["POST", "/api/setup/v1/clients/agy-extra/sign-in/start"],
+    ["POST", "/api/chat/v1/clients/agy/sign-in/start"],
+    ["PUT", "/api/management/v1/clients/agy/key"],
     ["POST", "/api/setup/v1/clients/unknown/sign-in/start"],
     ["GET", "/api/setup/v1/clients/codex/sign-in/cancel"],
     ["POST", "/api/setup/v1/agents/known/messages"],
@@ -256,5 +262,97 @@ test("enrollment rejects methods, path variants, sibling routes, and query strin
     assert.equal(await text(reply), "");
   }
   assert.equal(chat.calls.length, 0);
+  assert.equal(management.requests.length, 0);
+});
+
+const agyListing = {
+  clients: [
+    { client: "agy", source: "environment", state: "ready", deploymentKey: true, canSaveKey: false, canSignIn: true },
+    { client: "claude", source: "environment", state: "needs_setup", deploymentKey: false, canSaveKey: true, canSignIn: false },
+    { client: "codex", source: "saved", state: "ready", deploymentKey: false, canSaveKey: true, canSignIn: true },
+    { client: "gemini", source: "environment", state: "ready", deploymentKey: true, canSaveKey: true, canSignIn: false },
+  ],
+};
+
+function agySetupFixture() {
+  const calls = [];
+  let mode = "";
+  const server = createServer(async (req, res) => {
+    const body = await text(req);
+    calls.push({ method: req.method, path: req.url, body, headers: req.headers });
+    const { authorization, origin, host, "sec-fetch-site": site, "x-forge-subscriber-token": proof } = req.headers;
+    const isList = req.url.endsWith("/clients") || req.url.endsWith("/clients?source=account");
+    const allowed = isList ? [operatorToken, chatToken] : [operatorToken];
+    if (!allowed.some(token => authorization === `Bearer ${token}`)) return res.writeHead(401).end();
+    if (site === "cross-site" || (origin && new URL(origin).host !== host)) return res.writeHead(403).end();
+    if ((req.url.includes("source=account") || req.url.includes("/sign-in")) && proof !== subscriberToken) {
+      return res.writeHead(403).end();
+    }
+    if (mode === "redirect") return res.writeHead(302, { Location: "/private" }).end();
+    if (mode === "not_implemented") return res.writeHead(501).end();
+    let payload = {};
+    if (isList) payload = agyListing;
+    else if (req.url.includes("/sign-in")) payload = { phase: "pending", instruction: "Approve agy" };
+    res.writeHead(200, { "Content-Type": "application/json", "Cache-Control": "public, max-age=60" }).end(JSON.stringify(payload));
+  });
+  return { calls, server, setMode: next => { mode = next; } };
+}
+
+test("agy setup routes forward with access controls, no-store, and safe upstream handling", async t => {
+  const fixture = agySetupFixture();
+  const { url, management } = await startFixture(t, fixture);
+  const baseHeaders = {
+    Authorization: `Bearer ${operatorToken}`,
+    Origin: url,
+    "Sec-Fetch-Site": "same-origin",
+    "X-Forge-Subscriber-Token": subscriberToken,
+    ...identityAssertions,
+    Cookie: "irrelevant=value",
+  };
+  for (const [path, extra, expected] of [
+    ["/api/setup/v1/clients", { Authorization: `Bearer ${chatToken}` }, 200],
+    ["/api/setup/v1/clients?source=account", { Authorization: `Bearer ${chatToken}` }, 200],
+    ["/api/setup/v1/clients?source=account", { "X-Forge-Subscriber-Token": "" }, 403],
+    ["/api/setup/v1/clients/agy/sign-in/start", { Authorization: `Bearer ${chatToken}` }, 401],
+    ["/api/setup/v1/clients/agy/sign-in/start", { Origin: "https://other.example" }, 403],
+    ["/api/setup/v1/clients/agy/sign-in/start", { "X-Forge-Subscriber-Token": "" }, 403],
+  ]) {
+    const method = path.includes("/sign-in/start") ? "POST" : "GET";
+    const reply = await fetch(url + path, { method, headers: { ...baseHeaders, ...extra } });
+    assert.equal(reply.status, expected, `${method} ${path}`);
+    assert.equal(reply.headers.get("cache-control"), "no-store");
+    if (expected === 200) assert.deepEqual(await reply.json(), agyListing);
+    else await reply.body?.cancel();
+  }
+  const routes = [
+    ["POST", "/clients/agy/key/verify", '{"key":"k"}'], ["PUT", "/clients/agy/key", '{"key":"k"}'],
+    ["DELETE", "/clients/agy/key", ""], ["PUT", "/clients/agy/source", '{"source":"environment"}'],
+    ["POST", "/clients/agy/sign-in/start", ""], ["GET", "/clients/agy/sign-in", ""],
+    ["POST", "/clients/agy/sign-in/cancel", ""], ["POST", "/clients/agy/sign-in/sign-out", ""],
+  ];
+  for (const scope of ["/v1", "/v1/chat-machines/default"]) {
+    for (const [method, suffix, body] of routes) {
+      const reply = await fetch(`${url}/api/setup${scope}${suffix}`, {
+        method, headers: baseHeaders, body: body || undefined,
+      });
+      assert.equal(reply.status, 200, `${method} ${scope}${suffix}`);
+      assert.equal(reply.headers.get("cache-control"), "no-store");
+      await reply.json();
+      const last = fixture.calls.at(-1);
+      assert.equal(last.path, `${scope}${suffix}`);
+      for (const name of [...Object.keys(identityAssertions), "cookie"]) assert.equal(last.headers[name.toLowerCase()], undefined);
+    }
+  }
+  fixture.setMode("not_implemented");
+  const unimpl = await fetch(`${url}/api/setup/v1/clients/agy/sign-in/start`, { method: "POST", headers: baseHeaders });
+  assert.equal(unimpl.status, 501);
+  assert.equal(unimpl.headers.get("cache-control"), "no-store");
+  await unimpl.body?.cancel();
+  fixture.setMode("redirect");
+  const redir = await fetch(`${url}/api/setup/v1/clients/agy/sign-in`, { headers: baseHeaders, redirect: "manual" });
+  assert.equal(redir.status, 502);
+  assert.equal(redir.headers.get("cache-control"), "no-store");
+  assert.equal(redir.headers.get("location"), null);
+  await redir.body?.cancel();
   assert.equal(management.requests.length, 0);
 });

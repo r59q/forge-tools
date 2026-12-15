@@ -139,3 +139,13 @@ test("message links preserve surrounding text and leave markup as text", async (
     { href: "http://example.test", label: "http://example.test" }, ".",
   ]);
 });
+
+test("client efforts match each supported client and stay empty for unrecognized clients", async () => {
+  const { clientEfforts } = await import("../dist/src/format.js");
+  assert.deepEqual(clientEfforts("agy"), ["none", "low", "medium", "high", "xhigh", "max"]);
+  assert.deepEqual(clientEfforts("claude"), ["low", "medium", "high", "xhigh", "max"]);
+  assert.deepEqual(clientEfforts("codex"), ["none", "minimal", "low", "medium", "high", "xhigh"]);
+  assert.deepEqual(clientEfforts("gemini"), []);
+  assert.deepEqual(clientEfforts(""), []);
+  assert.deepEqual(clientEfforts("unknown"), []);
+});

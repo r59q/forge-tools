@@ -2,7 +2,7 @@ import { billingMethod } from "../../../forge-chat/frontend/src/index.js";
 import type { ChatClientChoice, CredentialSource } from "../../../forge-chat/frontend/src/index.js";
 
 /** Clients recognized by the setup API. */
-export const clientLabels = { gemini: "Gemini CLI", claude: "Claude Code", codex: "Codex" };
+export const clientLabels = { gemini: "Gemini CLI", claude: "Claude Code", codex: "Codex", agy: "Antigravity" };
 
 /** A client identifier used on setup routes. */
 export type Client = keyof typeof clientLabels;

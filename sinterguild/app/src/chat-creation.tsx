@@ -98,13 +98,14 @@ function Repositories({ repositories }: Pick<Choices, "repositories">) {
 }
 
 function AgentOptions({ client }: { client: string }) {
+  const efforts = clientEfforts(client);
   return (
     <details><summary>Agent options</summary>
       <div className="chat-stack">
         <TextField label="Model" name="model" placeholder="Client default" />
-        <SelectField key={client} label="Effort" name="effort" disabled={client === "gemini"} defaultValue="">
+        <SelectField key={client} label="Effort" name="effort" disabled={!efforts.length} defaultValue="">
           <option value="">Client default</option>
-          {clientEfforts(client).map(value => <option key={value}>{value}</option>)}
+          {efforts.map(value => <option key={value}>{value}</option>)}
         </SelectField>
         {client === "claude" && <label className="repository-choice"><input type="checkbox" name="ask" />Ask for tool permission</label>}
       </div>

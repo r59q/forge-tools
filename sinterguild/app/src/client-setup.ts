@@ -182,7 +182,8 @@ export class ClientSetupSession {
       this.update({ active: undefined, notice: undefined, account: [], subscriberVerified: false });
     }
     if (error instanceof SetupError && error.status === 501) {
-      this.update({ active: undefined, notice: undefined, error: signInUnavailable(client) });
+      const canSaveKey = this.state.shared?.find(status => status.client === client)?.canSaveKey ?? false;
+      this.update({ active: undefined, notice: undefined, error: signInUnavailable(client, canSaveKey) });
       return;
     }
     const progress = this.state.active?.progress;
@@ -202,14 +203,23 @@ export class ClientSetupSession {
   }
 }
 
-function signInUnavailable(client: Client): string {
-  return client === "codex"
-    ? "Device sign-in is unavailable. Check that device code login is enabled for your ChatGPT account or workspace, or use an API key."
-    : "Account sign-in is unavailable. Use an API key for this client.";
+function signInUnavailable(client: Client, canSaveKey = false): string {
+  if (client === "codex") {
+    return "Device sign-in is unavailable. Check that device code login is enabled for your ChatGPT account or workspace, or use an API key.";
+  }
+  if (client === "agy") {
+    return canSaveKey
+      ? "Antigravity account sign-in is unavailable on this deployment. Set up an API key above."
+      : "Antigravity account sign-in is unavailable on this deployment.";
+  }
+  return "Account sign-in is unavailable. Use an API key for this client.";
 }
 
 function errorMessage(error: unknown, keyAction: boolean): string {
   if (setupDenied(error)) return "Access denied. Check your management operator or Forge subscriber access.";
+  if (error instanceof SetupError && error.status === 501) {
+    return "This deployment does not support that setup method. Refresh readiness and try again.";
+  }
   if (error instanceof SetupError && keyAction && [400, 422].includes(error.status)) {
     return "The API key was not accepted. Check the key and try again.";
   }

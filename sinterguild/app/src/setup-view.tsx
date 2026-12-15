@@ -93,6 +93,7 @@ const unavailable = {
   gemini: "This deployment has no private Google sign-in channel.",
   claude: "Claude subscription sign-in requires a private terminal running Claude Code. Assisted sign-in is unavailable here.",
   codex: "Codex device sign-in is unavailable on this deployment.",
+  agy: "Antigravity account sign-in is unavailable on this deployment.",
 };
 
 function ProviderControls({ client, shared, account, progress, hasSubscriber, canEdit, busy, signIn }: ClientCardProps) {

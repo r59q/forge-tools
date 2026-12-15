@@ -31,8 +31,9 @@ export function createForm(
   const update = () => {
     const id = client.selection().client;
     permissionLabel.hidden = id !== "claude";
+    const options = clientEfforts(id);
     effort.replaceChildren(...efforts(id));
-    effort.disabled = id === "gemini";
+    effort.disabled = !options.length;
   };
   client.control.addEventListener("change", update);
   update();

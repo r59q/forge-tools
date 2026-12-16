@@ -4,6 +4,7 @@ go 1.27
 
 require (
 	github.com/grpc-ecosystem/grpc-gateway/v2 v2.27.3
+	github.com/r59q/forge-tools/forge-connector/library v0.0.0
 	github.com/r59q/forge-tools/forge-core/forgeapi v0.0.0
 	github.com/r59q/forge-tools/forge-core/servicekit v0.0.0
 	github.com/r59q/forge-tools/forge-environments/library v0.0.0
@@ -18,6 +19,8 @@ require (
 	golang.org/x/text v0.29.0 // indirect
 	google.golang.org/genproto/googleapis/rpc v0.0.0-20250929231259-57b25ae835d4 // indirect
 )
+
+replace github.com/r59q/forge-tools/forge-connector/library => ../../forge-connector/library
 
 replace github.com/r59q/forge-tools/forge-core/forgeapi => ../../forge-core/forgeapi
 

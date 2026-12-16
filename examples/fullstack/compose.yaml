@@ -220,6 +220,30 @@ services:
     ports:
       - "127.0.0.1:8098:8080"
 
+  # Rented compute and native forge environments; safe mode by default (no vendor key).
+  environments:
+    build:
+      context: ../..
+      dockerfile: forge-environments/service/Dockerfile
+    restart: unless-stopped
+    environment:
+      FORGE_ENVIRONMENTS_TOKEN: ${FORGE_ENVIRONMENTS_TOKEN:?set in .env}
+      FORGE_ENVIRONMENTS_CONNECTOR_URL: http://proxy:8081
+      FORGE_ENVIRONMENTS_CONNECTOR_TOKEN: ${FORGE_ENVIRONMENTS_CONNECTOR_TOKEN:?set in .env}
+      # Optional rental vendor; leave unset for safe mode (no paid credentials).
+      FORGE_ENVIRONMENTS_VENDOR: ${FORGE_ENVIRONMENTS_VENDOR:-}
+      FORGE_ENVIRONMENTS_DAYTONA_API_KEY: ${FORGE_ENVIRONMENTS_DAYTONA_API_KEY:-}
+      FORGE_ENVIRONMENTS_DAYTONA_API_URL: ${FORGE_ENVIRONMENTS_DAYTONA_API_URL:-}
+      FORGE_ENVIRONMENTS_DAYTONA_ORG_ID: ${FORGE_ENVIRONMENTS_DAYTONA_ORG_ID:-}
+      FORGE_ENVIRONMENTS_DAYTONA_SNAPSHOT: ${FORGE_ENVIRONMENTS_DAYTONA_SNAPSHOT:-}
+      FORGE_ENVIRONMENTS_DAYTONA_TARGET: ${FORGE_ENVIRONMENTS_DAYTONA_TARGET:-}
+      FORGE_ENVIRONMENTS_DAYTONA_POLL_INTERVAL: ${FORGE_ENVIRONMENTS_DAYTONA_POLL_INTERVAL:-}
+    volumes:
+      - environments-data:/data
+    ports:
+      - "127.0.0.1:8099:8080"
+      - "127.0.0.1:9109:9090"
+
   # Queues reactor deliveries. Subscribers consume and acknowledge here. The
   # fixed hostname keeps the node name, and so its data, across recreation.
   rabbitmq:
@@ -271,8 +295,8 @@ services:
       FORGE_MANAGEMENT_CONNECTOR_INSECURE: "true"
       FORGE_MANAGEMENT_CONNECTOR_ADMIN_TOKEN: ${FORGE_BROKER_ADMIN_TOKEN:?set in .env}
       FORGE_MANAGEMENT_MACHINE_CHECKOUT_PROXY_URL: ${FORGE_MANAGEMENT_MACHINE_CHECKOUT_PROXY_URL:-}
-      # Registered in the broker at startup, for the proxy, repositories and
-      # issues, checkouts, actions and reactor.
+      # Registered in the broker at startup, for the proxy, repositories,
+      # issues, checkouts, actions, reactor and environments.
       FORGE_MANAGEMENT_PROXY_TOKEN: ${FORGE_PROXY_TOKEN:?set in .env}
       FORGE_MANAGEMENT_REPOSITORIES_CONNECTOR_TOKEN: ${FORGE_REPOSITORIES_CONNECTOR_TOKEN:?set in .env}
       FORGE_MANAGEMENT_REPOSITORIES_ADDRESS: repositories:9090
@@ -291,6 +315,7 @@ services:
       FORGE_MANAGEMENT_REACTOR_ADDRESS: reactor:9090
       FORGE_MANAGEMENT_REACTOR_INSECURE: "true"
       FORGE_MANAGEMENT_REACTOR_TOKEN: ${FORGE_REACTOR_TOKEN:?set in .env}
+      FORGE_MANAGEMENT_ENVIRONMENTS_CONNECTOR_TOKEN: ${FORGE_ENVIRONMENTS_CONNECTOR_TOKEN:?set in .env}
     ports:
       - "127.0.0.1:8083:8080"
       - "127.0.0.1:9093:9090"
@@ -310,5 +335,6 @@ volumes:
   search-data:
   agents-data:
   chat-data:
+  environments-data:
   checkouts-data:
     name: ${FORGE_CHECKOUTS_DATA_VOLUME:-${COMPOSE_PROJECT_NAME}_checkouts-data}

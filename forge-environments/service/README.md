@@ -1,26 +1,107 @@
 # forge-environments service
 
-Authenticated gRPC and REST API for rented compute and native forge
+Authenticated gRPC and REST service for rented compute and native forge
 environments, generated from
 [one protobuf definition](proto/forge/environments/v1/environments.proto).
-Package `environmentspb` holds the generated bindings and package `api` exposes
-`forge-environments/library/environments` and
-`forge-environments/library/native` through `forge-core/servicekit`. The
-service command and deployment configuration are future work.
-
-From this directory:
+Requires Go 1.27 and a Unix host. From this directory:
 
 ```sh
-buf generate
+go build -o /tmp/forge-environments-service ./cmd/forge-environments-service
+gofmt -l .
 go mod tidy -diff
-go build ./...
 go vet ./...
 go test -race ./...
 ```
 
-The root Buf workspace supplies protobuf dependencies and lint rules. The
-module uses relative replacements for `forge-environments/library`,
-`forge-core/forgeapi` and `forge-core/servicekit`.
+The module uses relative replacements for `forge-environments/library`,
+`forge-connector/library`, `forge-core/forgeapi` and `forge-core/servicekit`;
+keep the repository layout. Tests use fake Daytona and GitHub upstreams with a
+real connector proxy; no real secrets or vendor rentals are needed.
+
+## Run
+
+Start in safe mode (no rental vendor, no connector; useful for auth, transport
+and non-vendor checks):
+
+```sh
+openssl rand -hex 32 > service-token
+chmod 600 service-token
+/tmp/forge-environments-service --token-file service-token --data-dir ./environments-data
+```
+
+In safe mode, both authenticated transports start, native environment calls
+return `NOT_FOUND` until a connector is configured, and rented resource calls
+return `NOT_FOUND` until a vendor is enabled.
+
+Enable native repository environments through `forge-connector` by supplying
+`--connector-url http://127.0.0.1:8081` and `--connector-token-file connector-token`.
+The connector supplies authenticated forge sessions on every native RPC, so this
+service never handles forge tokens.
+
+Enable the Daytona rental provider with `--vendor daytona` and an operator-supplied
+API key from a secret file or environment variable (for example a mounted
+`daytona_api_key` file or a named variable):
+
+```sh
+/tmp/forge-environments-service \
+  --token-file service-token \
+  --data-dir ./environments-data \
+  --vendor daytona \
+  --daytona-api-key-file /run/secrets/daytona_api_key
+```
+
+The service never reads Vault directly and never accepts raw credentials as CLI
+flags. Supplying `--vendor daytona` without a readable API key, or passing
+`--daytona-*` flags without `--vendor daytona`, fails startup cleanly without
+echoing secret values.
+
+All environment names below have the prefix `FORGE_ENVIRONMENTS_`. Flags
+override environment values. Token and key `*_ENV` settings name environment
+variables, not secret values; choose one source (`*-file` or `*-env`) per
+secret. Service and connector tokens are reread on each request for rotation;
+the Daytona API key is read at startup.
+
+| Flag                         | Environment suffix         | Default                                       |
+| ---------------------------- | -------------------------- | --------------------------------------------- |
+| `--data-dir`                 | `DATA_DIR`                 | `./environments-data`                         |
+| `--http-listen`              | `HTTP_LISTEN`              | `127.0.0.1:8099`                              |
+| `--grpc-listen`              | `GRPC_LISTEN`              | `127.0.0.1:9109`                              |
+| `--token-file`               | `TOKEN_FILE`               | none                                          |
+| `--token-env`                | `TOKEN_ENV`                | variable `FORGE_ENVIRONMENTS_TOKEN`           |
+| `--connector-url`            | `CONNECTOR_URL`            | none (native sources disabled)                |
+| `--connector-token-file`     | `CONNECTOR_TOKEN_FILE`     | none                                          |
+| `--connector-token-env`      | `CONNECTOR_TOKEN_ENV`      | variable `FORGE_ENVIRONMENTS_CONNECTOR_TOKEN` |
+| `--request-timeout`          | `REQUEST_TIMEOUT`          | `5m`                                          |
+| `--vendor`                   | `VENDOR`                   | none (safe mode); supported: `daytona`        |
+| `--daytona-api-key-file`     | `DAYTONA_API_KEY_FILE`     | none                                          |
+| `--daytona-api-key-env`      | `DAYTONA_API_KEY_ENV`      | variable `FORGE_ENVIRONMENTS_DAYTONA_API_KEY` |
+| `--daytona-api-url`          | `DAYTONA_API_URL`          | `https://app.daytona.io/api`                  |
+| `--daytona-org-id`           | `DAYTONA_ORG_ID`           | none                                          |
+| `--daytona-snapshot`         | `DAYTONA_SNAPSHOT`         | vendor default                                |
+| `--daytona-target`           | `DAYTONA_TARGET`           | vendor default                                |
+| `--daytona-auto-stop-minutes`| `DAYTONA_AUTO_STOP_MINUTES`| vendor default (`15`); `0` disables auto-stop |
+| `--daytona-poll-interval`    | `DAYTONA_POLL_INTERVAL`    | `2s`                                          |
+| `--daytona-ready-timeout`    | `DAYTONA_READY_TIMEOUT`    | `5m`                                          |
+| `--daytona-demo-ttl`         | `DAYTONA_DEMO_TTL`         | `1h` (`1s` to `24h`)                          |
+| `--reclaim-poll-interval`    | `RECLAIM_POLL_INTERVAL`    | `1m`                                          |
+| `--reclaim-retry-interval`   | `RECLAIM_RETRY_INTERVAL`   | `30s`                                         |
+| `--reclaim-shutdown-timeout` | `RECLAIM_SHUTDOWN_TIMEOUT` | `5s`                                          |
+
+## Persistent state and expiration cleanup
+
+The data directory (`--data-dir`, `/data` in the container) holds
+`environments.json` and `store.lock`. Metadata updates use private files, fsync
+and atomic rename on a local filesystem supporting `flock`; run one service
+instance per directory. Keep the directory private.
+
+On startup, the broker recovers any interrupted transient states as `failed`
+while retaining provider handles, demo handles and expiration deadlines. The
+background expiration reclaimer immediately sweeps overdue on-demand resources,
+then wakes as future deadlines arrive. Failed cleanups retain their handles and
+retry on `--reclaim-retry-interval`. On `SIGINT`/`SIGTERM`, the HTTP/gRPC
+servers drain for up to five seconds and any in-flight cleanup drains for up to
+`--reclaim-shutdown-timeout` before exiting cleanly without starting new
+deletions.
 
 ## Authentication
 
@@ -61,8 +142,9 @@ Rented resources are selected by vendor and opaque resource ID. Stable and
 on-demand resources share create, inspect, stop, restart and delete operations.
 Stable resources have no expiration; on-demand expiration is optional. When a
 deadline is reached, new workloads, demos and restarts are rejected; inspection,
-stop and deletion remain available. Expiration does not promise automatic
-cleanup, so callers should delete resources when finished. Vendor capabilities
+stop and deletion remain available. The service reclaims expired on-demand
+resources automatically (and resumes cleanup after restarts), while callers
+should still delete resources explicitly when finished. Vendor capabilities
 may limit operations. State and observation may differ during transitions.
 
 Workloads run argv directly on a running, unexpired resource. Environment and
@@ -102,3 +184,36 @@ upstream errors, input payloads and credentials are never echoed:
 - `DEADLINE_EXCEEDED` (504): request or workload timeout.
 - `UNAVAILABLE` (503): upstream provider, source loader or forge availability failure.
 - `INTERNAL` (500): other unexpected failures.
+
+REST and gRPC request bodies are capped at 1 MiB. Listeners use plaintext;
+terminate TLS at a reverse proxy or gateway for remote access.
+
+## Docker
+
+Build from the repository root:
+
+```sh
+docker build -f forge-environments/service/Dockerfile -t forge-environments-service .
+docker run -p 127.0.0.1:8099:8080 -p 127.0.0.1:9109:9090 \
+  -v environments-data:/data -e FORGE_ENVIRONMENTS_TOKEN forge-environments-service
+```
+
+The image uses distroless static with CA certificates, runs as UID 65532,
+listens on 8080 (REST) and 9090 (gRPC) and stores metadata in `/data`. Mount
+operator secret files read-only (for example `-v ./daytona_api_key:/run/secrets/daytona_api_key:ro`
+with `FORGE_ENVIRONMENTS_VENDOR=daytona` and
+`FORGE_ENVIRONMENTS_DAYTONA_API_KEY_FILE=/run/secrets/daytona_api_key`).
+
+## Regenerate
+
+Generated files are committed in `environmentspb/`. To regenerate, install
+[buf](https://buf.build/docs/installation) 1.74.0 and Go, then run from this
+folder:
+
+```sh
+buf generate
+go vet ./...
+go test ./...
+```
+
+CI fails when the generated code is out of date.

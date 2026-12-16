@@ -160,6 +160,8 @@ See the [pairing handoff](../../forge-chat/service/machines.md#checkout-access-h
 | `--changes-connector-token-env`       | `FORGE_MANAGEMENT_CHANGES_CONNECTOR_TOKEN_ENV`       | `FORGE_MANAGEMENT_CHANGES_CONNECTOR_TOKEN`, if set, when connected      |
 | `--review-connector-token-file`       | `FORGE_MANAGEMENT_REVIEW_CONNECTOR_TOKEN_FILE`       | none                                                                    |
 | `--review-connector-token-env`        | `FORGE_MANAGEMENT_REVIEW_CONNECTOR_TOKEN_ENV`        | `FORGE_MANAGEMENT_REVIEW_CONNECTOR_TOKEN`, if set, when connected       |
+| `--environments-connector-token-file` | `FORGE_MANAGEMENT_ENVIRONMENTS_CONNECTOR_TOKEN_FILE` | none                                                                    |
+| `--environments-connector-token-env`  | `FORGE_MANAGEMENT_ENVIRONMENTS_CONNECTOR_TOKEN_ENV`  | `FORGE_MANAGEMENT_ENVIRONMENTS_CONNECTOR_TOKEN`, if set, when connected |
 | `--issues-address`                    | `FORGE_MANAGEMENT_ISSUES_ADDRESS`                    | none                                                                    |
 | `--issues-token-file`                 | `FORGE_MANAGEMENT_ISSUES_TOKEN_FILE`                 | none                                                                    |
 | `--issues-token-env`                  | `FORGE_MANAGEMENT_ISSUES_TOKEN_ENV`                  | `FORGE_MANAGEMENT_ISSUES_TOKEN` when connected                          |

@@ -20,6 +20,7 @@ sinterguild/app/out
 **/reactor-data
 **/agents-data
 **/chat-data
+**/environments-data
 **/worker-data
 
 # Explorer importer staging and browser reports are not production assets.

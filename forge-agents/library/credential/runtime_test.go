@@ -309,3 +309,86 @@ func TestRemoveKeyAfterProviderRemoval(t *testing.T) {
 		t.Fatal(s)
 	}
 }
+
+func TestSharedKeyEnvClientsRemainIsolated(t *testing.T) {
+	root := filepath.Join(t.TempDir(), "private")
+	env := map[string]string{"GEMINI_API_KEY": good + "-deploy", "OPENAI_API_KEY": good + "-openai"}
+	r, err := credential.Open(root, map[string]credential.Client{
+		"agy":    {KeyEnv: "GEMINI_API_KEY", Provider: provider{}},
+		"codex":  {KeyEnv: "OPENAI_API_KEY", Provider: provider{}, Account: true},
+		"gemini": {KeyEnv: "GEMINI_API_KEY", Provider: provider{}},
+	}, func(name string) string { return env[name] })
+	if err != nil {
+		t.Fatal(err)
+	}
+	op := credential.WithCaller(t.Context(), credential.Caller{Operator: true, Subscriber: "alice"})
+
+	list, err := r.ListScope(op, "")
+	if err != nil || len(list) != 3 {
+		t.Fatalf("ListScope shared: %+v %v", list, err)
+	}
+	if list[0].Client != "agy" || !list[0].CanSaveKey || list[0].CanSignIn || !list[0].DeploymentKey || list[0].State != credential.Ready ||
+		list[1].Client != "codex" || !list[1].CanSaveKey || !list[1].CanSignIn || list[1].State != credential.Ready ||
+		list[2].Client != "gemini" || !list[2].CanSaveKey || list[2].CanSignIn || !list[2].DeploymentKey || list[2].State != credential.Ready {
+		t.Fatalf("unexpected shared capabilities: %+v", list)
+	}
+
+	if err := r.SaveKey(op, "agy", good+"-agy-saved"); err != nil {
+		t.Fatal(err)
+	}
+	if err := r.SaveKey(op, "gemini", good+"-gemini-saved"); err != nil {
+		t.Fatal(err)
+	}
+
+	agyBind, err := r.Bind(op, "agy", "")
+	if err != nil || agyBind.Source != credential.Saved {
+		t.Fatalf("agy bind: %+v %v", agyBind, err)
+	}
+	gemBind, err := r.Bind(op, "gemini", "")
+	if err != nil || gemBind.Source != credential.Saved {
+		t.Fatalf("gemini bind: %+v %v", gemBind, err)
+	}
+
+	agyLaunch, err := r.Prepare(op, "agy", "agent-1", agyBind)
+	if err != nil || !slices.Contains(agyLaunch.Env, "GEMINI_API_KEY="+good+"-agy-saved") {
+		t.Fatalf("agy launch env: %v %v", agyLaunch.Env, err)
+	}
+	gemLaunch, err := r.Prepare(op, "gemini", "agent-1", gemBind)
+	if err != nil || !slices.Contains(gemLaunch.Env, "GEMINI_API_KEY="+good+"-gemini-saved") {
+		t.Fatalf("gemini launch env: %v %v", gemLaunch.Env, err)
+	}
+	if homeOf(agyLaunch.Env) == "" || homeOf(agyLaunch.Env) == homeOf(gemLaunch.Env) {
+		t.Fatalf("session homes collided: agy=%q gemini=%q", homeOf(agyLaunch.Env), homeOf(gemLaunch.Env))
+	}
+
+	// Removing agy's saved key must not affect gemini's saved key or fall back to deployment.
+	if err := r.RemoveKey(op, "agy"); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := r.Prepare(op, "agy", "agent-1", agyBind); !errors.Is(err, credential.ErrUnavailable) {
+		t.Fatalf("removed agy key fell back: %v", err)
+	}
+	if _, err := r.Prepare(op, "gemini", "agent-1", gemBind); err != nil {
+		t.Fatalf("removing agy key affected gemini: %v", err)
+	}
+
+	// Account scope reports key-only clients as unsupported while preserving account-capable clients.
+	acct, err := r.ListScope(op, credential.Account)
+	if err != nil || len(acct) != 3 {
+		t.Fatalf("ListScope account: %+v %v", acct, err)
+	}
+	if acct[0].Client != "agy" || acct[0].CanSignIn || acct[0].Source != "" || acct[0].State != credential.Attention ||
+		acct[1].Client != "codex" || !acct[1].CanSignIn || acct[1].Source != credential.Account || acct[1].State != credential.Missing ||
+		acct[2].Client != "gemini" || acct[2].CanSignIn || acct[2].Source != "" || acct[2].State != credential.Attention {
+		t.Fatalf("unexpected account capabilities: %+v", acct)
+	}
+}
+
+func homeOf(env []string) string {
+	for _, kv := range env {
+		if home, ok := strings.CutPrefix(kv, "HOME="); ok {
+			return home
+		}
+	}
+	return ""
+}

@@ -11,6 +11,7 @@ Runs the whole stack with Docker Compose: the
 [symbols service](../../forge-symbols/service/), the
 [search service](../../forge-search/service/), the
 [agents service](../../forge-agents/service/), the [chat service](../../forge-chat/service/), the
+[environments service](../../forge-environments/service/), the
 [reactor service](../../forge-reactor/service/) with RabbitMQ and the
 [management interface](../../forge-tools-management/). The
 [SinterGuild app](../../sinterguild/app/) connects forge onboarding and chat
@@ -72,12 +73,14 @@ updating this example. It never changes existing values.
 | `FORGE_AGENTS_TOKEN`                 | Authenticates agents REST/gRPC callers.                          |
 | `FORGE_AGENTS_DELEGATION_TOKEN`      | Lets Forge Chat assert verified operator and subscriber access to Agents. |
 | `FORGE_CHAT_TOKEN`                   | Grants shared chat access. Account chats also require the subscriber credential. |
+| `FORGE_ENVIRONMENTS_CONNECTOR_TOKEN` | Lets environments access native forge environments through the proxy. |
+| `FORGE_ENVIRONMENTS_TOKEN`           | Authenticates environments REST/gRPC callers.                    |
 | `FORGE_REACTOR_TOKEN`                | Authenticates reactor REST/gRPC callers and management.          |
 | `FORGE_REACTOR_CONNECTOR_TOKEN`      | Lets the reactor poll branches and register webhooks.            |
 | `FORGE_REACTOR_RABBITMQ_PASSWORD`    | RabbitMQ password of user `reactor`, for the reactor and you.    |
 | `FORGE_REACTOR_WEBHOOK_SECRET`       | Signs webhooks for the example source in `reactor.json`.         |
 
-At startup, management registers the proxy, repositories, issues, checkouts, actions and reactor
+At startup, management registers the proxy, repositories, issues, checkouts, actions, reactor and environments
 tokens in the broker. To rotate any secret except `FORGE_BROKER_KEY` and
 `FORGE_REACTOR_RABBITMQ_PASSWORD`, change it in `.env` and run
 `docker compose up -d` again. The RabbitMQ password is set only when its volume
@@ -117,7 +120,7 @@ To skip the manual steps, set `GITHUB_TOKEN` or `FORGEJO_TOKEN` before
 
 ## Notes
 
-- Management, checkouts, actions, explorer, pipeprint, symbols, search, agents, the reactor and RabbitMQ are reachable from the host, on `127.0.0.1`. The other
+- Management, checkouts, actions, explorer, pipeprint, symbols, search, agents, environments, the reactor and RabbitMQ are reachable from the host, on `127.0.0.1`. The other
   services talk over the Compose network in plaintext; use TLS endpoints
   for remote access.
 - All operators see what the connected accounts can see. Management grants
@@ -160,9 +163,10 @@ in `.env`; see the [upgrade instructions](../../forge-checkouts/service/README.m
 
 ## Clean up
 
-`down -v` deletes the broker tokens and all checkout files, including retained
-checkouts and uncommitted work. Remove checkouts through their API first to
-apply cleanup protections:
+`down -v` deletes the broker tokens, `environments-data` and all checkout files,
+including retained checkouts and uncommitted work. Remove checkouts and any live
+rented environments through their APIs first so cleanup protections apply and
+vendor rentals are released:
 
 ```sh
 docker compose down -v
@@ -370,3 +374,73 @@ change `.env`, then run:
 docker compose exec rabbitmq rabbitmqctl change_password reactor "<new password>"
 docker compose up -d
 ```
+
+## Environments
+
+The environments API listens on `127.0.0.1:8099` (REST) and `127.0.0.1:9109`
+(gRPC), authenticated with `FORGE_ENVIRONMENTS_TOKEN`. It stores rental metadata
+and expiration deadlines in the `environments-data` volume (mounted at `/data`)
+and reaches native forge environments through the proxy with
+`FORGE_ENVIRONMENTS_CONNECTOR_TOKEN`. See its
+[configuration and API reference](../../forge-environments/service/README.md).
+
+By default, the service starts in **safe mode** with no rental vendor or paid
+credentials configured: native forge endpoints work through the connector
+(GitHub is supported; GitLab and Forgejo return `501 UNIMPLEMENTED`), and rented
+resource calls return `404` until a vendor is enabled.
+
+### Simulated CI coverage vs. optional live validation
+
+- **Simulated coverage (no vendor key):**
+  `sh scripts/tests/environments-integration-test.sh` builds and runs the real
+  `forge-environments-service` binary against a disposable local fake Daytona
+  and fake connector upstream
+  ([scripts/testdata/environments/fake_upstream.go](../../scripts/testdata/environments/fake_upstream.go)).
+  It exercises authorization, native forge handling, an on-demand rental with a
+  deadline, staging and running a build/test workload, starting an HTTP service,
+  fetching its temporary demo link, revoking demo access, deleting the rental
+  and cleaning up on failure — with no paid VM, live model or public endpoint.
+- **Optional live Daytona validation (operator-supplied key):**
+  Normal full-stack operation never requires a Daytona key. To validate a real
+  workload separately, set `FORGE_ENVIRONMENTS_VENDOR=daytona` and
+  `FORGE_ENVIRONMENTS_DAYTONA_API_KEY=<your key>` (plus any optional
+  `FORGE_ENVIRONMENTS_DAYTONA_*` settings) in `.env`, then recreate the service:
+
+```sh
+docker compose up -d environments
+```
+
+You can run the scripted agent journey against the configured service (its
+`EXIT` trap deletes the demo and rental even if a step fails):
+
+```sh
+FORGE_ENVIRONMENTS_TEST_VENDOR=daytona \
+  FORGE_ENVIRONMENTS_TEST_TOKEN=$(sed -n 's/^FORGE_ENVIRONMENTS_TOKEN=//p' .env) \
+  ../../scripts/environments-integration-test.sh
+```
+
+Or exercise the API directly with `curl` and release the rental explicitly when
+finished:
+
+```sh
+AUTH="Authorization: Bearer $(sed -n 's/^FORGE_ENVIRONMENTS_TOKEN=//p' .env)"
+DEADLINE=$(date -u -d '+15 minutes' +%Y-%m-%dT%H:%M:%SZ)
+
+# Provision an on-demand rental with a deadline.
+ID=$(jq -n --arg d "$DEADLINE" \
+  '{vendor:"daytona",segment:"SEGMENT_ON_DEMAND",spec:{name:"manual-check"},expiresAt:$d}' |
+  curl -fsS -H "$AUTH" -H 'Content-Type: application/json' \
+    http://127.0.0.1:8099/v1/resources -d @- | jq -er '.resource.id')
+
+# Run a small build/test workload.
+curl -fsS -H "$AUTH" -H 'Content-Type: application/json' \
+  "http://127.0.0.1:8099/v1/resources/$ID:runWorkload" \
+  -d '{"command":["sh","-c","echo build-ok"],"timeout":"30s"}'
+
+# Release the rental (and any demos on it) when finished.
+curl -fsS -H "$AUTH" -X DELETE "http://127.0.0.1:8099/v1/resources/$ID"
+```
+
+Always delete live rentals through `DELETE /v1/resources/<id>` before running
+`docker compose down -v` or `scripts/fullstack.sh clear`; removing the volume
+deletes local tracking state without deleting remote vendor sandboxes.

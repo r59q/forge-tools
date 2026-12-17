@@ -23,7 +23,7 @@ func Handler(assets fs.FS, api http.Handler, agents *AgentProxy, token forgeauth
 	routes.Handle("GET "+chatMachines, api)
 	agents.routes(routes, token)
 	agents.setupRoutes(routes, token)
-	agents.Delegation.inviteRoutes(routes, token)
+	agents.Delegation.subscriberRoutes(routes, token)
 	routes.HandleFunc("GET /{$}", func(w http.ResponseWriter, r *http.Request) {
 		asset(w, r, assets, files, "index.html")
 	})
@@ -52,6 +52,10 @@ func machineRoutes(api, other http.Handler) http.Handler {
 		clean := path.Clean(r.URL.Path)
 		chat := strings.HasPrefix(clean, chatMachines) || strings.HasPrefix(r.URL.Path, chatMachines)
 		if !chat && !machinePath(r.URL.Path) && !machinePath(clean) {
+			if clean != r.URL.Path && subscriberPath(clean) {
+				http.NotFound(w, r)
+				return
+			}
 			other.ServeHTTP(w, r)
 			return
 		}
@@ -75,6 +79,10 @@ func machineRoutes(api, other http.Handler) http.Handler {
 
 func machinePath(p string) bool {
 	return strings.HasPrefix(p, "/v1/machines") || strings.HasPrefix(p, "/v1/machine-enrollments")
+}
+
+func subscriberPath(p string) bool {
+	return p == "/v1/subscribers" || strings.HasPrefix(p, "/v1/subscriber-invites")
 }
 
 const chatMachines = "/v1/chat-machines"

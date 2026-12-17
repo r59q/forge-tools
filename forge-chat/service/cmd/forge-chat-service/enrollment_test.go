@@ -76,7 +76,11 @@ func TestSubscriberProofConsumersShareLiveRegistry(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	for proof, want := range map[string]string{legacy: "Legacy_1", token: "New-2"} {
+	directID, directToken, err := d.Subscribers.Enroll(t.Context(), "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	for proof, want := range map[string]string{legacy: "Legacy_1", token: "New-2", directToken: directID} {
 		checkForwardedSubject(t, handler, subjects, proof, want)
 	}
 	contents, err := os.ReadFile(files.subscribers)

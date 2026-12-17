@@ -8,6 +8,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/grpc-ecosystem/grpc-gateway/v2/runtime"
 	"github.com/r59q/forge-tools/forge-core/forgeapi/forgeauth"
 	"github.com/r59q/forge-tools/forge-core/servicekit"
 	"github.com/r59q/forge-tools/forge-issues/library/issues"
@@ -23,36 +24,55 @@ type Server struct {
 	pb.UnimplementedManagementServiceServer
 	client  *management.Client
 	token   forgeauth.Credentials
+	gateway forgeauth.Credentials
 	timeout time.Duration
 	views   views
 }
 
+// Option configures optional Server behavior.
+type Option func(*Server)
+
+// WithGatewayToken configures the dedicated bearer credential that unlocks
+// verified gateway user identity headers on REST and gRPC requests.
+func WithGatewayToken(token forgeauth.Credentials) Option {
+	return func(s *Server) {
+		s.gateway = token
+	}
+}
+
 // New constructs a server with a rotating operator credential source and a
 // positive request timeout. This token must differ from backend credentials.
-func New(client *management.Client, token forgeauth.Credentials, timeout time.Duration) (*Server, error) {
+func New(client *management.Client, token forgeauth.Credentials, timeout time.Duration, opts ...Option) (*Server, error) {
 	if client == nil || token == nil || timeout <= 0 {
 		return nil, errors.New("management API: invalid configuration")
 	}
 
-	return &Server{client: client, token: token, timeout: timeout, views: parseViews()}, nil
+	s := &Server{client: client, token: token, timeout: timeout, views: parseViews()}
+	for _, opt := range opts {
+		if opt != nil {
+			opt(s)
+		}
+	}
+
+	return s, nil
 }
 
 // call authorizes the request and runs fn with the request timeout. Errors
 // carry only a status code.
 func call[T any](s *Server, ctx context.Context, fn func(context.Context) (*T, error)) (*T, error) {
-	return servicekit.Call(ctx, servicekit.RPC[*management.Client]{
-		Timeout: s.timeout,
-		Token:   s.token,
-		Client:  s.managementClient,
-		Code:    code,
-	}, func(ctx context.Context, _ *management.Client) (*T, error) {
-		return fn(ctx)
-	})
-}
+	ctx, cancel := context.WithTimeout(ctx, s.timeout)
+	defer cancel()
 
-// managementClient returns the client every RPC uses.
-func (s *Server) managementClient(context.Context) (*management.Client, error) {
-	return s.client, nil
+	if err := s.authorized(ctx); err != nil {
+		return nil, err
+	}
+
+	result, err := fn(ctx)
+	if err != nil {
+		return nil, servicekit.Status(code(err))
+	}
+
+	return result, nil
 }
 
 // code maps management errors, then context errors, to a status code.
@@ -216,9 +236,10 @@ const contentSecurityPolicy = "default-src 'none'; style-src 'self'; frame-ances
 	"base-uri 'none'; form-action 'self'"
 
 // HTTP registers the generated REST endpoints and the web UI. REST accepts
-// Bearer auth; the UI uses HTTP Basic with username operator and the operator
-// token as password. Authorization is the sole credential header accepted.
-// Cross-origin browser requests that change state are rejected.
+// the operator bearer or, when configured, the dedicated gateway bearer with
+// verified user identity headers. The UI uses HTTP Basic with username
+// operator and the operator token as password. Cross-origin browser requests
+// that change state are rejected.
 func (s *Server) HTTP(ctx context.Context) (http.Handler, error) {
 	rest := servicekit.NewMux(true)
 	if err := pb.RegisterManagementServiceHandlerServer(ctx, rest, s); err != nil {
@@ -240,7 +261,15 @@ func (s *Server) HTTP(ctx context.Context) (http.Handler, error) {
 			return
 		}
 
-		rest.ServeHTTP(w, r)
+		authCtx, err := s.authenticate(r.Context(), requestMetadata(r.Header))
+		if err != nil {
+			_, marshaler := runtime.MarshalerForRequest(rest, r)
+			runtime.HTTPError(r.Context(), rest, marshaler, w, r, err)
+
+			return
+		}
+
+		rest.ServeHTTP(w, r.WithContext(authCtx))
 	}))
 
 	return servicekit.Secure(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {

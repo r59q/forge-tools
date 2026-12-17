@@ -21,10 +21,10 @@ import (
 type remoteConnector struct {
 	client   brokerpb.BrokerServiceClient
 	token    forgeauth.Credentials
-	operator forgeauth.Credentials
+	excluded []forgeauth.Credentials
 }
 
-func (s settings) connector(ctx context.Context, operator forgeauth.Credentials) (*remoteConnector, func(), error) {
+func (s settings) connector(ctx context.Context, excluded ...forgeauth.Credentials) (*remoteConnector, func(), error) {
 	if s.connectorAddress == "" {
 		return nil, func() {}, nil
 	}
@@ -33,7 +33,7 @@ func (s settings) connector(ctx context.Context, operator forgeauth.Credentials)
 	if s.connectorTokenFile != "" {
 		token = forgeauth.FileToken(s.connectorTokenFile)
 	}
-	if _, err := secondToken(ctx, "connector admin", token, operator); err != nil {
+	if _, err := secondToken(ctx, "connector admin", token, excluded...); err != nil {
 		return nil, nil, err
 	}
 
@@ -47,7 +47,7 @@ func (s settings) connector(ctx context.Context, operator forgeauth.Credentials)
 		return nil, nil, errors.New("cannot initialize connector connection")
 	}
 
-	return &remoteConnector{client: brokerpb.NewBrokerServiceClient(conn), token: token, operator: operator}, func() { _ = conn.Close() }, nil
+	return &remoteConnector{client: brokerpb.NewBrokerServiceClient(conn), token: token, excluded: excluded}, func() { _ = conn.Close() }, nil
 }
 
 // brokerCall calls one broker RPC.
@@ -56,7 +56,7 @@ type brokerCall[T any] func(context.Context, brokerpb.BrokerServiceClient) (*T, 
 // invoke sends the admin token, rereading it for rotation, and maps status
 // codes back to broker errors. Responses are never logged.
 func invoke[T any](ctx context.Context, c *remoteConnector, fn brokerCall[T]) (*T, error) {
-	token, err := secondToken(ctx, "connector admin", c.token, c.operator)
+	token, err := secondToken(ctx, "connector admin", c.token, c.excluded...)
 	if err != nil {
 		return nil, err
 	}

@@ -137,6 +137,8 @@ See the [pairing handoff](../../forge-chat/service/machines.md#checkout-access-h
 | `--grpc-listen`                       | `FORGE_MANAGEMENT_GRPC_LISTEN`                       | `127.0.0.1:9093`                                                        |
 | `--token-file`                        | `FORGE_MANAGEMENT_TOKEN_FILE`                        | none                                                                    |
 | `--token-env`                         | `FORGE_MANAGEMENT_TOKEN_ENV`                         | `FORGE_MANAGEMENT_TOKEN`                                                |
+| `--gateway-token-file`                | `FORGE_MANAGEMENT_GATEWAY_TOKEN_FILE`                | none (disabled)                                                         |
+| `--gateway-token-env`                 | `FORGE_MANAGEMENT_GATEWAY_TOKEN_ENV`                 | none (disabled)                                                         |
 | `--connector-address`                 | `FORGE_MANAGEMENT_CONNECTOR_ADDRESS`                 | none                                                                    |
 | `--connector-admin-token-file`        | `FORGE_MANAGEMENT_CONNECTOR_ADMIN_TOKEN_FILE`        | none                                                                    |
 | `--connector-admin-token-env`         | `FORGE_MANAGEMENT_CONNECTOR_ADMIN_TOKEN_ENV`         | `FORGE_MANAGEMENT_CONNECTOR_ADMIN_TOKEN` when connected                 |
@@ -177,10 +179,11 @@ Flags override environment settings. Choose one file or environment token
 source for each credential. Token environment settings name a variable;
 they do not contain a token value. Service client tokens are read at
 startup; all other tokens are reread for every request.
-The operator token must differ from the backend tokens; matching values are
-rejected at startup and after rotation. Invalid settings fail startup
-without echoing input. Backends are contacted per request, so a stopped
-backend shows a failure rather than an unconfigured state.
+The operator and gateway tokens must differ from each other and from the
+backend and connector tokens; matching values are rejected at startup and
+after rotation. Invalid settings fail startup without echoing input. Backends
+are contacted per request, so a stopped backend shows a failure rather than an
+unconfigured state.
 
 Backend gRPC uses TLS and system trust roots by default. Set the
 `--*-insecure=true` flags only on a trusted local network, because the
@@ -208,7 +211,27 @@ requests for up to five seconds.
 
 The [proto](proto/forge/management/v1/management.proto) defines
 `forge.management.v1.ManagementService` and is the source of truth. Every RPC
-needs `Authorization: Bearer <operator token>`.
+needs `Authorization: Bearer <operator token>`, or (when configured) the
+dedicated gateway bearer with verified user identity headers.
+
+### Gateway user identity
+
+When `--gateway-token-file` or `--gateway-token-env` is configured, REST
+(`/v1/...`) and gRPC endpoints also accept verified user identity assertions
+from a trusted gateway presenting:
+
+- `Authorization: Bearer <gateway token>`
+- `X-Forge-User-Id: <user_id>` — single nonempty value matching `[A-Za-z0-9_-]{1,64}`
+- `X-Forge-User-Role: admin|member` — single lowercase value (`admin` or `member`)
+
+`admin` is authorized for management RPCs; `member` is rejected with
+`PERMISSION_DENIED` (HTTP 403). Missing, empty, malformed, or duplicate
+identity or `Authorization` headers are rejected without leaking details.
+Requests authenticated with the operator bearer ignore `X-Forge-User-Id` and
+`X-Forge-User-Role`. Requests without the dedicated gateway bearer (including
+HTTP Basic browser routes and `Grpc-Metadata-*` headers) never trust identity
+headers. Leave both gateway token settings unset to disable gateway identity
+authentication.
 
 | RPC                   | REST endpoint                                                            |
 | --------------------- | ------------------------------------------------------------------------ |
@@ -230,8 +253,11 @@ The browser routes use HTTP Basic authentication: `GET /`, `GET /issues`
 with the same query as `ListIssues`, `GET /connections`,
 `POST /connections`, and `POST /connections/{id}/test`, `/credential` and
 `/delete`, `GET /webhooks`, `POST /webhooks`, `POST /webhooks/{id}/rotate`
-and `/delete`, and `GET /events` and `GET /events/{id}`. REST and gRPC ignore
-forwarded identity and `Grpc-Metadata-*` headers. The operator token is never rendered in HTML.
+and `/delete`, and `GET /events` and `GET /events/{id}`. Browser routes reject
+gateway authentication and identity headers; REST and gRPC ignore
+`Grpc-Metadata-*` headers and trust `X-Forge-User-Id` / `X-Forge-User-Role`
+only with the dedicated gateway bearer. The operator token is never rendered
+in HTML.
 
 ```sh
 api() { curl -fsS -H "Authorization: Bearer $(cat /tmp/management-operator-token)" "$@"; }
@@ -260,7 +286,8 @@ and `checkedAt`. There is no pagination. The backend gRPC receive limit is
 
 | Cause                                                                        | gRPC                  | HTTP |
 | ---------------------------------------------------------------------------- | --------------------- | ---- |
-| Missing, wrong or unreadable operator credential                             | `UNAUTHENTICATED`     | 401  |
+| Missing, wrong or unreadable operator/gateway credential, or invalid identity | `UNAUTHENTICATED`     | 401  |
+| Gateway user role `member` lacks management access                            | `PERMISSION_DENIED`   | 403  |
 | Bad input, such as an unknown issue scope, or the forge rejected a new token | `INVALID_ARGUMENT`    | 400  |
 | `TestConnection`: the forge rejected the stored token or was unreachable     | `FAILED_PRECONDITION` | 400  |
 | Connection not found                                                         | `NOT_FOUND`           | 404  |

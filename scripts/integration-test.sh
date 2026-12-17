@@ -50,11 +50,12 @@ FORGE_SYMBOLS_TEST_TOKEN=$(sed -n 's/^FORGE_SYMBOLS_TOKEN=//p' "$(dirname "$0")/
 
 # Agents and chat can create sessions without running a model.
 env_file="$(dirname "$0")/../examples/fullstack/.env"
-FORGE_AGENTS_TEST_TOKEN=$(sed -n 's/^FORGE_AGENTS_TOKEN=//p' "$env_file") \
+agents_token=$(sed -n 's/^FORGE_AGENTS_TOKEN=//p' "$env_file")
+FORGE_AGENTS_TEST_TOKEN=$agents_token \
   sh "$(dirname "$0")/agents-integration-test.sh"
 chat_token=$(sed -n 's/^FORGE_CHAT_TOKEN=//p' "$env_file")
 FORGE_CHAT_TEST_TOKEN=$chat_token \
-  FORGE_CHAT_TEST_AGENTS_TOKEN=$(sed -n 's/^FORGE_AGENTS_TOKEN=//p' "$env_file") \
+  FORGE_CHAT_TEST_AGENTS_TOKEN=$agents_token \
   sh "$(dirname "$0")/chat-integration-test.sh"
 
 # SinterGuild serves both APIs on one origin with the respective bearer token.
@@ -67,14 +68,33 @@ curl -fsS -H "Authorization: Bearer $chat_token" "$chat_metadata" >/dev/null || 
 
 # Check setup through SinterGuild without touching any configured provider key.
 setup_clients="$sinterguild_url/api/setup/v1/clients"
-api "$setup_clients" |
-  jq -e 'any(.clients[]; .client == "codex" and .canSaveKey)
+direct_clients=$(curl -fsS -H "Authorization: Bearer $agents_token" "http://127.0.0.1:8096/v1/clients") ||
+  fail "Agents client listing"
+proxied_clients=$(api "$setup_clients") || fail "SinterGuild operator setup listing"
+printf '%s\n' "$proxied_clients" |
+  jq -e 'any(.clients[]; .client == "agy"
+      and (.source == "environment" or .source == "saved")
+      and (.state == "ready" or .state == "needs_setup" or .state == "needs_attention")
+      and (.deploymentKey | type == "boolean")
+      and .canSaveKey and (.canSignIn | not))
+    and any(.clients[]; .client == "codex" and .canSaveKey)
     and any(.clients[]; .client == "claude" and .canSaveKey)
     and any(.clients[]; .client == "gemini" and .canSaveKey and (.canSignIn | not))' >/dev/null ||
   fail "SinterGuild operator setup"
-[ "$(curl -sS -o /dev/null -w '%{http_code}' -H "Authorization: Bearer $chat_token" \
-  -H "Origin: $sinterguild_url" -X PUT -d '{}' "$setup_clients/codex/key")" = 401 ] ||
-  fail "SinterGuild accepted a chat token for setup"
+jq -ne --argjson direct "$direct_clients" --argjson proxied "$proxied_clients" \
+  '($direct.clients | sort_by(.client)) == ($proxied.clients | sort_by(.client))' >/dev/null ||
+  fail "SinterGuild client listing diverged from Agents"
+for client_name in agy claude codex gemini; do
+  [ "$(curl -sS -o /dev/null -w '%{http_code}' -H "Authorization: Bearer $chat_token" \
+    -H "Origin: $sinterguild_url" -X PUT -d '{}' "$setup_clients/$client_name/key")" = 401 ] ||
+    fail "SinterGuild accepted a chat token for $client_name key setup"
+  [ "$(curl -sS -o /dev/null -w '%{http_code}' -H "Authorization: Bearer $chat_token" \
+    -H "Origin: $sinterguild_url" -X PUT -d '{"source":"environment"}' "$setup_clients/$client_name/source")" = 401 ] ||
+    fail "SinterGuild accepted a chat token for $client_name source setup"
+  [ "$(curl -sS -o /dev/null -w '%{http_code}' -H "Authorization: Bearer $chat_token" \
+    -H "Origin: $sinterguild_url" -X POST "$setup_clients/$client_name/sign-in/start")" = 401 ] ||
+    fail "SinterGuild accepted a chat token for $client_name sign-in setup"
+done
 echo "ok: SinterGuild operator setup and chat authorization"
 
 # Exercise enrollment authorization without issuing an invite or contacting a provider.

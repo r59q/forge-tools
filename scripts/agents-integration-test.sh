@@ -25,9 +25,16 @@ until api "$url" >/dev/null 2>&1; do
 done
 
 api "${url%/agents}/clients" |
-  jq -e 'any(.clients[]; .client == "codex" and (.deploymentKey | type == "boolean"))
+  jq -e 'any(.clients[]; .client == "agy"
+      and (.source == "environment" or .source == "saved")
+      and (.state == "ready" or .state == "needs_setup" or .state == "needs_attention")
+      and (.deploymentKey | type == "boolean")
+      and .canSaveKey == true and .canSignIn == false)
+    and any(.clients[]; .client == "codex" and (.deploymentKey | type == "boolean"))
     and any(.clients[]; .client == "claude" and .canSaveKey == true)
-    and any(.clients[]; .client == "gemini" and .canSaveKey == true and .canSignIn == false)' >/dev/null
+    and any(.clients[]; .client == "gemini" and .canSaveKey == true and .canSignIn == false)
+    and ((.clients[] | select(.client == "agy") | .deploymentKey)
+      == (.clients[] | select(.client == "gemini") | .deploymentKey))' >/dev/null
 created=$(api "$url" -d '{"client":"codex","credentialSource":"environment"}')
 root=$(echo "$created" | jq -er .id)
 echo "$created" | jq -e '.credentialSource == "environment"' >/dev/null

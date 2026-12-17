@@ -15,7 +15,7 @@ RUN NEXT_TELEMETRY_DISABLED=1 npm run build
 
 FROM node:24-alpine@sha256:8a32c8cf649a49915a66e81e7a609223c708d0adabf288ee3f4077d765542f85
 WORKDIR /app
-COPY --chown=node:node sinterguild/app/server.mjs sinterguild/app/product.mjs sinterguild/app/worker-ingress.mjs sinterguild/app/machine-setup.mjs sinterguild/app/machine-compose.yaml ./
+COPY --chown=node:node sinterguild/app/server.mjs sinterguild/app/auth-gateway.mjs sinterguild/app/product.mjs sinterguild/app/worker-ingress.mjs sinterguild/app/machine-setup.mjs sinterguild/app/machine-compose.yaml ./
 COPY --from=build --chown=node:node /src/sinterguild/app/out/ ./out/
 ENV SINTERGUILD_HOST=0.0.0.0 SINTERGUILD_PORT=8080
 USER node

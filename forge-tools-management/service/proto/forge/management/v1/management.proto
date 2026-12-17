@@ -226,6 +226,9 @@ message ListConnectionsResponse {
   // configured is false when management has no connector.
   bool configured = 1;
   repeated Connection connections = 2;
+  // machine_checkout_proxy_configured is true when management has a configured
+  // checkout proxy origin for paired machines.
+  bool machine_checkout_proxy_configured = 3;
 }
 
 // Connection is forge connection metadata. Credentials are write-only.

@@ -48,3 +48,17 @@ func TestMachineCheckoutProvisioningRequiresBrokerRestriction(t *testing.T) {
 		t.Fatalf("unexpected client after failed provisioning: %v", err)
 	}
 }
+
+func TestListConnectionsReportsMachineCheckoutProxyConfigured(t *testing.T) {
+	ctx := t.Context()
+	m, _, _ := connector(t)
+	unconfigured, err := New(Config{Connector: m}).ListConnections(ctx)
+	if err != nil || !unconfigured.Configured || unconfigured.MachineCheckoutProxyConfigured {
+		t.Fatalf("without proxy URL = %+v, %v", unconfigured, err)
+	}
+
+	configured, err := New(Config{Connector: m, MachineCheckoutProxyURL: "https://proxy.example.test"}).ListConnections(ctx)
+	if err != nil || !configured.Configured || !configured.MachineCheckoutProxyConfigured {
+		t.Fatalf("with proxy URL = %+v, %v", configured, err)
+	}
+}

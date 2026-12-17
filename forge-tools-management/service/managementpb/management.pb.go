@@ -520,10 +520,13 @@ func (*ListConnectionsRequest) Descriptor() ([]byte, []int) {
 type ListConnectionsResponse struct {
 	state protoimpl.MessageState `protogen:"open.v1"`
 	// configured is false when management has no connector.
-	Configured    bool          `protobuf:"varint,1,opt,name=configured,proto3" json:"configured,omitempty"`
-	Connections   []*Connection `protobuf:"bytes,2,rep,name=connections,proto3" json:"connections,omitempty"`
-	unknownFields protoimpl.UnknownFields
-	sizeCache     protoimpl.SizeCache
+	Configured  bool          `protobuf:"varint,1,opt,name=configured,proto3" json:"configured,omitempty"`
+	Connections []*Connection `protobuf:"bytes,2,rep,name=connections,proto3" json:"connections,omitempty"`
+	// machine_checkout_proxy_configured is true when management has a configured
+	// checkout proxy origin for paired machines.
+	MachineCheckoutProxyConfigured bool `protobuf:"varint,3,opt,name=machine_checkout_proxy_configured,json=machineCheckoutProxyConfigured,proto3" json:"machine_checkout_proxy_configured,omitempty"`
+	unknownFields                  protoimpl.UnknownFields
+	sizeCache                      protoimpl.SizeCache
 }
 
 func (x *ListConnectionsResponse) Reset() {
@@ -568,6 +571,13 @@ func (x *ListConnectionsResponse) GetConnections() []*Connection {
 		return x.Connections
 	}
 	return nil
+}
+
+func (x *ListConnectionsResponse) GetMachineCheckoutProxyConfigured() bool {
+	if x != nil {
+		return x.MachineCheckoutProxyConfigured
+	}
+	return false
 }
 
 // Connection is forge connection metadata. Credentials are write-only.
@@ -2658,12 +2668,13 @@ const file_forge_management_v1_management_proto_rawDesc = "" +
 	"\bcomments\x18\v \x01(\x05R\bcomments\x129\n" +
 	"\n" +
 	"updated_at\x18\f \x01(\v2\x1a.google.protobuf.TimestampR\tupdatedAt\"\x18\n" +
-	"\x16ListConnectionsRequest\"|\n" +
+	"\x16ListConnectionsRequest\"\xc7\x01\n" +
 	"\x17ListConnectionsResponse\x12\x1e\n" +
 	"\n" +
 	"configured\x18\x01 \x01(\bR\n" +
 	"configured\x12A\n" +
-	"\vconnections\x18\x02 \x03(\v2\x1f.forge.management.v1.ConnectionR\vconnections\"\xca\x01\n" +
+	"\vconnections\x18\x02 \x03(\v2\x1f.forge.management.v1.ConnectionR\vconnections\x12I\n" +
+	"!machine_checkout_proxy_configured\x18\x03 \x01(\bR\x1emachineCheckoutProxyConfigured\"\xca\x01\n" +
 	"\n" +
 	"Connection\x12\x0e\n" +
 	"\x02id\x18\x01 \x01(\tR\x02id\x12\x12\n" +

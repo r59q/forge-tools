@@ -26,6 +26,12 @@ func TestFailedWritesPreservePendingInvite(t *testing.T) {
 	if secret, expires, err := r.Issue(t.Context(), "another"); secret != "" || !expires.IsZero() || !errors.Is(err, ErrStorage) {
 		t.Fatal("failed issuance did not withhold invite")
 	}
+	if id, token, err := r.Enroll(t.Context(), "direct"); id != "" || token != "" || !errors.Is(err, ErrStorage) {
+		t.Fatal("failed explicit enrollment did not withhold token")
+	}
+	if id, token, err := r.Enroll(t.Context(), ""); id != "" || token != "" || !errors.Is(err, ErrStorage) {
+		t.Fatal("failed generated enrollment did not withhold token")
+	}
 
 	checkPending := func(r *Registry) {
 		t.Helper()

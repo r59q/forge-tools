@@ -1,4 +1,4 @@
-// Package subscribers issues single-use invites and verifies Forge Chat subscriber proofs.
+// Package subscribers enrolls accounts, issues single-use invites and verifies Forge Chat subscriber proofs.
 package subscribers
 
 import (
@@ -7,6 +7,7 @@ import (
 	"crypto/sha256"
 	"database/sql"
 	"encoding/base64"
+	"encoding/hex"
 	"errors"
 	"time"
 
@@ -37,6 +38,62 @@ func credential() (string, [sha256.Size]byte) {
 	_, _ = rand.Read(raw[:]) // crypto/rand.Read always fills the buffer.
 	secret := base64.RawURLEncoding.EncodeToString(raw[:])
 	return secret, sha256.Sum256([]byte(secret))
+}
+
+func generatedID() string {
+	var raw [16]byte
+	_, _ = rand.Read(raw[:]) // crypto/rand.Read always fills the buffer.
+	return "sub-" + hex.EncodeToString(raw[:])
+}
+
+// Enroll creates an immediately active subscriber with a fresh 256-bit token.
+// When id is empty, a unique valid subscriber ID is generated automatically.
+func (r *Registry) Enroll(ctx context.Context, id string) (string, string, error) {
+	if id != "" && !store.ValidID(id) {
+		return "", "", ErrInvalidID
+	}
+	if id != "" && r.reserved[id] {
+		return "", "", ErrConflict
+	}
+	token, digest := credential()
+	if r.db == nil || r.subjects[digest] != "" {
+		return "", "", ErrStorage
+	}
+	if id != "" {
+		if err := r.enrollID(ctx, id, digest); err != nil {
+			return "", "", err
+		}
+		return id, token, nil
+	}
+	const attempts = 8
+	for range attempts {
+		candidate := generatedID()
+		err := r.enrollID(ctx, candidate, digest)
+		if err == nil {
+			return candidate, token, nil
+		}
+		if !errors.Is(err, ErrConflict) {
+			return "", "", err
+		}
+	}
+	return "", "", ErrStorage
+}
+
+func (r *Registry) enrollID(ctx context.Context, id string, digest [sha256.Size]byte) error {
+	if r.reserved[id] {
+		return ErrConflict
+	}
+	var enrolled string
+	err := r.db.QueryRowContext(ctx, `INSERT INTO subscribers (id, digest, expires) VALUES (?, ?, NULL)
+		ON CONFLICT (id) DO UPDATE SET digest = excluded.digest, expires = NULL
+		WHERE subscribers.expires <= unixepoch() RETURNING id`, id, digest[:]).Scan(&enrolled)
+	if errors.Is(err, sql.ErrNoRows) {
+		return ErrConflict
+	}
+	if err != nil {
+		return ErrStorage
+	}
+	return nil
 }
 
 // Issue reserves id and returns a fresh invite and its expiration after the write commits.

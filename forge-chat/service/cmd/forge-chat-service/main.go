@@ -7,6 +7,7 @@ import (
 	"errors"
 	"flag"
 	"io"
+	"net"
 	"net/url"
 	"os"
 	"time"
@@ -25,6 +26,7 @@ type settings struct {
 	servicekit.Settings
 	access                                        delegationFiles
 	assets, data, agentsTokenFile, agentsTokenEnv string
+	gatewayTokenFile, gatewayTokenEnv             string
 	agentsURL, managementURL                      *url.URL
 	streamTimeout                                 time.Duration
 }
@@ -40,6 +42,10 @@ func parse(args []string, getenv func(string) string, help io.Writer) (settings,
 		flags.StringVar(&management, "checkout-management-url", env("CHECKOUT_MANAGEMENT_URL", ""), "internal Management REST URL")
 		flags.StringVar(&s.agentsTokenFile, "agents-token-file", env("AGENTS_TOKEN_FILE", ""), "file containing the upstream bearer token")
 		flags.StringVar(&s.agentsTokenEnv, "agents-token-env", env("AGENTS_TOKEN_ENV", ""), "name of the upstream token variable")
+		flags.StringVar(&s.gatewayTokenFile, "gateway-token-file", env("GATEWAY_TOKEN_FILE", ""),
+			"optional file containing the gateway bearer token")
+		flags.StringVar(&s.gatewayTokenEnv, "gateway-token-env", env("GATEWAY_TOKEN_ENV", ""),
+			"optional gateway token variable name")
 		flags.StringVar(&streamTimeout, "stream-timeout", env("STREAM_TIMEOUT", "11m"), "maximum duration of a forwarded stream")
 	}
 	shared, err := servicekit.Parse(args, getenv, help, servicekit.Options{
@@ -54,6 +60,9 @@ func parse(args []string, getenv func(string) string, help io.Writer) (settings,
 	}
 	if s.agentsTokenFile == "" && s.agentsTokenEnv == "" {
 		s.agentsTokenEnv = "FORGE_CHAT_AGENTS_TOKEN"
+	}
+	if s.gatewayTokenFile != "" && s.gatewayTokenEnv != "" {
+		return settings{}, errors.New("choose one gateway token source")
 	}
 	s.streamTimeout, err = time.ParseDuration(streamTimeout)
 	if err != nil || s.streamTimeout <= 0 || s.assets == "" || s.data == "" {
@@ -78,7 +87,11 @@ func agentsURL(raw string) (*url.URL, error) {
 	return u, nil
 }
 
-func run(ctx context.Context, s settings) (err error) {
+func run(ctx context.Context, s settings) error {
+	return serve(ctx, s, nil)
+}
+
+func serve(ctx context.Context, s settings, ready func(grpcAddr, httpAddr net.Addr)) (err error) {
 	token, err := servicekit.BearerToken(ctx, "chat service", s.TokenFile, s.TokenEnv)
 	if err != nil {
 		return err
@@ -106,6 +119,15 @@ func run(ctx context.Context, s settings) (err error) {
 	if registry := proxy.Delegation.Subscribers; registry != nil {
 		defer func() { err = errors.Join(err, registry.Close()) }()
 	}
+	gatewayToken, err := s.gatewayToken(ctx, token, upstream, proxy.Delegation.Operator, proxy.Delegation.Token)
+	if err != nil {
+		return err
+	}
+	var apiOpts []api.Option
+	if gatewayToken != nil {
+		proxy.Delegation.Gateway = gatewayToken
+		apiOpts = append(apiOpts, api.WithGatewayToken(gatewayToken))
+	}
 	var grants machines.CheckoutGrants
 	if s.managementURL != nil {
 		grants, err = openCheckoutManagement(s.managementURL, proxy.Delegation.Operator)
@@ -123,8 +145,8 @@ func run(ctx context.Context, s settings) (err error) {
 	proxy.Dispatch = gateway.Dispatch
 	proxy.CheckoutConnections = registry.CheckoutConnections
 
-	metadata := api.NewMetadata(data, token, s.Timeout)
-	machineAPI := api.NewMachines(registry, token, proxy.Delegation.Operator, s.Timeout)
+	metadata := api.NewMetadata(data, token, s.Timeout, apiOpts...)
+	machineAPI := api.NewMachines(registry, token, proxy.Delegation.Operator, s.Timeout, apiOpts...)
 	rest, err := api.REST(ctx, metadata, machineAPI)
 	if err != nil {
 		return err
@@ -138,6 +160,7 @@ func run(ctx context.Context, s settings) (err error) {
 		},
 		Handler:      web.Handler(assets.FS(), gateway.Routes(rest), proxy, token),
 		WriteTimeout: s.Timeout + 10*time.Second,
+		Ready:        ready,
 	}).Run(ctx)
 }
 

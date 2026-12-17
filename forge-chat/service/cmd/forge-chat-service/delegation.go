@@ -9,6 +9,7 @@ import (
 
 	"github.com/r59q/forge-tools/forge-chat/service/subscribers"
 	"github.com/r59q/forge-tools/forge-chat/service/web"
+	"github.com/r59q/forge-tools/forge-core/forgeapi/forgeauth"
 	"github.com/r59q/forge-tools/forge-core/servicekit"
 )
 
@@ -52,4 +53,28 @@ func (f delegationFiles) load(ctx context.Context, dataDir string) (web.Delegati
 	}
 	d.Subscribers, err = subscribers.Open(ctx, dataDir, legacy)
 	return d, err
+}
+
+func (s settings) gatewayToken(ctx context.Context, excluded ...forgeauth.Credentials) (*servicekit.Token, error) {
+	if s.gatewayTokenFile == "" && s.gatewayTokenEnv == "" {
+		return nil, nil
+	}
+	gateway, err := servicekit.BearerToken(ctx, "gateway", s.gatewayTokenFile, s.gatewayTokenEnv)
+	if err != nil {
+		return nil, err
+	}
+	got, err := gateway.Token(ctx)
+	if err != nil {
+		return nil, errors.New("gateway token required")
+	}
+	for _, other := range excluded {
+		if other == nil {
+			continue
+		}
+		value, err := other.Token(ctx)
+		if err != nil || value == got {
+			return nil, errors.New("gateway token must differ from other service tokens")
+		}
+	}
+	return &gateway, nil
 }

@@ -10,9 +10,11 @@ import (
 	"io"
 	"net"
 	"os"
+	"slices"
 	"sync"
 	"time"
 
+	"github.com/r59q/forge-tools/forge-core/forgeapi/forgeauth"
 	"github.com/r59q/forge-tools/forge-core/servicekit"
 	"github.com/r59q/forge-tools/forge-tools-management/library/management"
 	"github.com/r59q/forge-tools/forge-tools-management/service/api"
@@ -21,9 +23,10 @@ import (
 )
 
 type settings struct {
-	grpcAddress, httpAddress string
-	tokenFile, tokenEnv      string
-	timeout                  time.Duration
+	grpcAddress, httpAddress          string
+	tokenFile, tokenEnv               string
+	gatewayTokenFile, gatewayTokenEnv string
+	timeout                           time.Duration
 	repositoriesAddress      string
 	repositoriesTokenFile    string
 	repositoriesTokenEnv     string
@@ -63,6 +66,8 @@ func parse(args []string, getenv func(string) string, help io.Writer) (settings,
 	fs.StringVar(&s.httpAddress, "http-listen", env("HTTP_LISTEN", "127.0.0.1:8083"), "REST listen address")
 	fs.StringVar(&s.tokenFile, "token-file", env("TOKEN_FILE", ""), "file containing the service bearer token")
 	fs.StringVar(&s.tokenEnv, "token-env", env("TOKEN_ENV", ""), "service token variable name (default FORGE_MANAGEMENT_TOKEN)")
+	fs.StringVar(&s.gatewayTokenFile, "gateway-token-file", env("GATEWAY_TOKEN_FILE", ""), "optional file containing the gateway bearer token")
+	fs.StringVar(&s.gatewayTokenEnv, "gateway-token-env", env("GATEWAY_TOKEN_ENV", ""), "optional gateway token variable name")
 	transports := s.backendFlags(fs, env)
 	clients := clientFlags(fs, env)
 	var timeout string
@@ -105,13 +110,25 @@ func run(ctx context.Context, s settings, ready func(grpcAddr, httpAddr net.Addr
 		return err
 	}
 
-	config, closeBackends, err := s.backends(ctx, token)
+	gateway, err := s.gatewayToken(ctx, token)
+	if err != nil {
+		return err
+	}
+
+	excluded := []forgeauth.Credentials{token}
+	var opts []api.Option
+	if gateway != nil {
+		excluded = append(excluded, gateway)
+		opts = append(opts, api.WithGatewayToken(gateway))
+	}
+
+	config, closeBackends, err := s.backends(ctx, excluded...)
 	if err != nil {
 		return err
 	}
 
 	defer closeBackends()
-	connector, closeConnector, err := s.connector(ctx, token)
+	connector, closeConnector, err := s.connector(ctx, excluded...)
 	if err != nil {
 		return err
 	}
@@ -121,13 +138,14 @@ func run(ctx context.Context, s settings, ready func(grpcAddr, httpAddr net.Addr
 	if connector != nil {
 		config.Connector = connector
 		config.MachineCheckoutProxyURL = s.machineCheckoutProxyURL
-		if clients, err = s.clientTokens(ctx, token, connector.token); err != nil {
+		others := slices.Concat(excluded, []forgeauth.Credentials{connector.token})
+		if clients, err = s.clientTokens(ctx, others...); err != nil {
 			return err
 		}
 	}
 
 	client := management.New(config)
-	service, err := api.New(client, token, s.timeout)
+	service, err := api.New(client, token, s.timeout, opts...)
 	if err != nil {
 		return errors.New("cannot initialize API")
 	}
@@ -157,6 +175,24 @@ func run(ctx context.Context, s settings, ready func(grpcAddr, httpAddr net.Addr
 			}
 		},
 	}.Run(ctx)
+}
+
+// gatewayToken loads the optional gateway bearer token and checks that it
+// differs from the operator bearer. It returns nil when unconfigured.
+func (s settings) gatewayToken(ctx context.Context, operator forgeauth.Credentials) (*servicekit.Token, error) {
+	if s.gatewayTokenFile == "" && s.gatewayTokenEnv == "" {
+		return nil, nil
+	}
+
+	gateway, err := servicekit.BearerToken(ctx, "gateway", s.gatewayTokenFile, s.gatewayTokenEnv)
+	if err != nil {
+		return nil, err
+	}
+	if _, err := secondToken(ctx, "gateway", gateway, operator); err != nil {
+		return nil, err
+	}
+
+	return &gateway, nil
 }
 
 func main() {

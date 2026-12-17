@@ -22,12 +22,12 @@ import (
 type remoteRepositories struct {
 	client   pb.RepositoriesServiceClient
 	token    forgeauth.Credentials
-	operator forgeauth.Credentials
+	excluded []forgeauth.Credentials
 }
 
 // backends connects to the configured backend services and leaves the others
 // unset in the config. The returned func closes every connection.
-func (s settings) backends(ctx context.Context, operator forgeauth.Credentials) (management.Config, func(), error) {
+func (s settings) backends(ctx context.Context, excluded ...forgeauth.Credentials) (management.Config, func(), error) {
 	var closers []func()
 	closeAll := func() {
 		for _, c := range closers {
@@ -35,27 +35,27 @@ func (s settings) backends(ctx context.Context, operator forgeauth.Credentials) 
 		}
 	}
 
-	repositoryReader, closeRepositories, err := s.repositoryReader(ctx, operator)
+	repositoryReader, closeRepositories, err := s.repositoryReader(ctx, excluded...)
 	if err != nil {
 		return management.Config{}, nil, err
 	}
 
 	closers = append(closers, closeRepositories)
-	issueReader, closeIssues, err := s.issueReader(ctx, operator)
+	issueReader, closeIssues, err := s.issueReader(ctx, excluded...)
 	if err != nil {
 		closeAll()
 		return management.Config{}, nil, err
 	}
 
 	closers = append(closers, closeIssues)
-	pipelineReader, closePipelines, err := s.pipelineReader(ctx, operator)
+	pipelineReader, closePipelines, err := s.pipelineReader(ctx, excluded...)
 	if err != nil {
 		closeAll()
 		return management.Config{}, nil, err
 	}
 
 	closers = append(closers, closePipelines)
-	reactorClient, closeReactor, err := s.reactorClient(ctx, operator)
+	reactorClient, closeReactor, err := s.reactorClient(ctx, excluded...)
 	if err != nil {
 		closeAll()
 		return management.Config{}, nil, err
@@ -83,7 +83,7 @@ func (s settings) backends(ctx context.Context, operator forgeauth.Credentials) 
 }
 
 // repositoryReader connects to forge-repositories, or returns nil if unset.
-func (s settings) repositoryReader(ctx context.Context, operator forgeauth.Credentials) (*remoteRepositories, func(), error) {
+func (s settings) repositoryReader(ctx context.Context, excluded ...forgeauth.Credentials) (*remoteRepositories, func(), error) {
 	if s.repositoriesAddress == "" {
 		return nil, func() {}, nil
 	}
@@ -92,7 +92,7 @@ func (s settings) repositoryReader(ctx context.Context, operator forgeauth.Crede
 	if s.repositoriesTokenFile != "" {
 		token = forgeauth.FileToken(s.repositoriesTokenFile)
 	}
-	if _, err := secondToken(ctx, "repository service", token, operator); err != nil {
+	if _, err := secondToken(ctx, "repository service", token, excluded...); err != nil {
 		return nil, nil, err
 	}
 
@@ -101,7 +101,7 @@ func (s settings) repositoryReader(ctx context.Context, operator forgeauth.Crede
 		return nil, nil, errors.New("cannot initialize repository connection")
 	}
 
-	reader := &remoteRepositories{client: pb.NewRepositoriesServiceClient(conn), token: token, operator: operator}
+	reader := &remoteRepositories{client: pb.NewRepositoriesServiceClient(conn), token: token, excluded: excluded}
 
 	return reader, func() { _ = conn.Close() }, nil
 }
@@ -109,11 +109,11 @@ func (s settings) repositoryReader(ctx context.Context, operator forgeauth.Crede
 type remoteIssues struct {
 	client   issuespb.IssuesServiceClient
 	token    forgeauth.Credentials
-	operator forgeauth.Credentials
+	excluded []forgeauth.Credentials
 }
 
 // issueReader connects to forge-issues, or returns nil if unset.
-func (s settings) issueReader(ctx context.Context, operator forgeauth.Credentials) (*remoteIssues, func(), error) {
+func (s settings) issueReader(ctx context.Context, excluded ...forgeauth.Credentials) (*remoteIssues, func(), error) {
 	if s.issuesAddress == "" {
 		return nil, func() {}, nil
 	}
@@ -122,7 +122,7 @@ func (s settings) issueReader(ctx context.Context, operator forgeauth.Credential
 	if s.issuesTokenFile != "" {
 		token = forgeauth.FileToken(s.issuesTokenFile)
 	}
-	if _, err := secondToken(ctx, "issue service", token, operator); err != nil {
+	if _, err := secondToken(ctx, "issue service", token, excluded...); err != nil {
 		return nil, nil, err
 	}
 
@@ -131,7 +131,7 @@ func (s settings) issueReader(ctx context.Context, operator forgeauth.Credential
 		return nil, nil, errors.New("cannot initialize issue connection")
 	}
 
-	reader := &remoteIssues{client: issuespb.NewIssuesServiceClient(conn), token: token, operator: operator}
+	reader := &remoteIssues{client: issuespb.NewIssuesServiceClient(conn), token: token, excluded: excluded}
 
 	return reader, func() { _ = conn.Close() }, nil
 }
@@ -146,10 +146,10 @@ func dial(address string, plaintext bool) (*grpc.ClientConn, error) {
 	return grpc.NewClient(address, grpc.WithTransportCredentials(transport))
 }
 
-// secondToken rereads a backend credential, including after rotation, and
-// checks that the browser's operator token cannot also serve as it. A nil
-// operator skips that check.
-func secondToken(ctx context.Context, name string, source, operator forgeauth.Credentials) (string, error) {
+// secondToken rereads a credential, including after rotation, and checks that
+// none of excluded (such as the operator or gateway bearer) matches it. Nil
+// entries in excluded are skipped.
+func secondToken(ctx context.Context, name string, source forgeauth.Credentials, excluded ...forgeauth.Credentials) (string, error) {
 	token, err := source.Token(ctx)
 	if err != nil {
 		return "", fmt.Errorf("%s token required", name)
@@ -160,11 +160,14 @@ func secondToken(ctx context.Context, name string, source, operator forgeauth.Cr
 	if parsed, ok := forgeauth.AuthorizationToken(h, "Bearer"); !ok || parsed != token {
 		return "", fmt.Errorf("%s token must be a nonempty bearer token", name)
 	}
-	if operator == nil {
-		return token, nil
-	}
-	if op, err := operator.Token(ctx); err != nil || op == token {
-		return "", fmt.Errorf("operator and %s tokens must be distinct", name)
+
+	for _, other := range excluded {
+		if other == nil {
+			continue
+		}
+		if value, err := other.Token(ctx); err != nil || value == token {
+			return "", fmt.Errorf("service and %s tokens must be distinct", name)
+		}
 	}
 
 	return token, nil
@@ -173,7 +176,7 @@ func secondToken(ctx context.Context, name string, source, operator forgeauth.Cr
 // List calls only the existing repository listing RPC. Browser metadata is
 // never forwarded. The backend controls source selection and forge access.
 func (r *remoteRepositories) List(ctx context.Context, _ repositories.ListOptions) ([]repositories.Repository, error) {
-	token, err := secondToken(ctx, "repository service", r.token, r.operator)
+	token, err := secondToken(ctx, "repository service", r.token, r.excluded...)
 	if err != nil {
 		return nil, err
 	}
@@ -201,7 +204,7 @@ func (r *remoteRepositories) List(ctx context.Context, _ repositories.ListOption
 // List calls only the issue listing RPC. Browser metadata is never
 // forwarded. The backend controls source selection and forge access.
 func (r *remoteIssues) List(ctx context.Context, o issues.ListOptions) ([]issues.Issue, error) {
-	token, err := secondToken(ctx, "issue service", r.token, r.operator)
+	token, err := secondToken(ctx, "issue service", r.token, r.excluded...)
 	if err != nil {
 		return nil, err
 	}

@@ -16,12 +16,13 @@ import (
 )
 
 type remotePipelines struct {
-	client          pb.ActionsServiceClient
-	token, operator forgeauth.Credentials
+	client   pb.ActionsServiceClient
+	token    forgeauth.Credentials
+	excluded []forgeauth.Credentials
 }
 
 // pipelineReader connects to forge-actions, or returns nil if unset.
-func (s settings) pipelineReader(ctx context.Context, operator forgeauth.Credentials) (*remotePipelines, func(), error) {
+func (s settings) pipelineReader(ctx context.Context, excluded ...forgeauth.Credentials) (*remotePipelines, func(), error) {
 	if s.actionsAddress == "" {
 		return nil, func() {}, nil
 	}
@@ -30,7 +31,7 @@ func (s settings) pipelineReader(ctx context.Context, operator forgeauth.Credent
 	if s.actionsTokenFile != "" {
 		token = forgeauth.FileToken(s.actionsTokenFile)
 	}
-	if _, err := secondToken(ctx, "actions service", token, operator); err != nil {
+	if _, err := secondToken(ctx, "actions service", token, excluded...); err != nil {
 		return nil, nil, err
 	}
 
@@ -39,7 +40,7 @@ func (s settings) pipelineReader(ctx context.Context, operator forgeauth.Credent
 		return nil, nil, errors.New("cannot initialize actions connection")
 	}
 
-	reader := &remotePipelines{client: pb.NewActionsServiceClient(conn), token: token, operator: operator}
+	reader := &remotePipelines{client: pb.NewActionsServiceClient(conn), token: token, excluded: excluded}
 
 	return reader, func() { _ = conn.Close() }, nil
 }
@@ -51,7 +52,7 @@ func clamp32(n int) int32 {
 }
 
 func (r *remotePipelines) context(ctx context.Context) (context.Context, error) {
-	token, err := secondToken(ctx, "actions service", r.token, r.operator)
+	token, err := secondToken(ctx, "actions service", r.token, r.excluded...)
 	if err != nil {
 		return nil, err
 	}

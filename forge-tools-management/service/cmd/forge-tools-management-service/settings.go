@@ -165,6 +165,9 @@ func (s *settings) configureBackends() error {
 	if s.tokenFile == "" && s.tokenEnv == "" {
 		s.tokenEnv = "FORGE_MANAGEMENT_TOKEN"
 	}
+	if s.gatewayTokenFile != "" && s.gatewayTokenEnv != "" {
+		return errors.New("choose one gateway token source")
+	}
 
 	backends := []backendSetting{
 		{"repository service", "repositories", s.repositoriesAddress, &s.repositoriesTokenFile, &s.repositoriesTokenEnv, s.repositoriesInsecure},

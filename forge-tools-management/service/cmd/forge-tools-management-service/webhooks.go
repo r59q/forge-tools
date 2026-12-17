@@ -15,12 +15,13 @@ import (
 // remoteReactor manages webhook sources and reads events through the
 // forge-reactor API.
 type remoteReactor struct {
-	client          pb.ReactorServiceClient
-	token, operator forgeauth.Credentials
+	client   pb.ReactorServiceClient
+	token    forgeauth.Credentials
+	excluded []forgeauth.Credentials
 }
 
 // reactorClient connects to forge-reactor, or returns nil if unset.
-func (s settings) reactorClient(ctx context.Context, operator forgeauth.Credentials) (*remoteReactor, func(), error) {
+func (s settings) reactorClient(ctx context.Context, excluded ...forgeauth.Credentials) (*remoteReactor, func(), error) {
 	if s.reactorAddress == "" {
 		return nil, func() {}, nil
 	}
@@ -29,7 +30,7 @@ func (s settings) reactorClient(ctx context.Context, operator forgeauth.Credenti
 	if s.reactorTokenFile != "" {
 		token = forgeauth.FileToken(s.reactorTokenFile)
 	}
-	if _, err := secondToken(ctx, "reactor service", token, operator); err != nil {
+	if _, err := secondToken(ctx, "reactor service", token, excluded...); err != nil {
 		return nil, nil, err
 	}
 
@@ -38,14 +39,14 @@ func (s settings) reactorClient(ctx context.Context, operator forgeauth.Credenti
 		return nil, nil, errors.New("cannot initialize reactor connection")
 	}
 
-	manager := &remoteReactor{client: pb.NewReactorServiceClient(conn), token: token, operator: operator}
+	manager := &remoteReactor{client: pb.NewReactorServiceClient(conn), token: token, excluded: excluded}
 
 	return manager, func() { _ = conn.Close() }, nil
 }
 
 // context adds the reactor service token, reread for rotation.
 func (r *remoteReactor) context(ctx context.Context) (context.Context, error) {
-	token, err := secondToken(ctx, "reactor service", r.token, r.operator)
+	token, err := secondToken(ctx, "reactor service", r.token, r.excluded...)
 	if err != nil {
 		return nil, err
 	}

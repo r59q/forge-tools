@@ -10,6 +10,10 @@ option go_package = "github.com/r59q/forge-tools/forge-environments/service/envi
 // EnvironmentsService manages rented compute and distinct native forge environments.
 // Every RPC requires an authenticated agent; vendor credentials are never inputs.
 service EnvironmentsService {
+  // ListResources List tracked rented resources.
+  rpc ListResources(ListResourcesRequest) returns (ListResourcesResponse) {
+    option (google.api.http) = {get: "/v1/resources"};
+  }
   // CreateResource Create a rented resource.
   rpc CreateResource(CreateResourceRequest) returns (CreateResourceResponse) {
     option (google.api.http) = {
@@ -56,6 +60,14 @@ service EnvironmentsService {
   // DeleteDemo Close a demo endpoint.
   rpc DeleteDemo(DeleteDemoRequest) returns (DeleteDemoResponse) {
     option (google.api.http) = {delete: "/v1/resources/{id}/demos/{demo_id}"};
+  }
+  // ListNativeSources List configured native forge sources and capabilities.
+  rpc ListNativeSources(ListNativeSourcesRequest) returns (ListNativeSourcesResponse) {
+    option (google.api.http) = {get: "/v1/sources"};
+  }
+  // ListNativeEnvironments List native environments for a repository.
+  rpc ListNativeEnvironments(ListNativeEnvironmentsRequest) returns (ListNativeEnvironmentsResponse) {
+    option (google.api.http) = {get: "/v1/sources/{source}/repositories/{repository}/environments"};
   }
   // CreateNativeEnvironment Create a native environment.
   rpc CreateNativeEnvironment(CreateNativeEnvironmentRequest) returns (CreateNativeEnvironmentResponse) {
@@ -115,6 +127,12 @@ message Resource {
   google.protobuf.Timestamp updated_at = 8;
   google.protobuf.Timestamp expires_at = 9;
 }
+// ListResourcesRequest lists tracked rented resources.
+message ListResourcesRequest {}
+// ListResourcesResponse lists tracked rented resources in creation order.
+message ListResourcesResponse {
+  repeated Resource resources = 1;
+}
 // CreateResourceRequest selects a vendor and segment. expires_at is optional
 // for on-demand resources, must be in the future, and is forbidden for stable ones.
 message CreateResourceRequest {
@@ -164,7 +182,8 @@ message DeleteResourceRequest {
 // DeleteResourceResponse reports success.
 message DeleteResourceResponse {}
 // RunWorkloadRequest executes argv directly with optional working directory,
-// environment, stdin and timeout. Bytes use base64 in JSON.
+// environment, stdin, staged files, timeout and background service mode. Bytes
+// use base64 in JSON.
 message RunWorkloadRequest {
   string id = 1;
   repeated string command = 2;
@@ -172,9 +191,12 @@ message RunWorkloadRequest {
   map<string, string> env = 4;
   bytes stdin = 5;
   google.protobuf.Duration timeout = 6;
+  map<string, bytes> files = 7;
+  bool background = 8;
 }
-// RunWorkloadResponse reports a completed process, including nonzero exits.
-// Each output is at most 1 MiB; truncation flags indicate omitted bytes.
+// RunWorkloadResponse reports a completed process, including nonzero exits, or
+// an opaque process handle when started in background mode. Each output is at
+// most 1 MiB; truncation flags indicate omitted bytes.
 message RunWorkloadResponse {
   int32 exit_code = 1;
   bytes stdout = 2;
@@ -183,6 +205,8 @@ message RunWorkloadResponse {
   bool stderr_truncated = 5;
   google.protobuf.Timestamp started_at = 6;
   google.protobuf.Timestamp finished_at = 7;
+  bool background = 8;
+  string process_id = 9;
 }
 // Demo is an endpoint forwarding to a port on a rented resource.
 message Demo {
@@ -194,6 +218,8 @@ message Demo {
   string name = 6;
   google.protobuf.Timestamp created_at = 7;
   google.protobuf.Timestamp expires_at = 8;
+  string access = 9;
+  map<string, string> details = 10;
 }
 // CreateDemoRequest exposes port 1 through 65535. Protocol is http (default),
 // https or tcp. expires_at, if supplied, must be in the future and no later
@@ -216,6 +242,27 @@ message DeleteDemoRequest {
 }
 // DeleteDemoResponse reports successful endpoint removal.
 message DeleteDemoResponse {}
+// NativeCapabilities reports which native actions a connector source implements.
+message NativeCapabilities {
+  bool list = 1;
+  bool get = 2;
+  bool create = 3;
+  bool delete = 4;
+  bool stop = 5;
+  bool restart = 6;
+}
+// NativeSource describes a configured connector source and its native capabilities.
+message NativeSource {
+  string id = 1;
+  string kind = 2;
+  NativeCapabilities capabilities = 3;
+}
+// ListNativeSourcesRequest lists configured native forge sources.
+message ListNativeSourcesRequest {}
+// ListNativeSourcesResponse lists configured native forge sources.
+message ListNativeSourcesResponse {
+  repeated NativeSource sources = 1;
+}
 // NativeEnvironment is a forge-owned deployment target, not rented compute.
 // Source and repository identify its connector scope; name identifies it there.
 message NativeEnvironment {
@@ -224,6 +271,18 @@ message NativeEnvironment {
   string name = 3;
   string state = 4;
   string url = 5;
+  string id = 6;
+  google.protobuf.Timestamp created_at = 7;
+  google.protobuf.Timestamp updated_at = 8;
+}
+// ListNativeEnvironmentsRequest selects a repository on a source.
+message ListNativeEnvironmentsRequest {
+  string source = 1;
+  string repository = 2;
+}
+// ListNativeEnvironmentsResponse lists discovered native environments.
+message ListNativeEnvironmentsResponse {
+  repeated NativeEnvironment environments = 1;
 }
 // CreateNativeEnvironmentRequest selects a native environment in a source and repository.
 message CreateNativeEnvironmentRequest {

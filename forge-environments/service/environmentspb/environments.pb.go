@@ -261,6 +261,88 @@ func (x *Resource) GetExpiresAt() *timestamppb.Timestamp {
 	return nil
 }
 
+// ListResourcesRequest lists tracked rented resources.
+type ListResourcesRequest struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *ListResourcesRequest) Reset() {
+	*x = ListResourcesRequest{}
+	mi := &file_forge_environments_v1_environments_proto_msgTypes[2]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *ListResourcesRequest) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*ListResourcesRequest) ProtoMessage() {}
+
+func (x *ListResourcesRequest) ProtoReflect() protoreflect.Message {
+	mi := &file_forge_environments_v1_environments_proto_msgTypes[2]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use ListResourcesRequest.ProtoReflect.Descriptor instead.
+func (*ListResourcesRequest) Descriptor() ([]byte, []int) {
+	return file_forge_environments_v1_environments_proto_rawDescGZIP(), []int{2}
+}
+
+// ListResourcesResponse lists tracked rented resources in creation order.
+type ListResourcesResponse struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	Resources     []*Resource            `protobuf:"bytes,1,rep,name=resources,proto3" json:"resources,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *ListResourcesResponse) Reset() {
+	*x = ListResourcesResponse{}
+	mi := &file_forge_environments_v1_environments_proto_msgTypes[3]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *ListResourcesResponse) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*ListResourcesResponse) ProtoMessage() {}
+
+func (x *ListResourcesResponse) ProtoReflect() protoreflect.Message {
+	mi := &file_forge_environments_v1_environments_proto_msgTypes[3]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use ListResourcesResponse.ProtoReflect.Descriptor instead.
+func (*ListResourcesResponse) Descriptor() ([]byte, []int) {
+	return file_forge_environments_v1_environments_proto_rawDescGZIP(), []int{3}
+}
+
+func (x *ListResourcesResponse) GetResources() []*Resource {
+	if x != nil {
+		return x.Resources
+	}
+	return nil
+}
+
 // CreateResourceRequest selects a vendor and segment. expires_at is optional
 // for on-demand resources, must be in the future, and is forbidden for stable ones.
 type CreateResourceRequest struct {
@@ -275,7 +357,7 @@ type CreateResourceRequest struct {
 
 func (x *CreateResourceRequest) Reset() {
 	*x = CreateResourceRequest{}
-	mi := &file_forge_environments_v1_environments_proto_msgTypes[2]
+	mi := &file_forge_environments_v1_environments_proto_msgTypes[4]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -287,7 +369,7 @@ func (x *CreateResourceRequest) String() string {
 func (*CreateResourceRequest) ProtoMessage() {}
 
 func (x *CreateResourceRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_forge_environments_v1_environments_proto_msgTypes[2]
+	mi := &file_forge_environments_v1_environments_proto_msgTypes[4]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -300,7 +382,7 @@ func (x *CreateResourceRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use CreateResourceRequest.ProtoReflect.Descriptor instead.
 func (*CreateResourceRequest) Descriptor() ([]byte, []int) {
-	return file_forge_environments_v1_environments_proto_rawDescGZIP(), []int{2}
+	return file_forge_environments_v1_environments_proto_rawDescGZIP(), []int{4}
 }
 
 func (x *CreateResourceRequest) GetVendor() string {
@@ -341,7 +423,7 @@ type CreateResourceResponse struct {
 
 func (x *CreateResourceResponse) Reset() {
 	*x = CreateResourceResponse{}
-	mi := &file_forge_environments_v1_environments_proto_msgTypes[3]
+	mi := &file_forge_environments_v1_environments_proto_msgTypes[5]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -353,7 +435,7 @@ func (x *CreateResourceResponse) String() string {
 func (*CreateResourceResponse) ProtoMessage() {}
 
 func (x *CreateResourceResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_forge_environments_v1_environments_proto_msgTypes[3]
+	mi := &file_forge_environments_v1_environments_proto_msgTypes[5]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -366,7 +448,7 @@ func (x *CreateResourceResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use CreateResourceResponse.ProtoReflect.Descriptor instead.
 func (*CreateResourceResponse) Descriptor() ([]byte, []int) {
-	return file_forge_environments_v1_environments_proto_rawDescGZIP(), []int{3}
+	return file_forge_environments_v1_environments_proto_rawDescGZIP(), []int{5}
 }
 
 func (x *CreateResourceResponse) GetResource() *Resource {
@@ -386,7 +468,7 @@ type GetResourceRequest struct {
 
 func (x *GetResourceRequest) Reset() {
 	*x = GetResourceRequest{}
-	mi := &file_forge_environments_v1_environments_proto_msgTypes[4]
+	mi := &file_forge_environments_v1_environments_proto_msgTypes[6]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -398,7 +480,7 @@ func (x *GetResourceRequest) String() string {
 func (*GetResourceRequest) ProtoMessage() {}
 
 func (x *GetResourceRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_forge_environments_v1_environments_proto_msgTypes[4]
+	mi := &file_forge_environments_v1_environments_proto_msgTypes[6]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -411,7 +493,7 @@ func (x *GetResourceRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use GetResourceRequest.ProtoReflect.Descriptor instead.
 func (*GetResourceRequest) Descriptor() ([]byte, []int) {
-	return file_forge_environments_v1_environments_proto_rawDescGZIP(), []int{4}
+	return file_forge_environments_v1_environments_proto_rawDescGZIP(), []int{6}
 }
 
 func (x *GetResourceRequest) GetId() string {
@@ -437,7 +519,7 @@ type GetResourceResponse struct {
 
 func (x *GetResourceResponse) Reset() {
 	*x = GetResourceResponse{}
-	mi := &file_forge_environments_v1_environments_proto_msgTypes[5]
+	mi := &file_forge_environments_v1_environments_proto_msgTypes[7]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -449,7 +531,7 @@ func (x *GetResourceResponse) String() string {
 func (*GetResourceResponse) ProtoMessage() {}
 
 func (x *GetResourceResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_forge_environments_v1_environments_proto_msgTypes[5]
+	mi := &file_forge_environments_v1_environments_proto_msgTypes[7]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -462,7 +544,7 @@ func (x *GetResourceResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use GetResourceResponse.ProtoReflect.Descriptor instead.
 func (*GetResourceResponse) Descriptor() ([]byte, []int) {
-	return file_forge_environments_v1_environments_proto_rawDescGZIP(), []int{5}
+	return file_forge_environments_v1_environments_proto_rawDescGZIP(), []int{7}
 }
 
 func (x *GetResourceResponse) GetResource() *Resource {
@@ -524,7 +606,7 @@ type StopResourceRequest struct {
 
 func (x *StopResourceRequest) Reset() {
 	*x = StopResourceRequest{}
-	mi := &file_forge_environments_v1_environments_proto_msgTypes[6]
+	mi := &file_forge_environments_v1_environments_proto_msgTypes[8]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -536,7 +618,7 @@ func (x *StopResourceRequest) String() string {
 func (*StopResourceRequest) ProtoMessage() {}
 
 func (x *StopResourceRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_forge_environments_v1_environments_proto_msgTypes[6]
+	mi := &file_forge_environments_v1_environments_proto_msgTypes[8]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -549,7 +631,7 @@ func (x *StopResourceRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use StopResourceRequest.ProtoReflect.Descriptor instead.
 func (*StopResourceRequest) Descriptor() ([]byte, []int) {
-	return file_forge_environments_v1_environments_proto_rawDescGZIP(), []int{6}
+	return file_forge_environments_v1_environments_proto_rawDescGZIP(), []int{8}
 }
 
 func (x *StopResourceRequest) GetId() string {
@@ -569,7 +651,7 @@ type StopResourceResponse struct {
 
 func (x *StopResourceResponse) Reset() {
 	*x = StopResourceResponse{}
-	mi := &file_forge_environments_v1_environments_proto_msgTypes[7]
+	mi := &file_forge_environments_v1_environments_proto_msgTypes[9]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -581,7 +663,7 @@ func (x *StopResourceResponse) String() string {
 func (*StopResourceResponse) ProtoMessage() {}
 
 func (x *StopResourceResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_forge_environments_v1_environments_proto_msgTypes[7]
+	mi := &file_forge_environments_v1_environments_proto_msgTypes[9]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -594,7 +676,7 @@ func (x *StopResourceResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use StopResourceResponse.ProtoReflect.Descriptor instead.
 func (*StopResourceResponse) Descriptor() ([]byte, []int) {
-	return file_forge_environments_v1_environments_proto_rawDescGZIP(), []int{7}
+	return file_forge_environments_v1_environments_proto_rawDescGZIP(), []int{9}
 }
 
 func (x *StopResourceResponse) GetResource() *Resource {
@@ -614,7 +696,7 @@ type RestartResourceRequest struct {
 
 func (x *RestartResourceRequest) Reset() {
 	*x = RestartResourceRequest{}
-	mi := &file_forge_environments_v1_environments_proto_msgTypes[8]
+	mi := &file_forge_environments_v1_environments_proto_msgTypes[10]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -626,7 +708,7 @@ func (x *RestartResourceRequest) String() string {
 func (*RestartResourceRequest) ProtoMessage() {}
 
 func (x *RestartResourceRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_forge_environments_v1_environments_proto_msgTypes[8]
+	mi := &file_forge_environments_v1_environments_proto_msgTypes[10]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -639,7 +721,7 @@ func (x *RestartResourceRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use RestartResourceRequest.ProtoReflect.Descriptor instead.
 func (*RestartResourceRequest) Descriptor() ([]byte, []int) {
-	return file_forge_environments_v1_environments_proto_rawDescGZIP(), []int{8}
+	return file_forge_environments_v1_environments_proto_rawDescGZIP(), []int{10}
 }
 
 func (x *RestartResourceRequest) GetId() string {
@@ -659,7 +741,7 @@ type RestartResourceResponse struct {
 
 func (x *RestartResourceResponse) Reset() {
 	*x = RestartResourceResponse{}
-	mi := &file_forge_environments_v1_environments_proto_msgTypes[9]
+	mi := &file_forge_environments_v1_environments_proto_msgTypes[11]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -671,7 +753,7 @@ func (x *RestartResourceResponse) String() string {
 func (*RestartResourceResponse) ProtoMessage() {}
 
 func (x *RestartResourceResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_forge_environments_v1_environments_proto_msgTypes[9]
+	mi := &file_forge_environments_v1_environments_proto_msgTypes[11]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -684,7 +766,7 @@ func (x *RestartResourceResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use RestartResourceResponse.ProtoReflect.Descriptor instead.
 func (*RestartResourceResponse) Descriptor() ([]byte, []int) {
-	return file_forge_environments_v1_environments_proto_rawDescGZIP(), []int{9}
+	return file_forge_environments_v1_environments_proto_rawDescGZIP(), []int{11}
 }
 
 func (x *RestartResourceResponse) GetResource() *Resource {
@@ -704,7 +786,7 @@ type DeleteResourceRequest struct {
 
 func (x *DeleteResourceRequest) Reset() {
 	*x = DeleteResourceRequest{}
-	mi := &file_forge_environments_v1_environments_proto_msgTypes[10]
+	mi := &file_forge_environments_v1_environments_proto_msgTypes[12]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -716,7 +798,7 @@ func (x *DeleteResourceRequest) String() string {
 func (*DeleteResourceRequest) ProtoMessage() {}
 
 func (x *DeleteResourceRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_forge_environments_v1_environments_proto_msgTypes[10]
+	mi := &file_forge_environments_v1_environments_proto_msgTypes[12]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -729,7 +811,7 @@ func (x *DeleteResourceRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use DeleteResourceRequest.ProtoReflect.Descriptor instead.
 func (*DeleteResourceRequest) Descriptor() ([]byte, []int) {
-	return file_forge_environments_v1_environments_proto_rawDescGZIP(), []int{10}
+	return file_forge_environments_v1_environments_proto_rawDescGZIP(), []int{12}
 }
 
 func (x *DeleteResourceRequest) GetId() string {
@@ -748,7 +830,7 @@ type DeleteResourceResponse struct {
 
 func (x *DeleteResourceResponse) Reset() {
 	*x = DeleteResourceResponse{}
-	mi := &file_forge_environments_v1_environments_proto_msgTypes[11]
+	mi := &file_forge_environments_v1_environments_proto_msgTypes[13]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -760,7 +842,7 @@ func (x *DeleteResourceResponse) String() string {
 func (*DeleteResourceResponse) ProtoMessage() {}
 
 func (x *DeleteResourceResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_forge_environments_v1_environments_proto_msgTypes[11]
+	mi := &file_forge_environments_v1_environments_proto_msgTypes[13]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -773,11 +855,12 @@ func (x *DeleteResourceResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use DeleteResourceResponse.ProtoReflect.Descriptor instead.
 func (*DeleteResourceResponse) Descriptor() ([]byte, []int) {
-	return file_forge_environments_v1_environments_proto_rawDescGZIP(), []int{11}
+	return file_forge_environments_v1_environments_proto_rawDescGZIP(), []int{13}
 }
 
 // RunWorkloadRequest executes argv directly with optional working directory,
-// environment, stdin and timeout. Bytes use base64 in JSON.
+// environment, stdin, staged files, timeout and background service mode. Bytes
+// use base64 in JSON.
 type RunWorkloadRequest struct {
 	state         protoimpl.MessageState `protogen:"open.v1"`
 	Id            string                 `protobuf:"bytes,1,opt,name=id,proto3" json:"id,omitempty"`
@@ -786,13 +869,15 @@ type RunWorkloadRequest struct {
 	Env           map[string]string      `protobuf:"bytes,4,rep,name=env,proto3" json:"env,omitempty" protobuf_key:"bytes,1,opt,name=key" protobuf_val:"bytes,2,opt,name=value"`
 	Stdin         []byte                 `protobuf:"bytes,5,opt,name=stdin,proto3" json:"stdin,omitempty"`
 	Timeout       *durationpb.Duration   `protobuf:"bytes,6,opt,name=timeout,proto3" json:"timeout,omitempty"`
+	Files         map[string][]byte      `protobuf:"bytes,7,rep,name=files,proto3" json:"files,omitempty" protobuf_key:"bytes,1,opt,name=key" protobuf_val:"bytes,2,opt,name=value"`
+	Background    bool                   `protobuf:"varint,8,opt,name=background,proto3" json:"background,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
 
 func (x *RunWorkloadRequest) Reset() {
 	*x = RunWorkloadRequest{}
-	mi := &file_forge_environments_v1_environments_proto_msgTypes[12]
+	mi := &file_forge_environments_v1_environments_proto_msgTypes[14]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -804,7 +889,7 @@ func (x *RunWorkloadRequest) String() string {
 func (*RunWorkloadRequest) ProtoMessage() {}
 
 func (x *RunWorkloadRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_forge_environments_v1_environments_proto_msgTypes[12]
+	mi := &file_forge_environments_v1_environments_proto_msgTypes[14]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -817,7 +902,7 @@ func (x *RunWorkloadRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use RunWorkloadRequest.ProtoReflect.Descriptor instead.
 func (*RunWorkloadRequest) Descriptor() ([]byte, []int) {
-	return file_forge_environments_v1_environments_proto_rawDescGZIP(), []int{12}
+	return file_forge_environments_v1_environments_proto_rawDescGZIP(), []int{14}
 }
 
 func (x *RunWorkloadRequest) GetId() string {
@@ -862,8 +947,23 @@ func (x *RunWorkloadRequest) GetTimeout() *durationpb.Duration {
 	return nil
 }
 
-// RunWorkloadResponse reports a completed process, including nonzero exits.
-// Each output is at most 1 MiB; truncation flags indicate omitted bytes.
+func (x *RunWorkloadRequest) GetFiles() map[string][]byte {
+	if x != nil {
+		return x.Files
+	}
+	return nil
+}
+
+func (x *RunWorkloadRequest) GetBackground() bool {
+	if x != nil {
+		return x.Background
+	}
+	return false
+}
+
+// RunWorkloadResponse reports a completed process, including nonzero exits, or
+// an opaque process handle when started in background mode. Each output is at
+// most 1 MiB; truncation flags indicate omitted bytes.
 type RunWorkloadResponse struct {
 	state           protoimpl.MessageState `protogen:"open.v1"`
 	ExitCode        int32                  `protobuf:"varint,1,opt,name=exit_code,json=exitCode,proto3" json:"exit_code,omitempty"`
@@ -873,13 +973,15 @@ type RunWorkloadResponse struct {
 	StderrTruncated bool                   `protobuf:"varint,5,opt,name=stderr_truncated,json=stderrTruncated,proto3" json:"stderr_truncated,omitempty"`
 	StartedAt       *timestamppb.Timestamp `protobuf:"bytes,6,opt,name=started_at,json=startedAt,proto3" json:"started_at,omitempty"`
 	FinishedAt      *timestamppb.Timestamp `protobuf:"bytes,7,opt,name=finished_at,json=finishedAt,proto3" json:"finished_at,omitempty"`
+	Background      bool                   `protobuf:"varint,8,opt,name=background,proto3" json:"background,omitempty"`
+	ProcessId       string                 `protobuf:"bytes,9,opt,name=process_id,json=processId,proto3" json:"process_id,omitempty"`
 	unknownFields   protoimpl.UnknownFields
 	sizeCache       protoimpl.SizeCache
 }
 
 func (x *RunWorkloadResponse) Reset() {
 	*x = RunWorkloadResponse{}
-	mi := &file_forge_environments_v1_environments_proto_msgTypes[13]
+	mi := &file_forge_environments_v1_environments_proto_msgTypes[15]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -891,7 +993,7 @@ func (x *RunWorkloadResponse) String() string {
 func (*RunWorkloadResponse) ProtoMessage() {}
 
 func (x *RunWorkloadResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_forge_environments_v1_environments_proto_msgTypes[13]
+	mi := &file_forge_environments_v1_environments_proto_msgTypes[15]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -904,7 +1006,7 @@ func (x *RunWorkloadResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use RunWorkloadResponse.ProtoReflect.Descriptor instead.
 func (*RunWorkloadResponse) Descriptor() ([]byte, []int) {
-	return file_forge_environments_v1_environments_proto_rawDescGZIP(), []int{13}
+	return file_forge_environments_v1_environments_proto_rawDescGZIP(), []int{15}
 }
 
 func (x *RunWorkloadResponse) GetExitCode() int32 {
@@ -956,6 +1058,20 @@ func (x *RunWorkloadResponse) GetFinishedAt() *timestamppb.Timestamp {
 	return nil
 }
 
+func (x *RunWorkloadResponse) GetBackground() bool {
+	if x != nil {
+		return x.Background
+	}
+	return false
+}
+
+func (x *RunWorkloadResponse) GetProcessId() string {
+	if x != nil {
+		return x.ProcessId
+	}
+	return ""
+}
+
 // Demo is an endpoint forwarding to a port on a rented resource.
 type Demo struct {
 	state         protoimpl.MessageState `protogen:"open.v1"`
@@ -967,13 +1083,15 @@ type Demo struct {
 	Name          string                 `protobuf:"bytes,6,opt,name=name,proto3" json:"name,omitempty"`
 	CreatedAt     *timestamppb.Timestamp `protobuf:"bytes,7,opt,name=created_at,json=createdAt,proto3" json:"created_at,omitempty"`
 	ExpiresAt     *timestamppb.Timestamp `protobuf:"bytes,8,opt,name=expires_at,json=expiresAt,proto3" json:"expires_at,omitempty"`
+	Access        string                 `protobuf:"bytes,9,opt,name=access,proto3" json:"access,omitempty"`
+	Details       map[string]string      `protobuf:"bytes,10,rep,name=details,proto3" json:"details,omitempty" protobuf_key:"bytes,1,opt,name=key" protobuf_val:"bytes,2,opt,name=value"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
 
 func (x *Demo) Reset() {
 	*x = Demo{}
-	mi := &file_forge_environments_v1_environments_proto_msgTypes[14]
+	mi := &file_forge_environments_v1_environments_proto_msgTypes[16]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -985,7 +1103,7 @@ func (x *Demo) String() string {
 func (*Demo) ProtoMessage() {}
 
 func (x *Demo) ProtoReflect() protoreflect.Message {
-	mi := &file_forge_environments_v1_environments_proto_msgTypes[14]
+	mi := &file_forge_environments_v1_environments_proto_msgTypes[16]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -998,7 +1116,7 @@ func (x *Demo) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use Demo.ProtoReflect.Descriptor instead.
 func (*Demo) Descriptor() ([]byte, []int) {
-	return file_forge_environments_v1_environments_proto_rawDescGZIP(), []int{14}
+	return file_forge_environments_v1_environments_proto_rawDescGZIP(), []int{16}
 }
 
 func (x *Demo) GetId() string {
@@ -1057,6 +1175,20 @@ func (x *Demo) GetExpiresAt() *timestamppb.Timestamp {
 	return nil
 }
 
+func (x *Demo) GetAccess() string {
+	if x != nil {
+		return x.Access
+	}
+	return ""
+}
+
+func (x *Demo) GetDetails() map[string]string {
+	if x != nil {
+		return x.Details
+	}
+	return nil
+}
+
 // CreateDemoRequest exposes port 1 through 65535. Protocol is http (default),
 // https or tcp. expires_at, if supplied, must be in the future and no later
 // than the resource expiration.
@@ -1073,7 +1205,7 @@ type CreateDemoRequest struct {
 
 func (x *CreateDemoRequest) Reset() {
 	*x = CreateDemoRequest{}
-	mi := &file_forge_environments_v1_environments_proto_msgTypes[15]
+	mi := &file_forge_environments_v1_environments_proto_msgTypes[17]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1085,7 +1217,7 @@ func (x *CreateDemoRequest) String() string {
 func (*CreateDemoRequest) ProtoMessage() {}
 
 func (x *CreateDemoRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_forge_environments_v1_environments_proto_msgTypes[15]
+	mi := &file_forge_environments_v1_environments_proto_msgTypes[17]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1098,7 +1230,7 @@ func (x *CreateDemoRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use CreateDemoRequest.ProtoReflect.Descriptor instead.
 func (*CreateDemoRequest) Descriptor() ([]byte, []int) {
-	return file_forge_environments_v1_environments_proto_rawDescGZIP(), []int{15}
+	return file_forge_environments_v1_environments_proto_rawDescGZIP(), []int{17}
 }
 
 func (x *CreateDemoRequest) GetId() string {
@@ -1146,7 +1278,7 @@ type CreateDemoResponse struct {
 
 func (x *CreateDemoResponse) Reset() {
 	*x = CreateDemoResponse{}
-	mi := &file_forge_environments_v1_environments_proto_msgTypes[16]
+	mi := &file_forge_environments_v1_environments_proto_msgTypes[18]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1158,7 +1290,7 @@ func (x *CreateDemoResponse) String() string {
 func (*CreateDemoResponse) ProtoMessage() {}
 
 func (x *CreateDemoResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_forge_environments_v1_environments_proto_msgTypes[16]
+	mi := &file_forge_environments_v1_environments_proto_msgTypes[18]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1171,7 +1303,7 @@ func (x *CreateDemoResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use CreateDemoResponse.ProtoReflect.Descriptor instead.
 func (*CreateDemoResponse) Descriptor() ([]byte, []int) {
-	return file_forge_environments_v1_environments_proto_rawDescGZIP(), []int{16}
+	return file_forge_environments_v1_environments_proto_rawDescGZIP(), []int{18}
 }
 
 func (x *CreateDemoResponse) GetDemo() *Demo {
@@ -1192,7 +1324,7 @@ type DeleteDemoRequest struct {
 
 func (x *DeleteDemoRequest) Reset() {
 	*x = DeleteDemoRequest{}
-	mi := &file_forge_environments_v1_environments_proto_msgTypes[17]
+	mi := &file_forge_environments_v1_environments_proto_msgTypes[19]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1204,7 +1336,7 @@ func (x *DeleteDemoRequest) String() string {
 func (*DeleteDemoRequest) ProtoMessage() {}
 
 func (x *DeleteDemoRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_forge_environments_v1_environments_proto_msgTypes[17]
+	mi := &file_forge_environments_v1_environments_proto_msgTypes[19]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1217,7 +1349,7 @@ func (x *DeleteDemoRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use DeleteDemoRequest.ProtoReflect.Descriptor instead.
 func (*DeleteDemoRequest) Descriptor() ([]byte, []int) {
-	return file_forge_environments_v1_environments_proto_rawDescGZIP(), []int{17}
+	return file_forge_environments_v1_environments_proto_rawDescGZIP(), []int{19}
 }
 
 func (x *DeleteDemoRequest) GetId() string {
@@ -1243,7 +1375,7 @@ type DeleteDemoResponse struct {
 
 func (x *DeleteDemoResponse) Reset() {
 	*x = DeleteDemoResponse{}
-	mi := &file_forge_environments_v1_environments_proto_msgTypes[18]
+	mi := &file_forge_environments_v1_environments_proto_msgTypes[20]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1255,7 +1387,7 @@ func (x *DeleteDemoResponse) String() string {
 func (*DeleteDemoResponse) ProtoMessage() {}
 
 func (x *DeleteDemoResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_forge_environments_v1_environments_proto_msgTypes[18]
+	mi := &file_forge_environments_v1_environments_proto_msgTypes[20]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1268,7 +1400,235 @@ func (x *DeleteDemoResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use DeleteDemoResponse.ProtoReflect.Descriptor instead.
 func (*DeleteDemoResponse) Descriptor() ([]byte, []int) {
-	return file_forge_environments_v1_environments_proto_rawDescGZIP(), []int{18}
+	return file_forge_environments_v1_environments_proto_rawDescGZIP(), []int{20}
+}
+
+// NativeCapabilities reports which native actions a connector source implements.
+type NativeCapabilities struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	List          bool                   `protobuf:"varint,1,opt,name=list,proto3" json:"list,omitempty"`
+	Get           bool                   `protobuf:"varint,2,opt,name=get,proto3" json:"get,omitempty"`
+	Create        bool                   `protobuf:"varint,3,opt,name=create,proto3" json:"create,omitempty"`
+	Delete        bool                   `protobuf:"varint,4,opt,name=delete,proto3" json:"delete,omitempty"`
+	Stop          bool                   `protobuf:"varint,5,opt,name=stop,proto3" json:"stop,omitempty"`
+	Restart       bool                   `protobuf:"varint,6,opt,name=restart,proto3" json:"restart,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *NativeCapabilities) Reset() {
+	*x = NativeCapabilities{}
+	mi := &file_forge_environments_v1_environments_proto_msgTypes[21]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *NativeCapabilities) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*NativeCapabilities) ProtoMessage() {}
+
+func (x *NativeCapabilities) ProtoReflect() protoreflect.Message {
+	mi := &file_forge_environments_v1_environments_proto_msgTypes[21]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use NativeCapabilities.ProtoReflect.Descriptor instead.
+func (*NativeCapabilities) Descriptor() ([]byte, []int) {
+	return file_forge_environments_v1_environments_proto_rawDescGZIP(), []int{21}
+}
+
+func (x *NativeCapabilities) GetList() bool {
+	if x != nil {
+		return x.List
+	}
+	return false
+}
+
+func (x *NativeCapabilities) GetGet() bool {
+	if x != nil {
+		return x.Get
+	}
+	return false
+}
+
+func (x *NativeCapabilities) GetCreate() bool {
+	if x != nil {
+		return x.Create
+	}
+	return false
+}
+
+func (x *NativeCapabilities) GetDelete() bool {
+	if x != nil {
+		return x.Delete
+	}
+	return false
+}
+
+func (x *NativeCapabilities) GetStop() bool {
+	if x != nil {
+		return x.Stop
+	}
+	return false
+}
+
+func (x *NativeCapabilities) GetRestart() bool {
+	if x != nil {
+		return x.Restart
+	}
+	return false
+}
+
+// NativeSource describes a configured connector source and its native capabilities.
+type NativeSource struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	Id            string                 `protobuf:"bytes,1,opt,name=id,proto3" json:"id,omitempty"`
+	Kind          string                 `protobuf:"bytes,2,opt,name=kind,proto3" json:"kind,omitempty"`
+	Capabilities  *NativeCapabilities    `protobuf:"bytes,3,opt,name=capabilities,proto3" json:"capabilities,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *NativeSource) Reset() {
+	*x = NativeSource{}
+	mi := &file_forge_environments_v1_environments_proto_msgTypes[22]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *NativeSource) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*NativeSource) ProtoMessage() {}
+
+func (x *NativeSource) ProtoReflect() protoreflect.Message {
+	mi := &file_forge_environments_v1_environments_proto_msgTypes[22]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use NativeSource.ProtoReflect.Descriptor instead.
+func (*NativeSource) Descriptor() ([]byte, []int) {
+	return file_forge_environments_v1_environments_proto_rawDescGZIP(), []int{22}
+}
+
+func (x *NativeSource) GetId() string {
+	if x != nil {
+		return x.Id
+	}
+	return ""
+}
+
+func (x *NativeSource) GetKind() string {
+	if x != nil {
+		return x.Kind
+	}
+	return ""
+}
+
+func (x *NativeSource) GetCapabilities() *NativeCapabilities {
+	if x != nil {
+		return x.Capabilities
+	}
+	return nil
+}
+
+// ListNativeSourcesRequest lists configured native forge sources.
+type ListNativeSourcesRequest struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *ListNativeSourcesRequest) Reset() {
+	*x = ListNativeSourcesRequest{}
+	mi := &file_forge_environments_v1_environments_proto_msgTypes[23]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *ListNativeSourcesRequest) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*ListNativeSourcesRequest) ProtoMessage() {}
+
+func (x *ListNativeSourcesRequest) ProtoReflect() protoreflect.Message {
+	mi := &file_forge_environments_v1_environments_proto_msgTypes[23]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use ListNativeSourcesRequest.ProtoReflect.Descriptor instead.
+func (*ListNativeSourcesRequest) Descriptor() ([]byte, []int) {
+	return file_forge_environments_v1_environments_proto_rawDescGZIP(), []int{23}
+}
+
+// ListNativeSourcesResponse lists configured native forge sources.
+type ListNativeSourcesResponse struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	Sources       []*NativeSource        `protobuf:"bytes,1,rep,name=sources,proto3" json:"sources,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *ListNativeSourcesResponse) Reset() {
+	*x = ListNativeSourcesResponse{}
+	mi := &file_forge_environments_v1_environments_proto_msgTypes[24]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *ListNativeSourcesResponse) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*ListNativeSourcesResponse) ProtoMessage() {}
+
+func (x *ListNativeSourcesResponse) ProtoReflect() protoreflect.Message {
+	mi := &file_forge_environments_v1_environments_proto_msgTypes[24]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use ListNativeSourcesResponse.ProtoReflect.Descriptor instead.
+func (*ListNativeSourcesResponse) Descriptor() ([]byte, []int) {
+	return file_forge_environments_v1_environments_proto_rawDescGZIP(), []int{24}
+}
+
+func (x *ListNativeSourcesResponse) GetSources() []*NativeSource {
+	if x != nil {
+		return x.Sources
+	}
+	return nil
 }
 
 // NativeEnvironment is a forge-owned deployment target, not rented compute.
@@ -1280,13 +1640,16 @@ type NativeEnvironment struct {
 	Name          string                 `protobuf:"bytes,3,opt,name=name,proto3" json:"name,omitempty"`
 	State         string                 `protobuf:"bytes,4,opt,name=state,proto3" json:"state,omitempty"`
 	Url           string                 `protobuf:"bytes,5,opt,name=url,proto3" json:"url,omitempty"`
+	Id            string                 `protobuf:"bytes,6,opt,name=id,proto3" json:"id,omitempty"`
+	CreatedAt     *timestamppb.Timestamp `protobuf:"bytes,7,opt,name=created_at,json=createdAt,proto3" json:"created_at,omitempty"`
+	UpdatedAt     *timestamppb.Timestamp `protobuf:"bytes,8,opt,name=updated_at,json=updatedAt,proto3" json:"updated_at,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
 
 func (x *NativeEnvironment) Reset() {
 	*x = NativeEnvironment{}
-	mi := &file_forge_environments_v1_environments_proto_msgTypes[19]
+	mi := &file_forge_environments_v1_environments_proto_msgTypes[25]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1298,7 +1661,7 @@ func (x *NativeEnvironment) String() string {
 func (*NativeEnvironment) ProtoMessage() {}
 
 func (x *NativeEnvironment) ProtoReflect() protoreflect.Message {
-	mi := &file_forge_environments_v1_environments_proto_msgTypes[19]
+	mi := &file_forge_environments_v1_environments_proto_msgTypes[25]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1311,7 +1674,7 @@ func (x *NativeEnvironment) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use NativeEnvironment.ProtoReflect.Descriptor instead.
 func (*NativeEnvironment) Descriptor() ([]byte, []int) {
-	return file_forge_environments_v1_environments_proto_rawDescGZIP(), []int{19}
+	return file_forge_environments_v1_environments_proto_rawDescGZIP(), []int{25}
 }
 
 func (x *NativeEnvironment) GetSource() string {
@@ -1349,6 +1712,125 @@ func (x *NativeEnvironment) GetUrl() string {
 	return ""
 }
 
+func (x *NativeEnvironment) GetId() string {
+	if x != nil {
+		return x.Id
+	}
+	return ""
+}
+
+func (x *NativeEnvironment) GetCreatedAt() *timestamppb.Timestamp {
+	if x != nil {
+		return x.CreatedAt
+	}
+	return nil
+}
+
+func (x *NativeEnvironment) GetUpdatedAt() *timestamppb.Timestamp {
+	if x != nil {
+		return x.UpdatedAt
+	}
+	return nil
+}
+
+// ListNativeEnvironmentsRequest selects a repository on a source.
+type ListNativeEnvironmentsRequest struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	Source        string                 `protobuf:"bytes,1,opt,name=source,proto3" json:"source,omitempty"`
+	Repository    string                 `protobuf:"bytes,2,opt,name=repository,proto3" json:"repository,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *ListNativeEnvironmentsRequest) Reset() {
+	*x = ListNativeEnvironmentsRequest{}
+	mi := &file_forge_environments_v1_environments_proto_msgTypes[26]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *ListNativeEnvironmentsRequest) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*ListNativeEnvironmentsRequest) ProtoMessage() {}
+
+func (x *ListNativeEnvironmentsRequest) ProtoReflect() protoreflect.Message {
+	mi := &file_forge_environments_v1_environments_proto_msgTypes[26]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use ListNativeEnvironmentsRequest.ProtoReflect.Descriptor instead.
+func (*ListNativeEnvironmentsRequest) Descriptor() ([]byte, []int) {
+	return file_forge_environments_v1_environments_proto_rawDescGZIP(), []int{26}
+}
+
+func (x *ListNativeEnvironmentsRequest) GetSource() string {
+	if x != nil {
+		return x.Source
+	}
+	return ""
+}
+
+func (x *ListNativeEnvironmentsRequest) GetRepository() string {
+	if x != nil {
+		return x.Repository
+	}
+	return ""
+}
+
+// ListNativeEnvironmentsResponse lists discovered native environments.
+type ListNativeEnvironmentsResponse struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	Environments  []*NativeEnvironment   `protobuf:"bytes,1,rep,name=environments,proto3" json:"environments,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *ListNativeEnvironmentsResponse) Reset() {
+	*x = ListNativeEnvironmentsResponse{}
+	mi := &file_forge_environments_v1_environments_proto_msgTypes[27]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *ListNativeEnvironmentsResponse) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*ListNativeEnvironmentsResponse) ProtoMessage() {}
+
+func (x *ListNativeEnvironmentsResponse) ProtoReflect() protoreflect.Message {
+	mi := &file_forge_environments_v1_environments_proto_msgTypes[27]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use ListNativeEnvironmentsResponse.ProtoReflect.Descriptor instead.
+func (*ListNativeEnvironmentsResponse) Descriptor() ([]byte, []int) {
+	return file_forge_environments_v1_environments_proto_rawDescGZIP(), []int{27}
+}
+
+func (x *ListNativeEnvironmentsResponse) GetEnvironments() []*NativeEnvironment {
+	if x != nil {
+		return x.Environments
+	}
+	return nil
+}
+
 // CreateNativeEnvironmentRequest selects a native environment in a source and repository.
 type CreateNativeEnvironmentRequest struct {
 	state         protoimpl.MessageState `protogen:"open.v1"`
@@ -1361,7 +1843,7 @@ type CreateNativeEnvironmentRequest struct {
 
 func (x *CreateNativeEnvironmentRequest) Reset() {
 	*x = CreateNativeEnvironmentRequest{}
-	mi := &file_forge_environments_v1_environments_proto_msgTypes[20]
+	mi := &file_forge_environments_v1_environments_proto_msgTypes[28]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1373,7 +1855,7 @@ func (x *CreateNativeEnvironmentRequest) String() string {
 func (*CreateNativeEnvironmentRequest) ProtoMessage() {}
 
 func (x *CreateNativeEnvironmentRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_forge_environments_v1_environments_proto_msgTypes[20]
+	mi := &file_forge_environments_v1_environments_proto_msgTypes[28]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1386,7 +1868,7 @@ func (x *CreateNativeEnvironmentRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use CreateNativeEnvironmentRequest.ProtoReflect.Descriptor instead.
 func (*CreateNativeEnvironmentRequest) Descriptor() ([]byte, []int) {
-	return file_forge_environments_v1_environments_proto_rawDescGZIP(), []int{20}
+	return file_forge_environments_v1_environments_proto_rawDescGZIP(), []int{28}
 }
 
 func (x *CreateNativeEnvironmentRequest) GetSource() string {
@@ -1420,7 +1902,7 @@ type CreateNativeEnvironmentResponse struct {
 
 func (x *CreateNativeEnvironmentResponse) Reset() {
 	*x = CreateNativeEnvironmentResponse{}
-	mi := &file_forge_environments_v1_environments_proto_msgTypes[21]
+	mi := &file_forge_environments_v1_environments_proto_msgTypes[29]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1432,7 +1914,7 @@ func (x *CreateNativeEnvironmentResponse) String() string {
 func (*CreateNativeEnvironmentResponse) ProtoMessage() {}
 
 func (x *CreateNativeEnvironmentResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_forge_environments_v1_environments_proto_msgTypes[21]
+	mi := &file_forge_environments_v1_environments_proto_msgTypes[29]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1445,7 +1927,7 @@ func (x *CreateNativeEnvironmentResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use CreateNativeEnvironmentResponse.ProtoReflect.Descriptor instead.
 func (*CreateNativeEnvironmentResponse) Descriptor() ([]byte, []int) {
-	return file_forge_environments_v1_environments_proto_rawDescGZIP(), []int{21}
+	return file_forge_environments_v1_environments_proto_rawDescGZIP(), []int{29}
 }
 
 func (x *CreateNativeEnvironmentResponse) GetEnvironment() *NativeEnvironment {
@@ -1467,7 +1949,7 @@ type GetNativeEnvironmentRequest struct {
 
 func (x *GetNativeEnvironmentRequest) Reset() {
 	*x = GetNativeEnvironmentRequest{}
-	mi := &file_forge_environments_v1_environments_proto_msgTypes[22]
+	mi := &file_forge_environments_v1_environments_proto_msgTypes[30]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1479,7 +1961,7 @@ func (x *GetNativeEnvironmentRequest) String() string {
 func (*GetNativeEnvironmentRequest) ProtoMessage() {}
 
 func (x *GetNativeEnvironmentRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_forge_environments_v1_environments_proto_msgTypes[22]
+	mi := &file_forge_environments_v1_environments_proto_msgTypes[30]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1492,7 +1974,7 @@ func (x *GetNativeEnvironmentRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use GetNativeEnvironmentRequest.ProtoReflect.Descriptor instead.
 func (*GetNativeEnvironmentRequest) Descriptor() ([]byte, []int) {
-	return file_forge_environments_v1_environments_proto_rawDescGZIP(), []int{22}
+	return file_forge_environments_v1_environments_proto_rawDescGZIP(), []int{30}
 }
 
 func (x *GetNativeEnvironmentRequest) GetSource() string {
@@ -1526,7 +2008,7 @@ type GetNativeEnvironmentResponse struct {
 
 func (x *GetNativeEnvironmentResponse) Reset() {
 	*x = GetNativeEnvironmentResponse{}
-	mi := &file_forge_environments_v1_environments_proto_msgTypes[23]
+	mi := &file_forge_environments_v1_environments_proto_msgTypes[31]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1538,7 +2020,7 @@ func (x *GetNativeEnvironmentResponse) String() string {
 func (*GetNativeEnvironmentResponse) ProtoMessage() {}
 
 func (x *GetNativeEnvironmentResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_forge_environments_v1_environments_proto_msgTypes[23]
+	mi := &file_forge_environments_v1_environments_proto_msgTypes[31]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1551,7 +2033,7 @@ func (x *GetNativeEnvironmentResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use GetNativeEnvironmentResponse.ProtoReflect.Descriptor instead.
 func (*GetNativeEnvironmentResponse) Descriptor() ([]byte, []int) {
-	return file_forge_environments_v1_environments_proto_rawDescGZIP(), []int{23}
+	return file_forge_environments_v1_environments_proto_rawDescGZIP(), []int{31}
 }
 
 func (x *GetNativeEnvironmentResponse) GetEnvironment() *NativeEnvironment {
@@ -1573,7 +2055,7 @@ type DeleteNativeEnvironmentRequest struct {
 
 func (x *DeleteNativeEnvironmentRequest) Reset() {
 	*x = DeleteNativeEnvironmentRequest{}
-	mi := &file_forge_environments_v1_environments_proto_msgTypes[24]
+	mi := &file_forge_environments_v1_environments_proto_msgTypes[32]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1585,7 +2067,7 @@ func (x *DeleteNativeEnvironmentRequest) String() string {
 func (*DeleteNativeEnvironmentRequest) ProtoMessage() {}
 
 func (x *DeleteNativeEnvironmentRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_forge_environments_v1_environments_proto_msgTypes[24]
+	mi := &file_forge_environments_v1_environments_proto_msgTypes[32]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1598,7 +2080,7 @@ func (x *DeleteNativeEnvironmentRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use DeleteNativeEnvironmentRequest.ProtoReflect.Descriptor instead.
 func (*DeleteNativeEnvironmentRequest) Descriptor() ([]byte, []int) {
-	return file_forge_environments_v1_environments_proto_rawDescGZIP(), []int{24}
+	return file_forge_environments_v1_environments_proto_rawDescGZIP(), []int{32}
 }
 
 func (x *DeleteNativeEnvironmentRequest) GetSource() string {
@@ -1631,7 +2113,7 @@ type DeleteNativeEnvironmentResponse struct {
 
 func (x *DeleteNativeEnvironmentResponse) Reset() {
 	*x = DeleteNativeEnvironmentResponse{}
-	mi := &file_forge_environments_v1_environments_proto_msgTypes[25]
+	mi := &file_forge_environments_v1_environments_proto_msgTypes[33]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1643,7 +2125,7 @@ func (x *DeleteNativeEnvironmentResponse) String() string {
 func (*DeleteNativeEnvironmentResponse) ProtoMessage() {}
 
 func (x *DeleteNativeEnvironmentResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_forge_environments_v1_environments_proto_msgTypes[25]
+	mi := &file_forge_environments_v1_environments_proto_msgTypes[33]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1656,7 +2138,7 @@ func (x *DeleteNativeEnvironmentResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use DeleteNativeEnvironmentResponse.ProtoReflect.Descriptor instead.
 func (*DeleteNativeEnvironmentResponse) Descriptor() ([]byte, []int) {
-	return file_forge_environments_v1_environments_proto_rawDescGZIP(), []int{25}
+	return file_forge_environments_v1_environments_proto_rawDescGZIP(), []int{33}
 }
 
 // StopNativeEnvironmentRequest selects a native environment in a source and repository.
@@ -1671,7 +2153,7 @@ type StopNativeEnvironmentRequest struct {
 
 func (x *StopNativeEnvironmentRequest) Reset() {
 	*x = StopNativeEnvironmentRequest{}
-	mi := &file_forge_environments_v1_environments_proto_msgTypes[26]
+	mi := &file_forge_environments_v1_environments_proto_msgTypes[34]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1683,7 +2165,7 @@ func (x *StopNativeEnvironmentRequest) String() string {
 func (*StopNativeEnvironmentRequest) ProtoMessage() {}
 
 func (x *StopNativeEnvironmentRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_forge_environments_v1_environments_proto_msgTypes[26]
+	mi := &file_forge_environments_v1_environments_proto_msgTypes[34]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1696,7 +2178,7 @@ func (x *StopNativeEnvironmentRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use StopNativeEnvironmentRequest.ProtoReflect.Descriptor instead.
 func (*StopNativeEnvironmentRequest) Descriptor() ([]byte, []int) {
-	return file_forge_environments_v1_environments_proto_rawDescGZIP(), []int{26}
+	return file_forge_environments_v1_environments_proto_rawDescGZIP(), []int{34}
 }
 
 func (x *StopNativeEnvironmentRequest) GetSource() string {
@@ -1730,7 +2212,7 @@ type StopNativeEnvironmentResponse struct {
 
 func (x *StopNativeEnvironmentResponse) Reset() {
 	*x = StopNativeEnvironmentResponse{}
-	mi := &file_forge_environments_v1_environments_proto_msgTypes[27]
+	mi := &file_forge_environments_v1_environments_proto_msgTypes[35]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1742,7 +2224,7 @@ func (x *StopNativeEnvironmentResponse) String() string {
 func (*StopNativeEnvironmentResponse) ProtoMessage() {}
 
 func (x *StopNativeEnvironmentResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_forge_environments_v1_environments_proto_msgTypes[27]
+	mi := &file_forge_environments_v1_environments_proto_msgTypes[35]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1755,7 +2237,7 @@ func (x *StopNativeEnvironmentResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use StopNativeEnvironmentResponse.ProtoReflect.Descriptor instead.
 func (*StopNativeEnvironmentResponse) Descriptor() ([]byte, []int) {
-	return file_forge_environments_v1_environments_proto_rawDescGZIP(), []int{27}
+	return file_forge_environments_v1_environments_proto_rawDescGZIP(), []int{35}
 }
 
 func (x *StopNativeEnvironmentResponse) GetEnvironment() *NativeEnvironment {
@@ -1777,7 +2259,7 @@ type RestartNativeEnvironmentRequest struct {
 
 func (x *RestartNativeEnvironmentRequest) Reset() {
 	*x = RestartNativeEnvironmentRequest{}
-	mi := &file_forge_environments_v1_environments_proto_msgTypes[28]
+	mi := &file_forge_environments_v1_environments_proto_msgTypes[36]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1789,7 +2271,7 @@ func (x *RestartNativeEnvironmentRequest) String() string {
 func (*RestartNativeEnvironmentRequest) ProtoMessage() {}
 
 func (x *RestartNativeEnvironmentRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_forge_environments_v1_environments_proto_msgTypes[28]
+	mi := &file_forge_environments_v1_environments_proto_msgTypes[36]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1802,7 +2284,7 @@ func (x *RestartNativeEnvironmentRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use RestartNativeEnvironmentRequest.ProtoReflect.Descriptor instead.
 func (*RestartNativeEnvironmentRequest) Descriptor() ([]byte, []int) {
-	return file_forge_environments_v1_environments_proto_rawDescGZIP(), []int{28}
+	return file_forge_environments_v1_environments_proto_rawDescGZIP(), []int{36}
 }
 
 func (x *RestartNativeEnvironmentRequest) GetSource() string {
@@ -1836,7 +2318,7 @@ type RestartNativeEnvironmentResponse struct {
 
 func (x *RestartNativeEnvironmentResponse) Reset() {
 	*x = RestartNativeEnvironmentResponse{}
-	mi := &file_forge_environments_v1_environments_proto_msgTypes[29]
+	mi := &file_forge_environments_v1_environments_proto_msgTypes[37]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1848,7 +2330,7 @@ func (x *RestartNativeEnvironmentResponse) String() string {
 func (*RestartNativeEnvironmentResponse) ProtoMessage() {}
 
 func (x *RestartNativeEnvironmentResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_forge_environments_v1_environments_proto_msgTypes[29]
+	mi := &file_forge_environments_v1_environments_proto_msgTypes[37]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1861,7 +2343,7 @@ func (x *RestartNativeEnvironmentResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use RestartNativeEnvironmentResponse.ProtoReflect.Descriptor instead.
 func (*RestartNativeEnvironmentResponse) Descriptor() ([]byte, []int) {
-	return file_forge_environments_v1_environments_proto_rawDescGZIP(), []int{29}
+	return file_forge_environments_v1_environments_proto_rawDescGZIP(), []int{37}
 }
 
 func (x *RestartNativeEnvironmentResponse) GetEnvironment() *NativeEnvironment {
@@ -1897,7 +2379,10 @@ const file_forge_environments_v1_environments_proto_rawDesc = "" +
 	"\n" +
 	"updated_at\x18\b \x01(\v2\x1a.google.protobuf.TimestampR\tupdatedAt\x129\n" +
 	"\n" +
-	"expires_at\x18\t \x01(\v2\x1a.google.protobuf.TimestampR\texpiresAt\"\xdd\x01\n" +
+	"expires_at\x18\t \x01(\v2\x1a.google.protobuf.TimestampR\texpiresAt\"\x16\n" +
+	"\x14ListResourcesRequest\"V\n" +
+	"\x15ListResourcesResponse\x12=\n" +
+	"\tresources\x18\x01 \x03(\v2\x1f.forge.environments.v1.ResourceR\tresources\"\xdd\x01\n" +
 	"\x15CreateResourceRequest\x12\x16\n" +
 	"\x06vendor\x18\x01 \x01(\tR\x06vendor\x128\n" +
 	"\asegment\x18\x02 \x01(\x0e2\x1e.forge.environments.v1.SegmentR\asegment\x127\n" +
@@ -1930,17 +2415,25 @@ const file_forge_environments_v1_environments_proto_rawDesc = "" +
 	"\bresource\x18\x01 \x01(\v2\x1f.forge.environments.v1.ResourceR\bresource\"'\n" +
 	"\x15DeleteResourceRequest\x12\x0e\n" +
 	"\x02id\x18\x01 \x01(\tR\x02id\"\x18\n" +
-	"\x16DeleteResourceResponse\"\xa2\x02\n" +
+	"\x16DeleteResourceResponse\"\xc8\x03\n" +
 	"\x12RunWorkloadRequest\x12\x0e\n" +
 	"\x02id\x18\x01 \x01(\tR\x02id\x12\x18\n" +
 	"\acommand\x18\x02 \x03(\tR\acommand\x12\x19\n" +
 	"\bwork_dir\x18\x03 \x01(\tR\aworkDir\x12D\n" +
 	"\x03env\x18\x04 \x03(\v22.forge.environments.v1.RunWorkloadRequest.EnvEntryR\x03env\x12\x14\n" +
 	"\x05stdin\x18\x05 \x01(\fR\x05stdin\x123\n" +
-	"\atimeout\x18\x06 \x01(\v2\x19.google.protobuf.DurationR\atimeout\x1a6\n" +
+	"\atimeout\x18\x06 \x01(\v2\x19.google.protobuf.DurationR\atimeout\x12J\n" +
+	"\x05files\x18\a \x03(\v24.forge.environments.v1.RunWorkloadRequest.FilesEntryR\x05files\x12\x1e\n" +
+	"\n" +
+	"background\x18\b \x01(\bR\n" +
+	"background\x1a6\n" +
 	"\bEnvEntry\x12\x10\n" +
 	"\x03key\x18\x01 \x01(\tR\x03key\x12\x14\n" +
-	"\x05value\x18\x02 \x01(\tR\x05value:\x028\x01\"\xb0\x02\n" +
+	"\x05value\x18\x02 \x01(\tR\x05value:\x028\x01\x1a8\n" +
+	"\n" +
+	"FilesEntry\x12\x10\n" +
+	"\x03key\x18\x01 \x01(\tR\x03key\x12\x14\n" +
+	"\x05value\x18\x02 \x01(\fR\x05value:\x028\x01\"\xef\x02\n" +
 	"\x13RunWorkloadResponse\x12\x1b\n" +
 	"\texit_code\x18\x01 \x01(\x05R\bexitCode\x12\x16\n" +
 	"\x06stdout\x18\x02 \x01(\fR\x06stdout\x12\x16\n" +
@@ -1950,7 +2443,12 @@ const file_forge_environments_v1_environments_proto_rawDesc = "" +
 	"\n" +
 	"started_at\x18\x06 \x01(\v2\x1a.google.protobuf.TimestampR\tstartedAt\x12;\n" +
 	"\vfinished_at\x18\a \x01(\v2\x1a.google.protobuf.TimestampR\n" +
-	"finishedAt\"\x83\x02\n" +
+	"finishedAt\x12\x1e\n" +
+	"\n" +
+	"background\x18\b \x01(\bR\n" +
+	"background\x12\x1d\n" +
+	"\n" +
+	"process_id\x18\t \x01(\tR\tprocessId\"\x9b\x03\n" +
 	"\x04Demo\x12\x0e\n" +
 	"\x02id\x18\x01 \x01(\tR\x02id\x12\x1f\n" +
 	"\vresource_id\x18\x02 \x01(\tR\n" +
@@ -1962,7 +2460,13 @@ const file_forge_environments_v1_environments_proto_rawDesc = "" +
 	"\n" +
 	"created_at\x18\a \x01(\v2\x1a.google.protobuf.TimestampR\tcreatedAt\x129\n" +
 	"\n" +
-	"expires_at\x18\b \x01(\v2\x1a.google.protobuf.TimestampR\texpiresAt\"\xa2\x01\n" +
+	"expires_at\x18\b \x01(\v2\x1a.google.protobuf.TimestampR\texpiresAt\x12\x16\n" +
+	"\x06access\x18\t \x01(\tR\x06access\x12B\n" +
+	"\adetails\x18\n" +
+	" \x03(\v2(.forge.environments.v1.Demo.DetailsEntryR\adetails\x1a:\n" +
+	"\fDetailsEntry\x12\x10\n" +
+	"\x03key\x18\x01 \x01(\tR\x03key\x12\x14\n" +
+	"\x05value\x18\x02 \x01(\tR\x05value:\x028\x01\"\xa2\x01\n" +
 	"\x11CreateDemoRequest\x12\x0e\n" +
 	"\x02id\x18\x01 \x01(\tR\x02id\x12\x12\n" +
 	"\x04port\x18\x02 \x01(\rR\x04port\x12\x1a\n" +
@@ -1975,7 +2479,21 @@ const file_forge_environments_v1_environments_proto_rawDesc = "" +
 	"\x11DeleteDemoRequest\x12\x0e\n" +
 	"\x02id\x18\x01 \x01(\tR\x02id\x12\x17\n" +
 	"\ademo_id\x18\x02 \x01(\tR\x06demoId\"\x14\n" +
-	"\x12DeleteDemoResponse\"\x87\x01\n" +
+	"\x12DeleteDemoResponse\"\x98\x01\n" +
+	"\x12NativeCapabilities\x12\x12\n" +
+	"\x04list\x18\x01 \x01(\bR\x04list\x12\x10\n" +
+	"\x03get\x18\x02 \x01(\bR\x03get\x12\x16\n" +
+	"\x06create\x18\x03 \x01(\bR\x06create\x12\x16\n" +
+	"\x06delete\x18\x04 \x01(\bR\x06delete\x12\x12\n" +
+	"\x04stop\x18\x05 \x01(\bR\x04stop\x12\x18\n" +
+	"\arestart\x18\x06 \x01(\bR\arestart\"\x81\x01\n" +
+	"\fNativeSource\x12\x0e\n" +
+	"\x02id\x18\x01 \x01(\tR\x02id\x12\x12\n" +
+	"\x04kind\x18\x02 \x01(\tR\x04kind\x12M\n" +
+	"\fcapabilities\x18\x03 \x01(\v2).forge.environments.v1.NativeCapabilitiesR\fcapabilities\"\x1a\n" +
+	"\x18ListNativeSourcesRequest\"Z\n" +
+	"\x19ListNativeSourcesResponse\x12=\n" +
+	"\asources\x18\x01 \x03(\v2#.forge.environments.v1.NativeSourceR\asources\"\x8d\x02\n" +
 	"\x11NativeEnvironment\x12\x16\n" +
 	"\x06source\x18\x01 \x01(\tR\x06source\x12\x1e\n" +
 	"\n" +
@@ -1983,7 +2501,19 @@ const file_forge_environments_v1_environments_proto_rawDesc = "" +
 	"repository\x12\x12\n" +
 	"\x04name\x18\x03 \x01(\tR\x04name\x12\x14\n" +
 	"\x05state\x18\x04 \x01(\tR\x05state\x12\x10\n" +
-	"\x03url\x18\x05 \x01(\tR\x03url\"l\n" +
+	"\x03url\x18\x05 \x01(\tR\x03url\x12\x0e\n" +
+	"\x02id\x18\x06 \x01(\tR\x02id\x129\n" +
+	"\n" +
+	"created_at\x18\a \x01(\v2\x1a.google.protobuf.TimestampR\tcreatedAt\x129\n" +
+	"\n" +
+	"updated_at\x18\b \x01(\v2\x1a.google.protobuf.TimestampR\tupdatedAt\"W\n" +
+	"\x1dListNativeEnvironmentsRequest\x12\x16\n" +
+	"\x06source\x18\x01 \x01(\tR\x06source\x12\x1e\n" +
+	"\n" +
+	"repository\x18\x02 \x01(\tR\n" +
+	"repository\"n\n" +
+	"\x1eListNativeEnvironmentsResponse\x12L\n" +
+	"\fenvironments\x18\x01 \x03(\v2(.forge.environments.v1.NativeEnvironmentR\fenvironments\"l\n" +
 	"\x1eCreateNativeEnvironmentRequest\x12\x16\n" +
 	"\x06source\x18\x01 \x01(\tR\x06source\x12\x1e\n" +
 	"\n" +
@@ -2026,8 +2556,9 @@ const file_forge_environments_v1_environments_proto_rawDesc = "" +
 	"\aSegment\x12\x17\n" +
 	"\x13SEGMENT_UNSPECIFIED\x10\x00\x12\x12\n" +
 	"\x0eSEGMENT_STABLE\x10\x01\x12\x15\n" +
-	"\x11SEGMENT_ON_DEMAND\x10\x022\xb7\x11\n" +
-	"\x13EnvironmentsService\x12\x87\x01\n" +
+	"\x11SEGMENT_ON_DEMAND\x10\x022\x96\x15\n" +
+	"\x13EnvironmentsService\x12\x81\x01\n" +
+	"\rListResources\x12+.forge.environments.v1.ListResourcesRequest\x1a,.forge.environments.v1.ListResourcesResponse\"\x15\x82\xd3\xe4\x93\x02\x0f\x12\r/v1/resources\x12\x87\x01\n" +
 	"\x0eCreateResource\x12,.forge.environments.v1.CreateResourceRequest\x1a-.forge.environments.v1.CreateResourceResponse\"\x18\x82\xd3\xe4\x93\x02\x12:\x01*\"\r/v1/resources\x12\x80\x01\n" +
 	"\vGetResource\x12).forge.environments.v1.GetResourceRequest\x1a*.forge.environments.v1.GetResourceResponse\"\x1a\x82\xd3\xe4\x93\x02\x14\x12\x12/v1/resources/{id}\x12\x8b\x01\n" +
 	"\fStopResource\x12*.forge.environments.v1.StopResourceRequest\x1a+.forge.environments.v1.StopResourceResponse\"\"\x82\xd3\xe4\x93\x02\x1c:\x01*\"\x17/v1/resources/{id}:stop\x12\x97\x01\n" +
@@ -2037,7 +2568,9 @@ const file_forge_environments_v1_environments_proto_rawDesc = "" +
 	"\n" +
 	"CreateDemo\x12(.forge.environments.v1.CreateDemoRequest\x1a).forge.environments.v1.CreateDemoResponse\"#\x82\xd3\xe4\x93\x02\x1d:\x01*\"\x18/v1/resources/{id}/demos\x12\x8d\x01\n" +
 	"\n" +
-	"DeleteDemo\x12(.forge.environments.v1.DeleteDemoRequest\x1a).forge.environments.v1.DeleteDemoResponse\"*\x82\xd3\xe4\x93\x02$*\"/v1/resources/{id}/demos/{demo_id}\x12\xd0\x01\n" +
+	"DeleteDemo\x12(.forge.environments.v1.DeleteDemoRequest\x1a).forge.environments.v1.DeleteDemoResponse\"*\x82\xd3\xe4\x93\x02$*\"/v1/resources/{id}/demos/{demo_id}\x12\x8b\x01\n" +
+	"\x11ListNativeSources\x12/.forge.environments.v1.ListNativeSourcesRequest\x1a0.forge.environments.v1.ListNativeSourcesResponse\"\x13\x82\xd3\xe4\x93\x02\r\x12\v/v1/sources\x12\xca\x01\n" +
+	"\x16ListNativeEnvironments\x124.forge.environments.v1.ListNativeEnvironmentsRequest\x1a5.forge.environments.v1.ListNativeEnvironmentsResponse\"C\x82\xd3\xe4\x93\x02=\x12;/v1/sources/{source}/repositories/{repository}/environments\x12\xd0\x01\n" +
 	"\x17CreateNativeEnvironment\x125.forge.environments.v1.CreateNativeEnvironmentRequest\x1a6.forge.environments.v1.CreateNativeEnvironmentResponse\"F\x82\xd3\xe4\x93\x02@:\x01*\";/v1/sources/{source}/repositories/{repository}/environments\x12\xcb\x01\n" +
 	"\x14GetNativeEnvironment\x122.forge.environments.v1.GetNativeEnvironmentRequest\x1a3.forge.environments.v1.GetNativeEnvironmentResponse\"J\x82\xd3\xe4\x93\x02D\x12B/v1/sources/{source}/repositories/{repository}/environments/{name}\x12\xd4\x01\n" +
 	"\x17DeleteNativeEnvironment\x125.forge.environments.v1.DeleteNativeEnvironmentRequest\x1a6.forge.environments.v1.DeleteNativeEnvironmentResponse\"J\x82\xd3\xe4\x93\x02D*B/v1/sources/{source}/repositories/{repository}/environments/{name}\x12\xd6\x01\n" +
@@ -2057,105 +2590,129 @@ func file_forge_environments_v1_environments_proto_rawDescGZIP() []byte {
 }
 
 var file_forge_environments_v1_environments_proto_enumTypes = make([]protoimpl.EnumInfo, 1)
-var file_forge_environments_v1_environments_proto_msgTypes = make([]protoimpl.MessageInfo, 33)
+var file_forge_environments_v1_environments_proto_msgTypes = make([]protoimpl.MessageInfo, 43)
 var file_forge_environments_v1_environments_proto_goTypes = []any{
 	(Segment)(0),                             // 0: forge.environments.v1.Segment
 	(*ResourceSpec)(nil),                     // 1: forge.environments.v1.ResourceSpec
 	(*Resource)(nil),                         // 2: forge.environments.v1.Resource
-	(*CreateResourceRequest)(nil),            // 3: forge.environments.v1.CreateResourceRequest
-	(*CreateResourceResponse)(nil),           // 4: forge.environments.v1.CreateResourceResponse
-	(*GetResourceRequest)(nil),               // 5: forge.environments.v1.GetResourceRequest
-	(*GetResourceResponse)(nil),              // 6: forge.environments.v1.GetResourceResponse
-	(*StopResourceRequest)(nil),              // 7: forge.environments.v1.StopResourceRequest
-	(*StopResourceResponse)(nil),             // 8: forge.environments.v1.StopResourceResponse
-	(*RestartResourceRequest)(nil),           // 9: forge.environments.v1.RestartResourceRequest
-	(*RestartResourceResponse)(nil),          // 10: forge.environments.v1.RestartResourceResponse
-	(*DeleteResourceRequest)(nil),            // 11: forge.environments.v1.DeleteResourceRequest
-	(*DeleteResourceResponse)(nil),           // 12: forge.environments.v1.DeleteResourceResponse
-	(*RunWorkloadRequest)(nil),               // 13: forge.environments.v1.RunWorkloadRequest
-	(*RunWorkloadResponse)(nil),              // 14: forge.environments.v1.RunWorkloadResponse
-	(*Demo)(nil),                             // 15: forge.environments.v1.Demo
-	(*CreateDemoRequest)(nil),                // 16: forge.environments.v1.CreateDemoRequest
-	(*CreateDemoResponse)(nil),               // 17: forge.environments.v1.CreateDemoResponse
-	(*DeleteDemoRequest)(nil),                // 18: forge.environments.v1.DeleteDemoRequest
-	(*DeleteDemoResponse)(nil),               // 19: forge.environments.v1.DeleteDemoResponse
-	(*NativeEnvironment)(nil),                // 20: forge.environments.v1.NativeEnvironment
-	(*CreateNativeEnvironmentRequest)(nil),   // 21: forge.environments.v1.CreateNativeEnvironmentRequest
-	(*CreateNativeEnvironmentResponse)(nil),  // 22: forge.environments.v1.CreateNativeEnvironmentResponse
-	(*GetNativeEnvironmentRequest)(nil),      // 23: forge.environments.v1.GetNativeEnvironmentRequest
-	(*GetNativeEnvironmentResponse)(nil),     // 24: forge.environments.v1.GetNativeEnvironmentResponse
-	(*DeleteNativeEnvironmentRequest)(nil),   // 25: forge.environments.v1.DeleteNativeEnvironmentRequest
-	(*DeleteNativeEnvironmentResponse)(nil),  // 26: forge.environments.v1.DeleteNativeEnvironmentResponse
-	(*StopNativeEnvironmentRequest)(nil),     // 27: forge.environments.v1.StopNativeEnvironmentRequest
-	(*StopNativeEnvironmentResponse)(nil),    // 28: forge.environments.v1.StopNativeEnvironmentResponse
-	(*RestartNativeEnvironmentRequest)(nil),  // 29: forge.environments.v1.RestartNativeEnvironmentRequest
-	(*RestartNativeEnvironmentResponse)(nil), // 30: forge.environments.v1.RestartNativeEnvironmentResponse
-	nil,                                      // 31: forge.environments.v1.ResourceSpec.LabelsEntry
-	nil,                                      // 32: forge.environments.v1.GetResourceResponse.DetailsEntry
-	nil,                                      // 33: forge.environments.v1.RunWorkloadRequest.EnvEntry
-	(*timestamppb.Timestamp)(nil),            // 34: google.protobuf.Timestamp
-	(*durationpb.Duration)(nil),              // 35: google.protobuf.Duration
+	(*ListResourcesRequest)(nil),             // 3: forge.environments.v1.ListResourcesRequest
+	(*ListResourcesResponse)(nil),            // 4: forge.environments.v1.ListResourcesResponse
+	(*CreateResourceRequest)(nil),            // 5: forge.environments.v1.CreateResourceRequest
+	(*CreateResourceResponse)(nil),           // 6: forge.environments.v1.CreateResourceResponse
+	(*GetResourceRequest)(nil),               // 7: forge.environments.v1.GetResourceRequest
+	(*GetResourceResponse)(nil),              // 8: forge.environments.v1.GetResourceResponse
+	(*StopResourceRequest)(nil),              // 9: forge.environments.v1.StopResourceRequest
+	(*StopResourceResponse)(nil),             // 10: forge.environments.v1.StopResourceResponse
+	(*RestartResourceRequest)(nil),           // 11: forge.environments.v1.RestartResourceRequest
+	(*RestartResourceResponse)(nil),          // 12: forge.environments.v1.RestartResourceResponse
+	(*DeleteResourceRequest)(nil),            // 13: forge.environments.v1.DeleteResourceRequest
+	(*DeleteResourceResponse)(nil),           // 14: forge.environments.v1.DeleteResourceResponse
+	(*RunWorkloadRequest)(nil),               // 15: forge.environments.v1.RunWorkloadRequest
+	(*RunWorkloadResponse)(nil),              // 16: forge.environments.v1.RunWorkloadResponse
+	(*Demo)(nil),                             // 17: forge.environments.v1.Demo
+	(*CreateDemoRequest)(nil),                // 18: forge.environments.v1.CreateDemoRequest
+	(*CreateDemoResponse)(nil),               // 19: forge.environments.v1.CreateDemoResponse
+	(*DeleteDemoRequest)(nil),                // 20: forge.environments.v1.DeleteDemoRequest
+	(*DeleteDemoResponse)(nil),               // 21: forge.environments.v1.DeleteDemoResponse
+	(*NativeCapabilities)(nil),               // 22: forge.environments.v1.NativeCapabilities
+	(*NativeSource)(nil),                     // 23: forge.environments.v1.NativeSource
+	(*ListNativeSourcesRequest)(nil),         // 24: forge.environments.v1.ListNativeSourcesRequest
+	(*ListNativeSourcesResponse)(nil),        // 25: forge.environments.v1.ListNativeSourcesResponse
+	(*NativeEnvironment)(nil),                // 26: forge.environments.v1.NativeEnvironment
+	(*ListNativeEnvironmentsRequest)(nil),    // 27: forge.environments.v1.ListNativeEnvironmentsRequest
+	(*ListNativeEnvironmentsResponse)(nil),   // 28: forge.environments.v1.ListNativeEnvironmentsResponse
+	(*CreateNativeEnvironmentRequest)(nil),   // 29: forge.environments.v1.CreateNativeEnvironmentRequest
+	(*CreateNativeEnvironmentResponse)(nil),  // 30: forge.environments.v1.CreateNativeEnvironmentResponse
+	(*GetNativeEnvironmentRequest)(nil),      // 31: forge.environments.v1.GetNativeEnvironmentRequest
+	(*GetNativeEnvironmentResponse)(nil),     // 32: forge.environments.v1.GetNativeEnvironmentResponse
+	(*DeleteNativeEnvironmentRequest)(nil),   // 33: forge.environments.v1.DeleteNativeEnvironmentRequest
+	(*DeleteNativeEnvironmentResponse)(nil),  // 34: forge.environments.v1.DeleteNativeEnvironmentResponse
+	(*StopNativeEnvironmentRequest)(nil),     // 35: forge.environments.v1.StopNativeEnvironmentRequest
+	(*StopNativeEnvironmentResponse)(nil),    // 36: forge.environments.v1.StopNativeEnvironmentResponse
+	(*RestartNativeEnvironmentRequest)(nil),  // 37: forge.environments.v1.RestartNativeEnvironmentRequest
+	(*RestartNativeEnvironmentResponse)(nil), // 38: forge.environments.v1.RestartNativeEnvironmentResponse
+	nil,                                      // 39: forge.environments.v1.ResourceSpec.LabelsEntry
+	nil,                                      // 40: forge.environments.v1.GetResourceResponse.DetailsEntry
+	nil,                                      // 41: forge.environments.v1.RunWorkloadRequest.EnvEntry
+	nil,                                      // 42: forge.environments.v1.RunWorkloadRequest.FilesEntry
+	nil,                                      // 43: forge.environments.v1.Demo.DetailsEntry
+	(*timestamppb.Timestamp)(nil),            // 44: google.protobuf.Timestamp
+	(*durationpb.Duration)(nil),              // 45: google.protobuf.Duration
 }
 var file_forge_environments_v1_environments_proto_depIdxs = []int32{
-	31, // 0: forge.environments.v1.ResourceSpec.labels:type_name -> forge.environments.v1.ResourceSpec.LabelsEntry
+	39, // 0: forge.environments.v1.ResourceSpec.labels:type_name -> forge.environments.v1.ResourceSpec.LabelsEntry
 	0,  // 1: forge.environments.v1.Resource.segment:type_name -> forge.environments.v1.Segment
 	1,  // 2: forge.environments.v1.Resource.spec:type_name -> forge.environments.v1.ResourceSpec
-	34, // 3: forge.environments.v1.Resource.created_at:type_name -> google.protobuf.Timestamp
-	34, // 4: forge.environments.v1.Resource.updated_at:type_name -> google.protobuf.Timestamp
-	34, // 5: forge.environments.v1.Resource.expires_at:type_name -> google.protobuf.Timestamp
-	0,  // 6: forge.environments.v1.CreateResourceRequest.segment:type_name -> forge.environments.v1.Segment
-	1,  // 7: forge.environments.v1.CreateResourceRequest.spec:type_name -> forge.environments.v1.ResourceSpec
-	34, // 8: forge.environments.v1.CreateResourceRequest.expires_at:type_name -> google.protobuf.Timestamp
-	2,  // 9: forge.environments.v1.CreateResourceResponse.resource:type_name -> forge.environments.v1.Resource
-	2,  // 10: forge.environments.v1.GetResourceResponse.resource:type_name -> forge.environments.v1.Resource
-	34, // 11: forge.environments.v1.GetResourceResponse.observed_at:type_name -> google.protobuf.Timestamp
-	32, // 12: forge.environments.v1.GetResourceResponse.details:type_name -> forge.environments.v1.GetResourceResponse.DetailsEntry
-	15, // 13: forge.environments.v1.GetResourceResponse.demos:type_name -> forge.environments.v1.Demo
-	2,  // 14: forge.environments.v1.StopResourceResponse.resource:type_name -> forge.environments.v1.Resource
-	2,  // 15: forge.environments.v1.RestartResourceResponse.resource:type_name -> forge.environments.v1.Resource
-	33, // 16: forge.environments.v1.RunWorkloadRequest.env:type_name -> forge.environments.v1.RunWorkloadRequest.EnvEntry
-	35, // 17: forge.environments.v1.RunWorkloadRequest.timeout:type_name -> google.protobuf.Duration
-	34, // 18: forge.environments.v1.RunWorkloadResponse.started_at:type_name -> google.protobuf.Timestamp
-	34, // 19: forge.environments.v1.RunWorkloadResponse.finished_at:type_name -> google.protobuf.Timestamp
-	34, // 20: forge.environments.v1.Demo.created_at:type_name -> google.protobuf.Timestamp
-	34, // 21: forge.environments.v1.Demo.expires_at:type_name -> google.protobuf.Timestamp
-	34, // 22: forge.environments.v1.CreateDemoRequest.expires_at:type_name -> google.protobuf.Timestamp
-	15, // 23: forge.environments.v1.CreateDemoResponse.demo:type_name -> forge.environments.v1.Demo
-	20, // 24: forge.environments.v1.CreateNativeEnvironmentResponse.environment:type_name -> forge.environments.v1.NativeEnvironment
-	20, // 25: forge.environments.v1.GetNativeEnvironmentResponse.environment:type_name -> forge.environments.v1.NativeEnvironment
-	20, // 26: forge.environments.v1.StopNativeEnvironmentResponse.environment:type_name -> forge.environments.v1.NativeEnvironment
-	20, // 27: forge.environments.v1.RestartNativeEnvironmentResponse.environment:type_name -> forge.environments.v1.NativeEnvironment
-	3,  // 28: forge.environments.v1.EnvironmentsService.CreateResource:input_type -> forge.environments.v1.CreateResourceRequest
-	5,  // 29: forge.environments.v1.EnvironmentsService.GetResource:input_type -> forge.environments.v1.GetResourceRequest
-	7,  // 30: forge.environments.v1.EnvironmentsService.StopResource:input_type -> forge.environments.v1.StopResourceRequest
-	9,  // 31: forge.environments.v1.EnvironmentsService.RestartResource:input_type -> forge.environments.v1.RestartResourceRequest
-	11, // 32: forge.environments.v1.EnvironmentsService.DeleteResource:input_type -> forge.environments.v1.DeleteResourceRequest
-	13, // 33: forge.environments.v1.EnvironmentsService.RunWorkload:input_type -> forge.environments.v1.RunWorkloadRequest
-	16, // 34: forge.environments.v1.EnvironmentsService.CreateDemo:input_type -> forge.environments.v1.CreateDemoRequest
-	18, // 35: forge.environments.v1.EnvironmentsService.DeleteDemo:input_type -> forge.environments.v1.DeleteDemoRequest
-	21, // 36: forge.environments.v1.EnvironmentsService.CreateNativeEnvironment:input_type -> forge.environments.v1.CreateNativeEnvironmentRequest
-	23, // 37: forge.environments.v1.EnvironmentsService.GetNativeEnvironment:input_type -> forge.environments.v1.GetNativeEnvironmentRequest
-	25, // 38: forge.environments.v1.EnvironmentsService.DeleteNativeEnvironment:input_type -> forge.environments.v1.DeleteNativeEnvironmentRequest
-	27, // 39: forge.environments.v1.EnvironmentsService.StopNativeEnvironment:input_type -> forge.environments.v1.StopNativeEnvironmentRequest
-	29, // 40: forge.environments.v1.EnvironmentsService.RestartNativeEnvironment:input_type -> forge.environments.v1.RestartNativeEnvironmentRequest
-	4,  // 41: forge.environments.v1.EnvironmentsService.CreateResource:output_type -> forge.environments.v1.CreateResourceResponse
-	6,  // 42: forge.environments.v1.EnvironmentsService.GetResource:output_type -> forge.environments.v1.GetResourceResponse
-	8,  // 43: forge.environments.v1.EnvironmentsService.StopResource:output_type -> forge.environments.v1.StopResourceResponse
-	10, // 44: forge.environments.v1.EnvironmentsService.RestartResource:output_type -> forge.environments.v1.RestartResourceResponse
-	12, // 45: forge.environments.v1.EnvironmentsService.DeleteResource:output_type -> forge.environments.v1.DeleteResourceResponse
-	14, // 46: forge.environments.v1.EnvironmentsService.RunWorkload:output_type -> forge.environments.v1.RunWorkloadResponse
-	17, // 47: forge.environments.v1.EnvironmentsService.CreateDemo:output_type -> forge.environments.v1.CreateDemoResponse
-	19, // 48: forge.environments.v1.EnvironmentsService.DeleteDemo:output_type -> forge.environments.v1.DeleteDemoResponse
-	22, // 49: forge.environments.v1.EnvironmentsService.CreateNativeEnvironment:output_type -> forge.environments.v1.CreateNativeEnvironmentResponse
-	24, // 50: forge.environments.v1.EnvironmentsService.GetNativeEnvironment:output_type -> forge.environments.v1.GetNativeEnvironmentResponse
-	26, // 51: forge.environments.v1.EnvironmentsService.DeleteNativeEnvironment:output_type -> forge.environments.v1.DeleteNativeEnvironmentResponse
-	28, // 52: forge.environments.v1.EnvironmentsService.StopNativeEnvironment:output_type -> forge.environments.v1.StopNativeEnvironmentResponse
-	30, // 53: forge.environments.v1.EnvironmentsService.RestartNativeEnvironment:output_type -> forge.environments.v1.RestartNativeEnvironmentResponse
-	41, // [41:54] is the sub-list for method output_type
-	28, // [28:41] is the sub-list for method input_type
-	28, // [28:28] is the sub-list for extension type_name
-	28, // [28:28] is the sub-list for extension extendee
-	0,  // [0:28] is the sub-list for field type_name
+	44, // 3: forge.environments.v1.Resource.created_at:type_name -> google.protobuf.Timestamp
+	44, // 4: forge.environments.v1.Resource.updated_at:type_name -> google.protobuf.Timestamp
+	44, // 5: forge.environments.v1.Resource.expires_at:type_name -> google.protobuf.Timestamp
+	2,  // 6: forge.environments.v1.ListResourcesResponse.resources:type_name -> forge.environments.v1.Resource
+	0,  // 7: forge.environments.v1.CreateResourceRequest.segment:type_name -> forge.environments.v1.Segment
+	1,  // 8: forge.environments.v1.CreateResourceRequest.spec:type_name -> forge.environments.v1.ResourceSpec
+	44, // 9: forge.environments.v1.CreateResourceRequest.expires_at:type_name -> google.protobuf.Timestamp
+	2,  // 10: forge.environments.v1.CreateResourceResponse.resource:type_name -> forge.environments.v1.Resource
+	2,  // 11: forge.environments.v1.GetResourceResponse.resource:type_name -> forge.environments.v1.Resource
+	44, // 12: forge.environments.v1.GetResourceResponse.observed_at:type_name -> google.protobuf.Timestamp
+	40, // 13: forge.environments.v1.GetResourceResponse.details:type_name -> forge.environments.v1.GetResourceResponse.DetailsEntry
+	17, // 14: forge.environments.v1.GetResourceResponse.demos:type_name -> forge.environments.v1.Demo
+	2,  // 15: forge.environments.v1.StopResourceResponse.resource:type_name -> forge.environments.v1.Resource
+	2,  // 16: forge.environments.v1.RestartResourceResponse.resource:type_name -> forge.environments.v1.Resource
+	41, // 17: forge.environments.v1.RunWorkloadRequest.env:type_name -> forge.environments.v1.RunWorkloadRequest.EnvEntry
+	45, // 18: forge.environments.v1.RunWorkloadRequest.timeout:type_name -> google.protobuf.Duration
+	42, // 19: forge.environments.v1.RunWorkloadRequest.files:type_name -> forge.environments.v1.RunWorkloadRequest.FilesEntry
+	44, // 20: forge.environments.v1.RunWorkloadResponse.started_at:type_name -> google.protobuf.Timestamp
+	44, // 21: forge.environments.v1.RunWorkloadResponse.finished_at:type_name -> google.protobuf.Timestamp
+	44, // 22: forge.environments.v1.Demo.created_at:type_name -> google.protobuf.Timestamp
+	44, // 23: forge.environments.v1.Demo.expires_at:type_name -> google.protobuf.Timestamp
+	43, // 24: forge.environments.v1.Demo.details:type_name -> forge.environments.v1.Demo.DetailsEntry
+	44, // 25: forge.environments.v1.CreateDemoRequest.expires_at:type_name -> google.protobuf.Timestamp
+	17, // 26: forge.environments.v1.CreateDemoResponse.demo:type_name -> forge.environments.v1.Demo
+	22, // 27: forge.environments.v1.NativeSource.capabilities:type_name -> forge.environments.v1.NativeCapabilities
+	23, // 28: forge.environments.v1.ListNativeSourcesResponse.sources:type_name -> forge.environments.v1.NativeSource
+	44, // 29: forge.environments.v1.NativeEnvironment.created_at:type_name -> google.protobuf.Timestamp
+	44, // 30: forge.environments.v1.NativeEnvironment.updated_at:type_name -> google.protobuf.Timestamp
+	26, // 31: forge.environments.v1.ListNativeEnvironmentsResponse.environments:type_name -> forge.environments.v1.NativeEnvironment
+	26, // 32: forge.environments.v1.CreateNativeEnvironmentResponse.environment:type_name -> forge.environments.v1.NativeEnvironment
+	26, // 33: forge.environments.v1.GetNativeEnvironmentResponse.environment:type_name -> forge.environments.v1.NativeEnvironment
+	26, // 34: forge.environments.v1.StopNativeEnvironmentResponse.environment:type_name -> forge.environments.v1.NativeEnvironment
+	26, // 35: forge.environments.v1.RestartNativeEnvironmentResponse.environment:type_name -> forge.environments.v1.NativeEnvironment
+	3,  // 36: forge.environments.v1.EnvironmentsService.ListResources:input_type -> forge.environments.v1.ListResourcesRequest
+	5,  // 37: forge.environments.v1.EnvironmentsService.CreateResource:input_type -> forge.environments.v1.CreateResourceRequest
+	7,  // 38: forge.environments.v1.EnvironmentsService.GetResource:input_type -> forge.environments.v1.GetResourceRequest
+	9,  // 39: forge.environments.v1.EnvironmentsService.StopResource:input_type -> forge.environments.v1.StopResourceRequest
+	11, // 40: forge.environments.v1.EnvironmentsService.RestartResource:input_type -> forge.environments.v1.RestartResourceRequest
+	13, // 41: forge.environments.v1.EnvironmentsService.DeleteResource:input_type -> forge.environments.v1.DeleteResourceRequest
+	15, // 42: forge.environments.v1.EnvironmentsService.RunWorkload:input_type -> forge.environments.v1.RunWorkloadRequest
+	18, // 43: forge.environments.v1.EnvironmentsService.CreateDemo:input_type -> forge.environments.v1.CreateDemoRequest
+	20, // 44: forge.environments.v1.EnvironmentsService.DeleteDemo:input_type -> forge.environments.v1.DeleteDemoRequest
+	24, // 45: forge.environments.v1.EnvironmentsService.ListNativeSources:input_type -> forge.environments.v1.ListNativeSourcesRequest
+	27, // 46: forge.environments.v1.EnvironmentsService.ListNativeEnvironments:input_type -> forge.environments.v1.ListNativeEnvironmentsRequest
+	29, // 47: forge.environments.v1.EnvironmentsService.CreateNativeEnvironment:input_type -> forge.environments.v1.CreateNativeEnvironmentRequest
+	31, // 48: forge.environments.v1.EnvironmentsService.GetNativeEnvironment:input_type -> forge.environments.v1.GetNativeEnvironmentRequest
+	33, // 49: forge.environments.v1.EnvironmentsService.DeleteNativeEnvironment:input_type -> forge.environments.v1.DeleteNativeEnvironmentRequest
+	35, // 50: forge.environments.v1.EnvironmentsService.StopNativeEnvironment:input_type -> forge.environments.v1.StopNativeEnvironmentRequest
+	37, // 51: forge.environments.v1.EnvironmentsService.RestartNativeEnvironment:input_type -> forge.environments.v1.RestartNativeEnvironmentRequest
+	4,  // 52: forge.environments.v1.EnvironmentsService.ListResources:output_type -> forge.environments.v1.ListResourcesResponse
+	6,  // 53: forge.environments.v1.EnvironmentsService.CreateResource:output_type -> forge.environments.v1.CreateResourceResponse
+	8,  // 54: forge.environments.v1.EnvironmentsService.GetResource:output_type -> forge.environments.v1.GetResourceResponse
+	10, // 55: forge.environments.v1.EnvironmentsService.StopResource:output_type -> forge.environments.v1.StopResourceResponse
+	12, // 56: forge.environments.v1.EnvironmentsService.RestartResource:output_type -> forge.environments.v1.RestartResourceResponse
+	14, // 57: forge.environments.v1.EnvironmentsService.DeleteResource:output_type -> forge.environments.v1.DeleteResourceResponse
+	16, // 58: forge.environments.v1.EnvironmentsService.RunWorkload:output_type -> forge.environments.v1.RunWorkloadResponse
+	19, // 59: forge.environments.v1.EnvironmentsService.CreateDemo:output_type -> forge.environments.v1.CreateDemoResponse
+	21, // 60: forge.environments.v1.EnvironmentsService.DeleteDemo:output_type -> forge.environments.v1.DeleteDemoResponse
+	25, // 61: forge.environments.v1.EnvironmentsService.ListNativeSources:output_type -> forge.environments.v1.ListNativeSourcesResponse
+	28, // 62: forge.environments.v1.EnvironmentsService.ListNativeEnvironments:output_type -> forge.environments.v1.ListNativeEnvironmentsResponse
+	30, // 63: forge.environments.v1.EnvironmentsService.CreateNativeEnvironment:output_type -> forge.environments.v1.CreateNativeEnvironmentResponse
+	32, // 64: forge.environments.v1.EnvironmentsService.GetNativeEnvironment:output_type -> forge.environments.v1.GetNativeEnvironmentResponse
+	34, // 65: forge.environments.v1.EnvironmentsService.DeleteNativeEnvironment:output_type -> forge.environments.v1.DeleteNativeEnvironmentResponse
+	36, // 66: forge.environments.v1.EnvironmentsService.StopNativeEnvironment:output_type -> forge.environments.v1.StopNativeEnvironmentResponse
+	38, // 67: forge.environments.v1.EnvironmentsService.RestartNativeEnvironment:output_type -> forge.environments.v1.RestartNativeEnvironmentResponse
+	52, // [52:68] is the sub-list for method output_type
+	36, // [36:52] is the sub-list for method input_type
+	36, // [36:36] is the sub-list for extension type_name
+	36, // [36:36] is the sub-list for extension extendee
+	0,  // [0:36] is the sub-list for field type_name
 }
 
 func init() { file_forge_environments_v1_environments_proto_init() }
@@ -2169,7 +2726,7 @@ func file_forge_environments_v1_environments_proto_init() {
 			GoPackagePath: reflect.TypeOf(x{}).PkgPath(),
 			RawDescriptor: unsafe.Slice(unsafe.StringData(file_forge_environments_v1_environments_proto_rawDesc), len(file_forge_environments_v1_environments_proto_rawDesc)),
 			NumEnums:      1,
-			NumMessages:   33,
+			NumMessages:   43,
 			NumExtensions: 0,
 			NumServices:   1,
 		},

@@ -15,7 +15,7 @@ import (
 func Handler(assets fs.FS, api http.Handler, agents *AgentProxy, token forgeauth.Credentials) http.Handler {
 	routes := http.NewServeMux()
 	files := http.FileServerFS(assets)
-	metadata := authorize(token, api)
+	metadata := agents.Delegation.authorizeChat(token, api)
 	for _, scope := range []string{"/v1", chatMachines + "/{machine}"} {
 		routes.Handle("GET "+scope+"/chat-metadata", metadata)
 		routes.Handle("PATCH "+scope+"/chat-metadata/{id}", metadata)

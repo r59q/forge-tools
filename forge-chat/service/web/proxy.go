@@ -51,6 +51,8 @@ func publicResponse(r *http.Response) error {
 
 type access struct {
 	setup, operator, needsSubscriber, stream bool
+	subject                                  string
+	subjectVerified                          bool
 }
 
 func (p *AgentProxy) serve(w http.ResponseWriter, r *http.Request, mode access) {
@@ -69,10 +71,14 @@ func (p *AgentProxy) serve(w http.ResponseWriter, r *http.Request, mode access) 
 	ctx, cancel := context.WithTimeout(r.Context(), timeout)
 	defer cancel()
 
-	subject, valid := p.Delegation.subscriber(ctx, r.Header)
-	if !valid || mode.needsSubscriber && subject == "" {
-		http.Error(w, "Subscriber credential required", http.StatusForbidden)
-		return
+	subject := mode.subject
+	if !mode.subjectVerified {
+		var valid bool
+		subject, valid = p.Delegation.subscriber(ctx, r.Header)
+		if !valid || mode.needsSubscriber && subject == "" {
+			http.Error(w, "Subscriber credential required", http.StatusForbidden)
+			return
+		}
 	}
 	machine := r.PathValue("machine")
 	checkoutSource := ""
@@ -145,8 +151,17 @@ func agentPatterns() []string {
 
 func (p *AgentProxy) routes(mux *http.ServeMux, browserToken forgeauth.Credentials) {
 	for _, pattern := range agentPatterns() {
-		agentRoute(mux, pattern, authorize(browserToken, http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-			p.serve(w, r, access{stream: pattern == streamPattern})
-		})))
+		stream := pattern == streamPattern
+		agentRoute(mux, pattern, http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			c := p.Delegation.identify(r, browserToken)
+			switch c.kind {
+			case callerChat:
+				p.serve(w, r, access{stream: stream})
+			case callerGatewayAdmin, callerGatewayMember:
+				p.serve(w, r, access{stream: stream, subject: c.userID, subjectVerified: true})
+			default:
+				http.Error(w, "Authentication required", http.StatusUnauthorized)
+			}
+		}))
 	}
 }

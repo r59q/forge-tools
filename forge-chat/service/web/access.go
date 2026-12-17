@@ -5,10 +5,9 @@ import (
 	"io"
 	"net/http"
 
+	"github.com/r59q/forge-tools/forge-chat/service/internal/gatewayauth"
 	"github.com/r59q/forge-tools/forge-chat/service/subscribers"
 	"github.com/r59q/forge-tools/forge-core/forgeapi/forgeauth"
-	"github.com/r59q/forge-tools/forge-core/servicekit"
-	"google.golang.org/grpc/metadata"
 )
 
 const (
@@ -17,10 +16,11 @@ const (
 	operatorHeader = "X-Forge-Operator"
 )
 
-// Delegation enables operator setup and subscriber-bound Agents calls.
+// Delegation enables operator setup, verified gateway identity, and subscriber-bound Agents calls.
 type Delegation struct {
 	Operator    forgeauth.Credentials
 	Token       forgeauth.Credentials
+	Gateway     forgeauth.Credentials
 	Subscribers *subscribers.Registry
 }
 
@@ -45,17 +45,49 @@ func (d *Delegation) subscriber(ctx context.Context, h http.Header) (string, boo
 	return d.Subscribers.Verify(ctx, values[0])
 }
 
-func authorized(r *http.Request, token forgeauth.Credentials) bool {
-	ctx := metadata.NewIncomingContext(r.Context(), metadata.MD{"authorization": r.Header.Values("Authorization")})
-	return token != nil && servicekit.Authorize(ctx, token) == nil
+type callerKind int
+
+const (
+	callerNone callerKind = iota
+	callerChat
+	callerOperator
+	callerGatewayAdmin
+	callerGatewayMember
+)
+
+type caller struct {
+	kind   callerKind
+	userID string
 }
 
-func authorize(token forgeauth.Credentials, next http.Handler) http.Handler {
-	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		if !authorized(r, token) {
-			http.Error(w, "Authentication required", http.StatusUnauthorized)
-			return
+// identify resolves the caller's authority using only the HTTP Authorization and
+// gateway identity headers. Legacy chat and operator bearers are matched first
+// so they never trust gateway identity assertions.
+func (d *Delegation) identify(r *http.Request, chat forgeauth.Credentials) caller {
+	md := gatewayauth.RequestMetadata(r.Header)
+	ctx := r.Context()
+	if gatewayauth.AuthorizeBearer(ctx, md, chat) {
+		return caller{kind: callerChat}
+	}
+	if gatewayauth.AuthorizeBearer(ctx, md, d.Operator) {
+		return caller{kind: callerOperator}
+	}
+	if id, ok := gatewayauth.Authenticate(ctx, md, d.Gateway); ok {
+		if id.Role == gatewayauth.RoleAdmin {
+			return caller{kind: callerGatewayAdmin, userID: id.UserID}
 		}
-		next.ServeHTTP(w, r)
+		return caller{kind: callerGatewayMember, userID: id.UserID}
+	}
+	return caller{kind: callerNone}
+}
+
+func (d *Delegation) authorizeChat(chat forgeauth.Credentials, next http.Handler) http.Handler {
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		switch d.identify(r, chat).kind {
+		case callerChat, callerGatewayAdmin, callerGatewayMember:
+			next.ServeHTTP(w, r)
+		default:
+			http.Error(w, "Authentication required", http.StatusUnauthorized)
+		}
 	})
 }

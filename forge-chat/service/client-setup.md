@@ -96,6 +96,18 @@ require an additional `X-Forge-Subscriber-Token` with the individual's
 credential. Keep both browser credentials in memory. An omitted subscriber
 credential leaves ordinary deployment-key chat available.
 
+Alternatively, when gateway authentication is enabled, a trusted gateway can
+authenticate requests with its dedicated bearer plus verified `X-Forge-User-Id`
+(`[A-Za-z0-9_-]{1,64}`) and `X-Forge-User-Role` (`admin` or `member`) headers.
+`admin` replaces the operator bearer across setup, native sign-in, machines,
+subscriber enrollment and chat; `member` replaces the chat bearer across
+metadata, directory, client readiness (including `?source=account`) and agents,
+while operator-only routes return `403 Forbidden`. Both gateway roles
+automatically bind `X-Forge-User-Id` as `X-Forge-Subscriber` with no
+`X-Forge-Subscriber-Token` needed, and any client-supplied
+`X-Forge-Subscriber-Token` is ignored. Legacy bearers and `Grpc-Metadata-*`
+headers never trust gateway identity headers.
+
 Create an account-backed chat with `POST /api/chat/v1/agents` and
 `"credentialSource":"account"` alongside the usual creation fields.
 Send the subscriber credential again on later agent requests. A caller
@@ -165,8 +177,12 @@ Configure Forge Chat with these read-only files (or the corresponding flags).
 | `FORGE_CHAT_OPERATOR_TOKEN_FILE` | `--operator-token-file` | Same operator bearer as management |
 | `FORGE_CHAT_DELEGATION_TOKEN_FILE` | `--delegation-token-file` | Dedicated internal bearer shared only with Agents |
 | `FORGE_CHAT_SUBSCRIBERS_FILE` | `--subscribers-file` | JSON object mapping stable subscriber IDs to hex SHA-256 token digests |
+| `FORGE_CHAT_GATEWAY_TOKEN_FILE` | `--gateway-token-file` | Optional dedicated bearer shared only with the trusted user gateway |
+| `FORGE_CHAT_GATEWAY_TOKEN_ENV` | `--gateway-token-env` | Optional variable name holding the dedicated gateway bearer |
 
-Use distinct operator, chat, ordinary Agents and delegation bearers.
+Use distinct operator, chat, ordinary Agents, delegation and gateway bearers.
+Choose at most one gateway token source; startup rejects collisions between the
+gateway bearer and the chat, Agents, operator or delegation bearers.
 For the optional legacy file, provision an independent random 32-byte
 credential per subscriber, for example with `openssl rand -hex 32`.
 Hash the exact text without a trailing
@@ -182,11 +198,13 @@ unexpired invite.
 Setup and account access are optional in a key-only deployment. SinterGuild
 uses its existing chat URL.
 
-Forge Chat strips browser authority headers. On the configured upstream,
-ordinary chat uses the existing Agents bearer. For operator or verified
-subscriber requests it sends the
-delegation bearer in `Authorization`, plus `X-Forge-Operator: true` only for
-operator setup and `X-Forge-Subscriber` only for a verified subscriber.
+Forge Chat strips browser and gateway identity headers. On the configured
+upstream, ordinary chat uses the existing Agents bearer. For operator, verified
+subscriber, or gateway-authenticated requests it sends the delegation bearer in
+`Authorization`, plus `X-Forge-Operator: true` only for operator setup and
+`X-Forge-Subscriber` only for a verified subscriber or gateway `X-Forge-User-Id`.
+If `--delegation-token-file` is unset, delegated calls to `default` fail closed
+with HTTP 503 rather than downgrading to the ordinary Agents bearer.
 The subscriber credential itself stops at Forge Chat. Agents must accept
 these assertions **only** with its dedicated delegation bearer, including
 on direct REST and gRPC calls. Resolve the profile from the verified subject

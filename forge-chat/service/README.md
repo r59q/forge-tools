@@ -29,12 +29,16 @@ http://127.0.0.1:8097/. Both tokens support file sources and are read on use.
 | `--token-env` | `FORGE_CHAT_TOKEN_ENV` | `FORGE_CHAT_TOKEN` |
 | `--agents-token-file` | `FORGE_CHAT_AGENTS_TOKEN_FILE` | none |
 | `--agents-token-env` | `FORGE_CHAT_AGENTS_TOKEN_ENV` | `FORGE_CHAT_AGENTS_TOKEN` |
+| `--gateway-token-file` | `FORGE_CHAT_GATEWAY_TOKEN_FILE` | none (disabled) |
+| `--gateway-token-env` | `FORGE_CHAT_GATEWAY_TOKEN_ENV` | none (disabled) |
 | `--request-timeout` | `FORGE_CHAT_REQUEST_TIMEOUT` | `30s` |
 | `--stream-timeout` | `FORGE_CHAT_STREAM_TIMEOUT` | `11m` |
 
 The chat token covers deployment-key chats and shared display metadata.
-Account-backed turns also require the owner's subscriber credential. See
-[client setup and account turns](client-setup.md) for the operator and
+Account-backed turns also require the owner's subscriber credential. When
+`--gateway-token-file` or `--gateway-token-env` is configured, REST and gRPC
+endpoints also accept verified gateway user identity headers. See
+[client setup and account turns](client-setup.md) for the operator, gateway and
 subscriber settings, browser API and trusted Agents hop. Run one instance
 per metadata directory. Use HTTPS when serving beyond loopback.
 
@@ -47,9 +51,45 @@ It serves HTTP on 8080, gRPC on 9090, and stores metadata in `/chat-data`.
 The same image packages the outbound worker for machines behind NAT. See the
 [worker entry point, enrollment API and transport](machines.md).
 
+### Gateway user identity
+
+Leave both `--gateway-token-file` and `--gateway-token-env` unset to keep
+gateway identity authentication disabled. Choose at most one source; the
+gateway bearer is reread on each request and must differ from the chat,
+forge-agents, operator and Agents delegation bearers.
+
+When enabled, REST and gRPC routes accept requests from a trusted gateway
+carrying:
+
+- `Authorization: Bearer <gateway token>`
+- `X-Forge-User-Id: <user_id>` — single nonempty value matching `[A-Za-z0-9_-]{1,64}`
+- `X-Forge-User-Role: admin|member` — single lowercase value (`admin` or `member`)
+
+Roles map to existing Forge Chat authorities:
+
+- `admin` has operator setup, native sign-in, machine management, subscriber
+  enrollment, metadata, directory, client readiness and agent access.
+- `member` has metadata, directory, client readiness (shared and
+  `?source=account`), invite redemption and agent access, and receives HTTP 403
+  (`PERMISSION_DENIED`) on operator-only setup, machine CRUD and subscriber
+  provisioning routes.
+
+For both `admin` and `member` gateway requests, Forge Chat binds the verified
+`X-Forge-User-Id` directly as `X-Forge-Subscriber` on `forge-agents` (using the
+Agents delegation bearer) and paired worker hops, without requiring
+`X-Forge-Subscriber-Token`, and ignores any client-supplied
+`X-Forge-Subscriber-Token`. If the Agents delegation bearer is not configured,
+delegated calls to `default` fail closed with HTTP 503.
+
+Missing, malformed or duplicate gateway headers are rejected with HTTP 401
+(`UNAUTHENTICATED`). Requests without the dedicated gateway bearer (including
+legacy chat/operator bearers and `Grpc-Metadata-*` headers) never trust
+`X-Forge-User-Id` or `X-Forge-User-Role`.
+
 ### Addressing a chat
 
-`GET /v1/chat-machines` accepts the chat or operator bearer. Its gRPC
+`GET /v1/chat-machines` accepts the chat bearer, operator bearer, or a verified
+gateway identity (`admin` or `member`). Its gRPC
 equivalent is `MachineService.ListChatMachines`. Each entry in `machines`
 has a stable `machineId`, display `name` and `state`. The built-in
 `default` entry has state `configured`, which describes configuration

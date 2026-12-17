@@ -6,6 +6,7 @@ import (
 	"time"
 
 	pb "github.com/r59q/forge-tools/forge-chat/service/chatpb"
+	"github.com/r59q/forge-tools/forge-chat/service/internal/gatewayauth"
 	"github.com/r59q/forge-tools/forge-chat/service/machines"
 	"github.com/r59q/forge-tools/forge-core/forgeapi/forgeauth"
 	"github.com/r59q/forge-tools/forge-core/servicekit"
@@ -15,27 +16,52 @@ import (
 // Machines serves operator management and worker exchange over REST and gRPC.
 type Machines struct {
 	pb.UnimplementedMachineServiceServer
-	registry       *machines.Registry
-	chat, operator forgeauth.Credentials
-	timeout        time.Duration
+	registry                *machines.Registry
+	chat, operator, gateway forgeauth.Credentials
+	timeout                 time.Duration
 }
 
 // NewMachines binds the machine registry to the deployment's operator authority.
-func NewMachines(registry *machines.Registry, chat, operator forgeauth.Credentials, timeout time.Duration) *Machines {
-	return &Machines{registry: registry, chat: chat, operator: operator, timeout: timeout}
+func NewMachines(
+	registry *machines.Registry, chat, operator forgeauth.Credentials, timeout time.Duration, opts ...Option,
+) *Machines {
+	cfg := applyOptions(opts)
+	return &Machines{registry: registry, chat: chat, operator: operator, gateway: cfg.gateway, timeout: timeout}
+}
+
+func (s *Machines) authorizeOperator(ctx context.Context) error {
+	md := incomingMetadata(ctx)
+	// Match the setup boundary even when the chat and operator tokens coincide.
+	if gatewayauth.AuthorizeBearer(ctx, md, s.chat) {
+		return servicekit.Status(codes.Unauthenticated)
+	}
+	if gatewayauth.AuthorizeBearer(ctx, md, s.operator) {
+		return nil
+	}
+	if id, ok := gatewayauth.Authenticate(ctx, md, s.gateway); ok {
+		if id.Role != gatewayauth.RoleAdmin {
+			return servicekit.Status(codes.PermissionDenied)
+		}
+		return nil
+	}
+	return servicekit.Status(codes.Unauthenticated)
+}
+
+func (s *Machines) authorizeDirectory(ctx context.Context) error {
+	md := incomingMetadata(ctx)
+	if gatewayauth.AuthorizeBearer(ctx, md, s.chat) || gatewayauth.AuthorizeBearer(ctx, md, s.operator) {
+		return nil
+	}
+	if _, ok := gatewayauth.Authenticate(ctx, md, s.gateway); ok {
+		return nil
+	}
+	return servicekit.Status(codes.Unauthenticated)
 }
 
 func operatorCall[T any](ctx context.Context, s *Machines, fn func(context.Context, *machines.Registry) (*T, error)) (*T, error) {
-	// Match the setup boundary even when the chat and operator tokens coincide.
-	if s.operator == nil || servicekit.Authorize(ctx, s.chat) == nil {
-		return nil, servicekit.Status(codes.Unauthenticated)
-	}
-	return servicekit.Call(ctx, servicekit.RPC[*machines.Registry]{
-		Token:   s.operator,
-		Timeout: s.timeout,
-		Client:  func(context.Context) (*machines.Registry, error) { return s.registry, nil },
-		Code:    machineCode,
-	}, fn)
+	return callWithTimeout(ctx, s.timeout, s.authorizeOperator, machineCode, func(ctx context.Context) (*T, error) {
+		return fn(ctx, s.registry)
+	})
 }
 
 func machineCode(err error) codes.Code {
@@ -101,20 +127,17 @@ func (s *Machines) ExchangeMachineEnrollment(
 
 // ListChatMachines returns chat destinations without exposing enrollment authority.
 func (s *Machines) ListChatMachines(ctx context.Context, _ *pb.ListChatMachinesRequest) (*pb.ListChatMachinesResponse, error) {
-	if servicekit.Authorize(ctx, s.chat) != nil && (s.operator == nil || servicekit.Authorize(ctx, s.operator) != nil) {
-		return nil, servicekit.Status(codes.Unauthenticated)
-	}
-	ctx, cancel := context.WithTimeout(ctx, s.timeout)
-	defer cancel()
-	items, err := s.registry.List(ctx)
-	if err != nil {
-		return nil, servicekit.Status(machineCode(err))
-	}
-	targets := []*pb.Machine{{MachineId: machines.DefaultID, Name: "Configured Agents", State: "configured"}}
-	for _, item := range items {
-		if item.State == "connected" || item.State == "offline" {
-			targets = append(targets, item)
+	return callWithTimeout(ctx, s.timeout, s.authorizeDirectory, machineCode, func(ctx context.Context) (*pb.ListChatMachinesResponse, error) {
+		items, err := s.registry.List(ctx)
+		if err != nil {
+			return nil, err
 		}
-	}
-	return &pb.ListChatMachinesResponse{Machines: targets}, nil
+		targets := []*pb.Machine{{MachineId: machines.DefaultID, Name: "Configured Agents", State: "configured"}}
+		for _, item := range items {
+			if item.State == "connected" || item.State == "offline" {
+				targets = append(targets, item)
+			}
+		}
+		return &pb.ListChatMachinesResponse{Machines: targets}, nil
+	})
 }

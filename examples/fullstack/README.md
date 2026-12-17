@@ -396,10 +396,12 @@ resource calls return `404` until a vendor is enabled.
   `forge-environments-service` binary against a disposable local fake Daytona
   and fake connector upstream
   ([scripts/testdata/environments/fake_upstream.go](../../scripts/testdata/environments/fake_upstream.go)).
-  It exercises authorization, native forge handling, an on-demand rental with a
-  deadline, staging and running a build/test workload, starting an HTTP service,
-  fetching its temporary demo link, revoking demo access, deleting the rental
-  and cleaning up on failure — with no paid VM, live model or public endpoint.
+  It exercises authorization, native forge source/environment discovery and
+  handling, an on-demand rental with a deadline, staging files and running a
+  build/test workload, starting a background HTTP service, fetching its
+  temporary demo link, revoking demo access, stopping and restarting the
+  rental, deleting the rental and cleaning up on failure — with no paid VM,
+  live model or public endpoint.
 - **Optional live Daytona validation (operator-supplied key):**
   Normal full-stack operation never requires a Daytona key. To validate a real
   workload separately, set `FORGE_ENVIRONMENTS_VENDOR=daytona` and
@@ -441,6 +443,7 @@ curl -fsS -H "$AUTH" -H 'Content-Type: application/json' \
 curl -fsS -H "$AUTH" -X DELETE "http://127.0.0.1:8099/v1/resources/$ID"
 ```
 
-Always delete live rentals through `DELETE /v1/resources/<id>` before running
-`docker compose down -v` or `scripts/fullstack.sh clear`; removing the volume
-deletes local tracking state without deleting remote vendor sandboxes.
+Always check `GET /v1/resources` and delete live rentals through
+`DELETE /v1/resources/<id>` before running `docker compose down -v` or
+`scripts/fullstack.sh clear`; removing the volume deletes local tracking state
+without deleting remote vendor sandboxes.

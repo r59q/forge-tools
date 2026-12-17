@@ -122,14 +122,17 @@ preserve segment boundaries. Responses are the named response messages.
 
 | RPC | REST endpoint | Description |
 | --- | --- | --- |
+| `ListResources` | `GET /v1/resources` | List all tracked rented resources in creation order. |
 | `CreateResource` | `POST /v1/resources` | Provision a stable or on-demand rented resource. |
 | `GetResource` | `GET /v1/resources/{id}` | Inspect a rented resource, live vendor state and active demos. |
 | `StopResource` | `POST /v1/resources/{id}:stop` | Stop a running rented resource and close its demos. |
 | `RestartResource` | `POST /v1/resources/{id}:restart` | Restart a running or stopped unexpired rented resource. |
 | `DeleteResource` | `DELETE /v1/resources/{id}` | Delete a rented resource and its demos. |
-| `RunWorkload` | `POST /v1/resources/{id}:runWorkload` | Run argv directly on a running, unexpired resource. |
+| `RunWorkload` | `POST /v1/resources/{id}:runWorkload` | Stage optional files and run argv (foreground or background) on a running resource. |
 | `CreateDemo` | `POST /v1/resources/{id}/demos` | Open a temporary demo endpoint for a port on a running resource. |
 | `DeleteDemo` | `DELETE /v1/resources/{id}/demos/{demo_id}` | Close a temporary demo endpoint. |
+| `ListNativeSources` | `GET /v1/sources` | List configured connector sources and native capabilities. |
+| `ListNativeEnvironments` | `GET /v1/sources/{source}/repositories/{repository}/environments` | Discover forge-owned repository environments. |
 | `CreateNativeEnvironment` | `POST /v1/sources/{source}/repositories/{repository}/environments` | Create a forge-owned repository environment. |
 | `GetNativeEnvironment` | `GET /v1/sources/{source}/repositories/{repository}/environments/{name}` | Look up a forge-owned repository environment. |
 | `DeleteNativeEnvironment` | `DELETE /v1/sources/{source}/repositories/{repository}/environments/{name}` | Delete a forge-owned repository environment. |
@@ -147,20 +150,27 @@ resources automatically (and resumes cleanup after restarts), while callers
 should still delete resources explicitly when finished. Vendor capabilities
 may limit operations. State and observation may differ during transitions.
 
-Workloads run argv directly on a running, unexpired resource. Environment and
-stdin are workload inputs; they may contain sensitive data and must be handled
-accordingly. A completed command with a nonzero exit is a successful RPC with
-its exit code. Output is bounded to 1 MiB per stream with truncation flags.
-A timeout or failure to execute is an RPC error, not a process exit code.
+Workloads run argv directly on a running, unexpired resource and may stage
+relative `files` (base64 in REST JSON) under `work_dir` before running.
+Environment, staged files and stdin are workload inputs; they may contain
+sensitive data and must be handled accordingly. Setting `background: true`
+starts a long-lived service inside the rental and returns `background: true`
+with an opaque `process_id` so the service stays running for a demo endpoint;
+`timeout` then bounds startup only. A completed foreground command with a
+nonzero exit is a successful RPC with its exit code. Output is bounded to 1 MiB
+per stream with truncation flags. A timeout or failure to execute is an RPC
+error, not a process exit code.
 
-A demo forwards a selected port on a running resource. Treat its URL as a
+A demo forwards a selected port on a running resource and reports its `access`
+model (such as `bearer_link`) and provider `details`. Treat its URL as a
 potentially public bearer capability: anyone who obtains it may reach the
 service, and the exposed application must enforce any required access control.
 Close it explicitly when finished. A requested expiry cannot exceed the resource
-deadline; if omitted, it inherits that deadline when present. Otherwise it has
-no fixed deadline and lasts until closed or the resource is stopped or deleted.
-Stopping or deleting a resource invalidates its demos; restarting does not
-restore them. Expiration limits access even if cleanup is delayed.
+deadline; if omitted, it inherits that deadline when present, and providers may
+apply their own default or maximum temporary lifetime (such as Daytona's
+`--daytona-demo-ttl`, capped at 24 hours). Stopping or deleting a resource
+invalidates its demos; restarting does not restore them. Expiration limits
+access even if cleanup is delayed.
 
 Native environments are forge-owned deployment targets, scoped by connector
 source and repository and identified by name. They are separate from rented

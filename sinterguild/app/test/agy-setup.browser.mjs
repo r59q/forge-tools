@@ -3,7 +3,7 @@ import { test } from "node:test";
 import { chromium } from "playwright";
 import { repositorySelectionKey } from "../../connection/src/repository-selection.ts";
 import { chatToken, operatorToken, startFixture, subscriberToken, target } from "./fixture.mjs";
-import { action, openApp, routePairings } from "./machine-setup-fixture.mjs";
+import { action, connectSubscriber, openApp, routePairings } from "./machine-setup-fixture.mjs";
 
 const first = "a".repeat(32);
 const second = "b".repeat(32);
@@ -17,52 +17,66 @@ test("Antigravity setup follows reported capabilities, access states and transit
 
   const agy = page.getByRole("region", { name: "Antigravity", exact: true });
   await agy.getByText("Unavailable", { exact: true }).waitFor();
-  assert.equal(await agy.getByLabel("Antigravity API key").count(), 0);
-  assert.equal(await action(agy, "Start provider sign-in").count(), 0);
+  assert.equal(await action(agy, "Set up Antigravity").count(), 0);
+  assert.equal(await page.getByLabel("Antigravity API key").count(), 0);
+  assert.equal(await action(page, "Start provider sign-in").count(), 0);
 
   state.shared = {
     client: "agy", source: "", state: "needs_setup", deploymentKey: false, canSaveKey: false, canSignIn: false,
   };
   await action(page, "Refresh readiness").click();
   await agy.getByText("Shared · Needs setup · No credential method selected").waitFor();
-  await agy.getByText("API key setup is unavailable.").waitFor();
-  await agy.getByText("Antigravity account sign-in is unavailable on this deployment.", { exact: true }).waitFor();
-  assert.equal(await agy.getByText(/Google/).count(), 0);
+  await action(agy, "Set up Antigravity").click();
+  await page.getByText("API key setup is unavailable on this deployment.", { exact: true }).waitFor();
+  await page.getByText("Antigravity account sign-in is unavailable on this deployment.", { exact: true }).waitFor();
+  assert.ok(await action(page, "Use API key").isDisabled());
+  assert.ok(await action(page, "Use subscription").isDisabled());
+  assert.equal(await page.getByText(/Google/).count(), 0);
 
   state.shared = {
     client: "agy", source: "saved", state: "needs_attention", deploymentKey: true, canSaveKey: true, canSignIn: true,
   };
   await action(page, "Refresh readiness").click();
-  await agy.getByText("Shared · Needs attention · Saved API key").waitFor();
-  await agy.getByText("Deployment API key configured", { exact: true }).waitFor();
-  await agy.getByText("Connect a Forge subscriber to use provider account sign-in.").waitFor();
-  assert.equal(await action(agy, "Start provider sign-in").count(), 0);
-  await agy.getByLabel("Antigravity API key").fill("synthetic-agy-key");
-  await action(agy, "Save or replace API key").click();
-  await agy.getByText("Shared · Ready · Saved API key").waitFor();
+  await page.getByText("Shared · Needs attention · Saved API key").waitFor();
+  await page.getByText("Deployment API key configured", { exact: true }).waitFor();
+  await page.getByText("Connect a Forge subscriber to use provider account sign-in.").waitFor();
+  assert.ok(await action(page, "Use subscription").isDisabled());
+  await action(page, "Use API key").click();
+  await page.getByLabel("Antigravity API key").fill("synthetic-agy-key");
+  await action(page, "Save or replace API key").click();
+  await page.getByText("Shared · Ready · Saved API key").waitFor();
 
+  await completeAgySignIn(page, agy, state);
+
+  state.shared = { ...state.shared, canSaveKey: false, canSignIn: false };
+  state.account = { ...state.account, canSaveKey: false, canSignIn: false };
+  await action(page, "Refresh readiness").click();
+  await page.getByText(/API key setup is unavailable on this deployment/).waitFor();
+  await page.getByText("Antigravity account sign-in is unavailable on this deployment.", { exact: true }).waitFor();
+  assert.equal(await page.getByLabel("Antigravity API key").count(), 0);
+  assert.equal(await action(page, "Sign out of provider account").count(), 0);
+  await action(page, "Back to clients").click();
+  await page.getByRole("region", { name: "Gemini CLI", exact: true }).getByText("Shared · Ready · Deployment API key").waitFor();
+});
+
+async function completeAgySignIn(page, agy, state) {
   state.account = {
     client: "agy", source: "account", state: "needs_setup", deploymentKey: true, canSaveKey: true, canSignIn: true,
   };
   await connectSubscriber(page);
   await agy.getByText("Account · Needs setup · Provider account").waitFor();
-  await action(agy, "Start provider sign-in").click();
-  await agy.getByText(agyInstruction, { exact: true }).waitFor();
+  await action(agy, "Set up Antigravity").click();
+  await action(page, "Use subscription").click();
+  await action(page, "Start provider sign-in").click();
+  await page.getByText(agyInstruction, { exact: true }).waitFor();
+  assert.equal(await page.getByLabel("One-time code", { exact: true }).inputValue(), "AGY-CODE");
   state.phase = "completed";
   state.account.state = "ready";
-  await action(agy, "Check sign-in").click();
-  await agy.getByText("Account · Ready · Provider account").waitFor();
-  await action(agy, "Sign out of provider account").waitFor();
-
-  state.shared = { ...state.shared, canSaveKey: false, canSignIn: false };
-  state.account = { ...state.account, canSaveKey: false, canSignIn: false };
-  await action(page, "Refresh readiness").click();
-  await agy.getByText("API key setup is unavailable.").waitFor();
-  await agy.getByText("Antigravity account sign-in is unavailable on this deployment.", { exact: true }).waitFor();
-  assert.equal(await agy.getByLabel("Antigravity API key").count(), 0);
-  assert.equal(await action(agy, "Sign out of provider account").count(), 0);
-  await page.getByRole("region", { name: "Gemini CLI", exact: true }).getByText("Shared · Ready · Deployment API key").waitFor();
-});
+  await action(page, "Check sign-in").click();
+  await page.getByText("Account · Ready · Provider account").waitFor();
+  assert.equal(await page.getByLabel("One-time code", { exact: true }).count(), 0);
+  await action(page, "Sign out of provider account").waitFor();
+}
 
 test("new chat offers only ready agy choices for the selected machine and preserves defaults", { timeout: 25_000 }, async t => {
   const { url } = await startFixture(t);
@@ -224,11 +238,4 @@ async function openMachineSetup(page, id) {
   const row = page.locator(".machine-row").filter({ has: page.getByText(id, { exact: true }) });
   await action(row, "Open client setup").click();
   await page.getByText(id, { exact: true }).waitFor();
-}
-
-async function connectSubscriber(page) {
-  await action(page, "Connect Forge subscriber").click();
-  await page.getByLabel("Forge subscriber token").fill(subscriberToken);
-  await action(page, "Connect subscriber").click();
-  await action(page, "Disconnect Forge subscriber").waitFor();
 }

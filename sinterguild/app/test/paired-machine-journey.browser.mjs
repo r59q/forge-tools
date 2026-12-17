@@ -96,12 +96,14 @@ async function copySetup(page, chat, id) {
 async function approveCodex(page, machine) {
   const codex = page.getByRole("region", { name: "Codex", exact: true });
   await codex.getByText("Account · Needs setup · Provider account", { exact: true }).waitFor();
-  await action(codex, "Start provider sign-in").click();
-  await codex.getByText(`Approve synthetic Codex device code ${deviceCode(machine)}.`, { exact: true }).waitFor();
+  await action(codex, "Set up Codex").click();
+  await action(page, "Use subscription").click();
+  await action(page, "Start provider sign-in").click();
+  await page.getByText(`Approve synthetic Codex device code ${deviceCode(machine)}.`, { exact: true }).waitFor();
   assert.equal(machine.signInStarted, true);
   machine.accountReady = true;
-  await action(codex, "Check sign-in").click();
-  await codex.getByText("Account · Ready · Provider account", { exact: true }).waitFor();
+  await action(page, "Check sign-in").click();
+  await page.getByText("Account · Ready · Provider account", { exact: true }).waitFor();
 }
 
 async function createChat(page, url, { id, machine, message }) {

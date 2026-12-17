@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { chatToken, fixtureServer, operatorToken, readJSON, send, subscriberToken } from "./fixture.mjs";
+import { chatToken, fixtureServer, operatorToken, readJSON, send, subscribersPath, subscriberToken } from "./fixture.mjs";
 
 export const alphaId = "a".repeat(32);
 export const betaId = "b".repeat(32);
@@ -16,13 +16,27 @@ export function machineChatFixture({ pairing = false } = {}) {
     machines.set(betaId, machine("Beta", "claude"));
   }
   const pairings = pairing ? pairingFixture(machines) : undefined;
+  const subscriberTokens = new Set([subscriberToken]);
+  const provisions = [];
   const service = fixtureServer(chatToken, request, req => {
+    if (req.url === subscribersPath) return enrollSubscriber;
     if (pairings && (req.url === setupMachines || req.url.startsWith(setupMachines + "/"))) return pairings.handle;
     if (req.headers.authorization === `Bearer ${operatorToken}` && (req.url === directory || req.url.includes("/clients"))) {
       return (req, res) => request(req, res);
     }
   });
-  return { ...service, alpha: machines.get(alphaId), beta: machines.get(betaId), legacy, machines, pairings };
+  return { ...service, alpha: machines.get(alphaId), beta: machines.get(betaId), legacy, machines, pairings, provisions };
+
+  async function enrollSubscriber(req, res) {
+    if (req.method !== "POST" || req.headers.authorization !== `Bearer ${operatorToken}`) return send(res, 401, {});
+    if (req.headers["x-forge-subscriber-token"]) return send(res, 400, {});
+    await readJSON(req);
+    const subscriberId = `paired-subscriber-${provisions.length + 1}`;
+    const token = `fixture-subscriber-${subscriberId}`;
+    provisions.push({ subscriberId, subscriberToken: token });
+    subscriberTokens.add(token);
+    return send(res, 200, { subscriberId, subscriberToken: token });
+  }
 
   async function request(req, res) {
     const url = new URL(req.url, "http://localhost");
@@ -32,7 +46,7 @@ export function machineChatFixture({ pairing = false } = {}) {
     const [, machineId, path] = /^\/v1\/chat-machines\/([^/]+)(\/.*)$/.exec(url.pathname) ?? ["", "default", url.pathname.slice(3)];
     const target = machines.get(machineId);
     if (!target) return send(res, 404, {});
-    await handle(target, req, res, path, url.searchParams);
+    await handle(target, req, res, path, url.searchParams, subscriberTokens);
   }
 }
 
@@ -73,8 +87,8 @@ function agentOn(spec, worktree) {
     workspace: { kind: "checkout", checkout: worktree } };
 }
 
-async function handle(target, req, res, path, query) {
-  const proof = req.headers["x-forge-subscriber-token"] === subscriberToken;
+async function handle(target, req, res, path, query, subscriberTokens) {
+  const proof = subscriberTokens.has(req.headers["x-forge-subscriber-token"]);
   if (path === "/chat-metadata") return send(res, 200, { chats: [target.metadata] });
   if (path === "/chat-metadata/" + sharedId && req.method === "PATCH") {
     Object.assign(target.metadata, await readJSON(req));

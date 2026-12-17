@@ -8,11 +8,13 @@ single mobile-friendly page.
 Follow the [full-stack setup](../../examples/fullstack/README.md#start) and
 open `http://127.0.0.1:8098/`. Sign in with the management operator token,
 add a forge connection, and confirm the repositories. In **Set up agent
-clients**, verify the readiness and billing method for each client. Set up
-an API key or connect a Forge subscriber to use supported provider account
-sign-in. Once a client is ready, enter the chat service token. Choose **New
-chat**, choose the machine, select a ready client and billing method, and
-pick a repository.
+clients**, follow the three-step setup flow: choose an agent client, choose
+**API key** or **Subscription (provider account)**, and complete setup. When
+no Forge subscriber is connected yet, choosing **Subscription (provider
+account)** creates and connects one automatically for this session so provider
+sign-in can start right away. Once a client is ready, enter the chat service
+token. Choose **New chat**, choose the machine, select a ready client and
+billing method, and pick a repository.
 
 If you leave setup after adding a connection, sign in again to pick from
 the saved connections. You can add another connection from the picker or
@@ -50,26 +52,38 @@ Open **Chat actions** in the conversation to archive, restore, or stop that chat
 
 ## Forge subscriber access
 
-In **Set up agent clients**, the management operator selects **Create
-subscriber invite**, enters a stable subscriber ID, and copies the code for
-private delivery. The code expires after ten minutes and can be used once.
+For single-operator subscription setup, choose a supported client in **Set up
+agent clients** and select **Subscription (provider account)**. If no
+subscriber is connected yet, SinterGuild creates and binds one automatically
+in memory via `/api/setup/v1/subscribers`, starts provider sign-in without a
+manual invite step, and shows an optional copyable **Forge subscriber token**
+control in Step 3 so you can save it privately to reconnect after reloading or
+in chats. The copy field clears when you leave setup, and the in-memory token
+carries directly into chats and paired machines. If a subscriber is already
+connected, SinterGuild reuses it without creating a duplicate.
+
+Multi-subscriber and manual controls live in the **Subscriber access** menu in
+**Set up agent clients**:
+
+- **Create subscriber invite**: enter a stable subscriber ID and copy the
+  single-use code for private delivery. It expires after ten minutes.
+- **Connect Forge subscriber**: enter a saved or legacy subscriber token, or
+  select **Redeem invite** to exchange an invite code.
+- **Disconnect Forge subscriber**: clear the connected subscriber for this
+  session.
 
 On a fresh browser, choose **Sign in to chat** and enter the chat service
-token. From chat or client setup, open **Connect Forge subscriber** and
-select **Redeem invite**. Enter the code, save the issued subscriber token
-privately, and continue to connect this session. Repository selection is
-required only when starting a new repository chat.
-
-After reloading, sign in again and enter the saved token under **Connect
-Forge subscriber**. Existing subscribers can enter their legacy token there
-too. Keep the same stable ID when rotating a legacy credential so account
-profiles and chats stay linked. **Disconnect Forge subscriber** returns to
-shared chats.
+token. From the chat bar, open **Connect Forge subscriber** and select
+**Redeem invite** (or enter a saved or legacy token directly). Save the issued
+subscriber token privately and continue to connect this session. Repository
+selection is required only when starting a new repository chat. Keep the same
+stable ID when rotating a legacy credential so account profiles and chats stay
+linked. **Disconnect Forge subscriber** in the chat bar returns to shared
+chats.
 
 For Codex device sign-in, open **Set up agent clients** with the management
-operator token and connect the subscriber. Device sign-in requires separate
-operator authorization as well as subscriber proof, including when the
-subscriber redeemed an invite from chat.
+operator token. Device sign-in requires operator authorization as well as
+subscriber proof, including when the subscriber redeemed an invite from chat.
 
 ## Add a machine
 
@@ -92,9 +106,10 @@ subscriber redeemed an invite from chat.
    withdraws Connector access, retires the identity and disconnects its
    session.
 4. Choose **Open client setup** for the connected machine. Its client
-   readiness is checked separately. Reuse your connected Forge subscriber
-   and complete Codex device approval on each machine that needs it. Return
-   with **Back to machines** to select another machine.
+   readiness is checked separately. Select a client and billing method to
+   complete setup; any connected or automatically provisioned Forge subscriber
+   is reused across paired machines without creating a duplicate. Return with
+   **Back to machines** to select another machine.
 
 Each project runs Agents, Checkouts and the outbound worker with no
 published ports. Named volumes retain the reconnect credential, local
@@ -202,8 +217,11 @@ Read the chat directory at `GET /api/chat/v1/chat-machines` or
 subpaths of its unqualified route. See [chat addressing](../../forge-chat/service/README.md#addressing-a-chat)
 for the offline response and legacy behavior.
 
-Invite creation posts `subscriberId` to `/api/setup/v1/subscriber-invites`
-with the operator bearer. Redemption posts `inviteCode` to
+Direct subscriber provisioning posts `{}` (or an explicit `subscriberId`) to
+`/api/setup/v1/subscribers` with the operator bearer and returns
+`subscriberId` and `subscriberToken` in a non-cacheable JSON response. Invite
+creation posts `subscriberId` to `/api/setup/v1/subscriber-invites` with the
+operator bearer. Redemption posts `inviteCode` to
 `/api/setup/v1/subscriber-invites/redeem` or
 `/api/chat/v1/subscriber-invites/redeem` with the originating screen's bearer.
 The non-cacheable responses carry `inviteCode` or `subscriberToken` in JSON.

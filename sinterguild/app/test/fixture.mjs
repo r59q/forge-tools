@@ -6,6 +6,7 @@ export const operatorToken = "fixture-management-operator";
 export const chatToken = "fixture-chat-access";
 export const forgeToken = "fixture-forge-accepted";
 export const subscriberToken = "fixture-forge-subscriber";
+export const subscribersPath = "/v1/subscribers";
 export const invitesPath = "/v1/subscriber-invites";
 export const redeemPath = `${invitesPath}/redeem`;
 export const apiKey = "fixture-verified-key";
@@ -99,7 +100,7 @@ function chatFixture() {
     return openAgent(req, res);
   }, req => {
     if (req.url.startsWith("/v1/clients")) return setup.handle;
-    if ([invitesPath, redeemPath].includes(req.url)) return enrollment.handle;
+    if ([subscribersPath, invitesPath, redeemPath].includes(req.url)) return enrollment.handle;
   });
   return { ...service, creates, messages, streams, setup, enrollment };
 
@@ -133,16 +134,26 @@ function inviteFixture() {
   const pending = new Map();
   const tokens = new Set([subscriberToken]);
   const requests = [];
+  let autoCount = 0;
   async function handle(req, res) {
     const { method, url, headers } = req;
+    const provision = url === subscribersPath;
     const create = url === invitesPath;
     const bearer = headers.authorization;
     if (method !== "POST") return send(res, 405, {});
-    if (bearer !== `Bearer ${operatorToken}` && (create || bearer !== `Bearer ${chatToken}`)) {
+    if (bearer !== `Bearer ${operatorToken}` && (provision || create || bearer !== `Bearer ${chatToken}`)) {
       return send(res, 401, {});
     }
-    const body = await readJSON(req);
+    const body = await readOptionalJSON(req);
     requests.push({ url, bearer, body, proof: headers["x-forge-subscriber-token"] });
+    if (provision) {
+      const subscriberId = body.subscriberId ?? `auto-subscriber-${++autoCount}`;
+      if (reserved.has(subscriberId)) return send(res, 409, {});
+      reserved.add(subscriberId);
+      const token = `fixture-subscriber-${subscriberId}`;
+      tokens.add(token);
+      return send(res, 200, { subscriberId, subscriberToken: token });
+    }
     if (create) {
       const { subscriberId } = body;
       if (reserved.has(subscriberId)) return send(res, 409, {});
@@ -247,4 +258,11 @@ export async function readJSON(req) {
   const parts = [];
   for await (const part of req) parts.push(part);
   return JSON.parse(Buffer.concat(parts).toString());
+}
+
+async function readOptionalJSON(req) {
+  const parts = [];
+  for await (const part of req) parts.push(part);
+  const raw = Buffer.concat(parts).toString().trim();
+  return raw ? JSON.parse(raw) : {};
 }

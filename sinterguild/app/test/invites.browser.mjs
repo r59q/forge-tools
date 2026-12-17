@@ -57,7 +57,9 @@ test("operators create and privately copy an invite in client setup", { timeout:
     { json: { inviteCode } },
   ]);
   await openSetup(page);
-  await action(page, "Create subscriber invite").click();
+  assert.equal(await action(page, "Create subscriber invite").count(), 0);
+  assert.equal(await action(page, "Connect Forge subscriber").count(), 0);
+  await selectSetupSubscriberAction(page, "Create subscriber invite");
   const id = page.getByLabel("Stable subscriber ID");
   await id.fill("invalid id");
   await id.press("Enter");
@@ -73,7 +75,7 @@ test("operators create and privately copy an invite in client setup", { timeout:
   await assertCopy(page, "Invite code", "Copy invite code", inviteCode);
   await page.getByText(/expires in 10 minutes/).waitFor();
   await action(page, "Back to client setup").click();
-  await action(page, "Connect Forge subscriber").waitFor();
+  await action(page, "Subscriber access").waitFor();
   assert.equal(await page.getByLabel("Invite code").count(), 0);
   const request = enrollmentRequest("setup", operatorToken, invites, { subscriberId });
   assert.deepEqual(calls, [request, request]);
@@ -114,17 +116,17 @@ for (const origin of ["chat", "setup"]) {
     const { page, calls, chat } = await openApp(t, [{ json: { subscriberToken } }]);
     if (origin === "chat") await openChats(page);
     else await openSetup(page);
-    await openRedemption(page);
+    await openRedemption(page, origin);
     await page.getByLabel("Invite code").fill(inviteCode);
     await action(page, "Redeem invite").click();
     await assertCopy(page, "Forge subscriber token", "Copy subscriber token", subscriberToken);
     const resume = origin === "chat" ? "Continue to chats" : "Continue to client setup";
     await action(page, resume).click();
-    await action(page, "Disconnect Forge subscriber").waitFor();
     assert.equal(await page.getByLabel("Forge subscriber token").count(), 0);
     const bearer = origin === "chat" ? chatToken : operatorToken;
     assert.deepEqual(calls, [enrollmentRequest(origin, bearer, `${invites}/redeem`, { inviteCode })]);
     if (origin === "chat") {
+      await action(page, "Disconnect Forge subscriber").waitFor();
       await assertDeviceSignIn(page, chat);
       await action(page, "Back to chats").click();
       await action(page, "Disconnect Forge subscriber").waitFor();
@@ -135,8 +137,12 @@ for (const origin of ["chat", "setup"]) {
       await action(page, "Back").click();
     } else {
       await page.getByText("Account · Needs setup · Provider account").waitFor();
-      await action(page, "Disconnect Forge subscriber").click();
-      await action(page, "Connect Forge subscriber").waitFor();
+      await action(page, "Set up Codex").click();
+      await action(page, "Use subscription").click();
+      await action(page, "Start provider sign-in").waitFor();
+      assert.equal(await page.getByLabel("Forge subscriber token").count(), 0);
+      await selectSetupSubscriberAction(page, "Disconnect Forge subscriber");
+      await page.getByRole("heading", { name: "Step 1: Choose an agent client" }).waitFor();
       assert.equal(await page.getByText("Account · Needs setup · Provider account").count(), 0);
       await reconnectInSetup(page);
       await page.reload();
@@ -144,13 +150,42 @@ for (const origin of ["chat", "setup"]) {
     }
     await action(page, "Connect Forge subscriber").waitFor();
     assert.equal(await action(page, "Disconnect Forge subscriber").count(), 0);
+    assert.ok(chat.enrollment.requests.every(({ url }) => url !== "/v1/subscribers"));
   });
 }
+
+test("subscription setup retries automatic subscriber provisioning after failure and clears the token on exit",
+  { timeout: 20_000 }, async t => {
+    const { page, chat } = await openApp(t, []);
+    let attempts = 0;
+    await page.route("**/api/setup/v1/subscribers", async route => {
+      attempts += 1;
+      if (attempts === 1) return route.fulfill({ status: 503, json: { message: `unavailable ${subscriberToken}` } });
+      return route.fulfill({ json: { subscriberId, subscriberToken } });
+    });
+    await openChats(page);
+    await openSetup(page);
+    await action(page, "Set up Codex").click();
+    await action(page, "Use subscription").click();
+    const error = page.getByRole("alert").getByText(/Forge subscriber setup is unavailable/);
+    await error.waitFor();
+    assert.ok(!(await error.textContent()).includes(subscriberToken));
+    assert.equal(await page.getByLabel("Forge subscriber token").count(), 0);
+    await action(page, "Retry subscriber setup").click();
+    await assertCopy(page, "Forge subscriber token", "Copy subscriber token", subscriberToken);
+    await action(page, "Start provider sign-in").waitFor();
+    assert.equal(attempts, 2);
+    await action(page, "Back to chats").click();
+    assert.equal(await page.getByLabel("Forge subscriber token").count(), 0);
+    await action(page, "Disconnect Forge subscriber").waitFor();
+    assert.ok(chat.requests.some(({ url, headers }) => url === "/v1/clients?source=account"
+      && headers["x-forge-subscriber-token"] === subscriberToken));
+  });
 
 test("a failed redemption leaves the workspace disconnected", { timeout: 20_000 }, async t => {
   const { page, calls, chat } = await openApp(t, [{ status: 410, json: { message: `Rejected ${usedCode}` } }]);
   await openChats(page);
-  await openRedemption(page);
+  await openRedemption(page, "chat");
   const code = page.getByLabel("Invite code");
   await code.fill(usedCode);
   await action(page, "Redeem invite").click();
@@ -172,7 +207,7 @@ async function assertKeyboardFocus(control) {
 }
 
 async function reconnectInSetup(page) {
-  await action(page, "Connect Forge subscriber").click();
+  await selectSetupSubscriberAction(page, "Connect Forge subscriber");
   await page.getByLabel("Forge subscriber token").fill(subscriberToken);
   await action(page, "Connect subscriber").click();
   await page.getByText("Account · Needs setup · Provider account").waitFor();
@@ -240,10 +275,16 @@ async function assertDeviceSignIn(page, chat) {
   assert.equal(device?.headers["x-forge-subscriber-token"], subscriberToken);
 }
 
-async function openRedemption(page) {
-  await action(page, "Connect Forge subscriber").click();
+async function openRedemption(page, origin) {
+  if (origin === "setup") await selectSetupSubscriberAction(page, "Connect Forge subscriber");
+  else await action(page, "Connect Forge subscriber").click();
   await page.getByLabel("Forge subscriber token").waitFor();
   await action(page, "Redeem invite").click();
+}
+
+async function selectSetupSubscriberAction(page, name) {
+  await action(page, "Subscriber access").click();
+  await page.getByRole("menuitem", { name, exact: true }).click();
 }
 
 async function openChats(page) {

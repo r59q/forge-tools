@@ -39,8 +39,8 @@ test("Antigravity setup follows reported capabilities, access states and transit
   await action(page, "Refresh readiness").click();
   await page.getByText("Shared · Needs attention · Saved API key").waitFor();
   await page.getByText("Deployment API key configured", { exact: true }).waitFor();
-  await page.getByText("Connect a Forge subscriber to use provider account sign-in.").waitFor();
-  assert.ok(await action(page, "Use subscription").isDisabled());
+  await page.getByText("Sign in with your Antigravity account.", { exact: true }).waitFor();
+  assert.ok(await action(page, "Use subscription").isEnabled());
   await action(page, "Use API key").click();
   await page.getByLabel("Antigravity API key").fill("synthetic-agy-key");
   await action(page, "Save or replace API key").click();
@@ -93,7 +93,7 @@ test("new chat offers only ready agy choices for the selected machine and preser
   await page.goto(url);
   await page.getByLabel("Chat service token").fill(chatToken);
   await action(page, "Open chats").click();
-  await connectSubscriber(page);
+  await connectSubscriber(page, "chat");
 
   await page.getByText("New chat", { exact: true }).click();
   const machine = page.getByLabel("Machine", { exact: true });

@@ -16,7 +16,7 @@ useful on its own.
 | [forge-explorer](forge-explorer/)                 | Live worktree browsing, bounded search and embeddable code exploration. |
 | [forge-symbols](forge-symbols/)                   | Definitions and references in source code, found with Tree-sitter.     |
 | [forge-search](forge-search/)                     | Search documents, checkout files, issues and symbol definitions.    |
-| [forge-agents](forge-agents/)                     | Headless Claude Code, Codex and Gemini CLI agents with one transcript. |
+| [forge-agents](forge-agents/)                     | Headless Antigravity, Claude Code, Codex and Gemini CLI agents with one transcript. |
 | [forge-chat](forge-chat/)                         | Live chat and session trees for forge-agents. |
 | [forge-environments](forge-environments/)         | Rented compute, remote workloads, temporary demos and native forge environments. |
 | [forge-context](forge-context/library/)           | Repository locations, discovered concepts and activity in a chat session. |

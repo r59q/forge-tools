@@ -27,28 +27,28 @@ type settings struct {
 	tokenFile, tokenEnv               string
 	gatewayTokenFile, gatewayTokenEnv string
 	timeout                           time.Duration
-	repositoriesAddress      string
-	repositoriesTokenFile    string
-	repositoriesTokenEnv     string
-	repositoriesInsecure     bool
-	issuesAddress            string
-	issuesTokenFile          string
-	issuesTokenEnv           string
-	issuesInsecure           bool
-	actionsAddress           string
-	actionsTokenFile         string
-	actionsTokenEnv          string
-	actionsInsecure          bool
-	reactorAddress           string
-	reactorTokenFile         string
-	reactorTokenEnv          string
-	reactorInsecure          bool
-	connectorAddress         string
-	connectorTokenFile       string
-	connectorTokenEnv        string
-	connectorInsecure        bool
-	machineCheckoutProxyURL  string
-	clients                  []serviceClient
+	repositoriesAddress               string
+	repositoriesTokenFile             string
+	repositoriesTokenEnv              string
+	repositoriesInsecure              bool
+	issuesAddress                     string
+	issuesTokenFile                   string
+	issuesTokenEnv                    string
+	issuesInsecure                    bool
+	actionsAddress                    string
+	actionsTokenFile                  string
+	actionsTokenEnv                   string
+	actionsInsecure                   bool
+	reactorAddress                    string
+	reactorTokenFile                  string
+	reactorTokenEnv                   string
+	reactorInsecure                   bool
+	connectorAddress                  string
+	connectorTokenFile                string
+	connectorTokenEnv                 string
+	connectorInsecure                 bool
+	machineCheckoutProxyURL           string
+	clients                           []serviceClient
 }
 
 func parse(args []string, getenv func(string) string, help io.Writer) (settings, error) {

@@ -21,6 +21,12 @@ jobs:
           persist-credentials: false
       - name: Test Actions smoke checks with fake responses
         run: sh scripts/tests/actions-integration-test.sh
+      - uses: actions/setup-go@b7ad1dad31e06c5925ef5d2fc7ad053ef454303e # v7.0.0
+        with:
+          go-version: stable
+          cache-dependency-path: forge-environments/service/go.mod
+      - name: Test Environments journey with fake upstream
+        run: sh scripts/tests/environments-integration-test.sh
       - name: Start the stack
         id: start
         run: scripts/fullstack.sh start

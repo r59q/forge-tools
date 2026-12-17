@@ -103,6 +103,7 @@ func clientFlags(fs *flag.FlagSet, env environment) []serviceClient {
 		{"forge-code", "code-connector", "CODE_CONNECTOR", false},
 		{"forge-changes", "changes-connector", "CHANGES_CONNECTOR", false},
 		{"forge-review", "review-connector", "REVIEW_CONNECTOR", false},
+		{"forge-environments", "environments-connector", "ENVIRONMENTS_CONNECTOR", false},
 	}
 	clients := make([]serviceClient, len(definitions))
 	for i, definition := range definitions {

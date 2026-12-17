@@ -201,6 +201,14 @@ FORGE_ACTIONS_TEST_TOKEN=$(sed -n 's/^FORGE_ACTIONS_TOKEN=//p' "$env_file") \
   FORGE_ACTIONS_TEST_FORGE=$forge FORGE_ACTIONS_TEST_HOST=$host FORGE_ACTIONS_TEST_REPOSITORY=$repo \
   sh "$(dirname "$0")/actions-integration-test.sh"
 
+# Environments checks authorization, native forge support and safe-mode default
+# (or a live rental when FORGE_ENVIRONMENTS_TEST_VENDOR is explicitly set).
+FORGE_ENVIRONMENTS_TEST_TOKEN=$(sed -n 's/^FORGE_ENVIRONMENTS_TOKEN=//p' "$env_file") \
+  FORGE_ENVIRONMENTS_TEST_VENDOR=${FORGE_ENVIRONMENTS_TEST_VENDOR:-} \
+  FORGE_ENVIRONMENTS_TEST_SOURCE=$id FORGE_ENVIRONMENTS_TEST_FORGE=$forge \
+  FORGE_ENVIRONMENTS_TEST_REPOSITORY=$repo \
+  sh "$(dirname "$0")/environments-integration-test.sh"
+
 # Checkout creation uses the connector's authenticated Git route.
 # Startup registration may still be finishing, so retry without leaving ready copies.
 i=0

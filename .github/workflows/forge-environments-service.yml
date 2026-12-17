@@ -9,6 +9,10 @@ on:
       - forge-connector/library/**
       - forge-core/forgeapi/**
       - forge-core/servicekit/**
+      - examples/fullstack/**
+      - scripts/environments-integration-test.sh
+      - scripts/tests/environments-integration-test.sh
+      - scripts/testdata/environments/**
       - .dockerignore
       - .github/workflows/forge-environments-service.yml
       - .golangci.yml
@@ -22,6 +26,10 @@ on:
       - forge-connector/library/**
       - forge-core/forgeapi/**
       - forge-core/servicekit/**
+      - examples/fullstack/**
+      - scripts/environments-integration-test.sh
+      - scripts/tests/environments-integration-test.sh
+      - scripts/testdata/environments/**
       - .dockerignore
       - .github/workflows/forge-environments-service.yml
       - .golangci.yml
@@ -43,6 +51,25 @@ jobs:
     uses: ./.github/workflows/reusable-proto.yml
     with:
       dir: forge-environments/service
+
+  example:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-go@b7ad1dad31e06c5925ef5d2fc7ad053ef454303e # v7.0.0
+        with:
+          go-version: stable
+          cache-dependency-path: forge-environments/service/go.mod
+      - name: Validate full-stack example
+        working-directory: examples/fullstack
+        run: |
+          ./init-env.sh
+          docker compose config --quiet
+      - name: Test Environments journey with fake upstream
+        run: sh scripts/tests/environments-integration-test.sh
 
   # Pull requests build the image without pushing or registry access.
   image:

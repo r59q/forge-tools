@@ -65,7 +65,7 @@ func TestSettings(t *testing.T) {
 	}
 
 	s, err = parse([]string{"--connector-address=broker:9090", "--connector-insecure=true", "--proxy-token-file=/p"}, getenv, io.Discard)
-	if err != nil || s.connectorTokenEnv != "FORGE_MANAGEMENT_CONNECTOR_ADMIN_TOKEN" || !s.connectorInsecure || len(s.clients) != 9 {
+	if err != nil || s.connectorTokenEnv != "FORGE_MANAGEMENT_CONNECTOR_ADMIN_TOKEN" || !s.connectorInsecure || len(s.clients) != 10 {
 		t.Fatalf("connector settings: %+v %v", s, err)
 	}
 	if p, r, i := s.clients[0], s.clients[1], s.clients[2]; p.file != "/p" ||
@@ -81,7 +81,7 @@ func TestSettings(t *testing.T) {
 		x.env != "FORGE_MANAGEMENT_REACTOR_CONNECTOR_TOKEN" || !x.optional || x.canIssueTokens {
 		t.Fatalf("reactor client: %+v", x)
 	}
-	for i, name := range []string{"CODE", "CHANGES", "REVIEW"} {
+	for i, name := range []string{"CODE", "CHANGES", "REVIEW", "ENVIRONMENTS"} {
 		c := s.clients[6+i]
 		if c.name != "forge-"+strings.ToLower(name) ||
 			c.env != "FORGE_MANAGEMENT_"+name+"_CONNECTOR_TOKEN" || !c.optional || c.canIssueTokens {
@@ -109,6 +109,8 @@ func TestSettings(t *testing.T) {
 		{"--connector-address=x", "--reactor-connector-token-file=t", "--reactor-connector-token-env=T"},
 		{"--code-connector-token-env=T"},
 		{"--connector-address=x", "--review-connector-token-file=t", "--review-connector-token-env=T"},
+		{"--environments-connector-token-env=T"},
+		{"--connector-address=x", "--environments-connector-token-file=t", "--environments-connector-token-env=T"},
 		{"--connector-address=x", "--checkouts-connector-token-file=t", "--checkouts-connector-token-env=T"},
 	} {
 		if _, err := parse(args, getenv, io.Discard); err == nil {

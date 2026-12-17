@@ -8,6 +8,7 @@ export interface Machine {
   machineId: string;
   name: string;
   state: typeof states[number];
+  connectionIds?: readonly string[];
 }
 
 /** Setup material produced for the operator by an enrollment service. */
@@ -88,9 +89,15 @@ export class MachineAPI {
 }
 
 function parseMachine(value: unknown): Machine {
-  const { machineId, name, state } = (value ?? {}) as Machine;
+  const { machineId, name, state, connectionIds } = (value ?? {}) as Machine;
   if (!isMachineId(machineId) || typeof name !== "string" || !name.trim() || !states.includes(state)) {
     throw new Error("Invalid machine status");
+  }
+  if (connectionIds !== undefined) {
+    if (!Array.isArray(connectionIds) || connectionIds.some(id => typeof id !== "string" || !id.trim())) {
+      throw new Error("Invalid machine status");
+    }
+    return { machineId, name, state, connectionIds };
   }
   return { machineId, name, state };
 }

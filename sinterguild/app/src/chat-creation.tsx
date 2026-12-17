@@ -4,7 +4,8 @@ import type { FormEvent } from "react";
 import { billingMethod } from "../../../forge-chat/frontend/src/credentials.js";
 import { clientEfforts } from "../../../forge-chat/frontend/src/format.js";
 import type { ChatSession } from "../../../forge-chat/frontend/src/session.js";
-import type { ChatReadiness, NewAgent } from "../../../forge-chat/frontend/src/types.js";
+import type { ChatMachine, ChatReadiness, NewAgent } from "../../../forge-chat/frontend/src/types.js";
+import { checkoutAccessProblem } from "./chat-machines.js";
 import type { ChatWorkspaceOptions } from "./chat-workspace.js";
 
 type Choices = Pick<ChatWorkspaceOptions, "machines" | "repositories">;
@@ -30,17 +31,21 @@ export function ChatCreation({ repositories, machines, session }: Choices & { se
   const [machine, setMachine] = useState(machines.choices.length === 1 ? machines.choices[0]!.id : "");
   const [revision, refresh] = useState(0);
   const [choice, setChoice] = useState(0);
+  const [repositoryIndex, setRepositoryIndex] = useState<number>();
   const [pending, setPending] = useState(false);
   const details = useRef<HTMLDetailsElement>(null);
   const { clients, message } = useReadiness(machines, machine, revision);
   const client = clients[choice];
+  const selectedMachine = machines.choices.find(({ id }) => id === machine);
+  const selectedRepository = repositoryIndex !== undefined ? repositories[repositoryIndex] : undefined;
+  const checkoutIssue = checkoutAccessProblem(selectedMachine, selectedRepository?.sourceId);
 
   async function create(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     const data = new FormData(event.currentTarget);
     const index = data.get("repository");
     const repository = index !== null && repositories[Number(index)];
-    if (!repository || !client || pending) return;
+    if (!repository || !client || pending || checkoutAccessProblem(selectedMachine, repository.sourceId)) return;
     const spec: NewAgent = {
       client: client.client, credentialSource: client.credentialSource, machineId: machine,
       model: String(data.get("model") ?? "").trim(), effort: String(data.get("effort") ?? ""),
@@ -66,6 +71,7 @@ export function ChatCreation({ repositories, machines, session }: Choices & { se
             {machines.choices.map(({ id, label }) => <option key={id} value={id}>{label}</option>)}
           </SelectField>
           <p role="status">{message}</p>
+          {checkoutIssue && <Alert tone="error" title={checkoutIssue} />}
           <Button variant="secondary" disabled={!machine} onClick={() => { setChoice(0); refresh(revision + 1); }}>
             Refresh machine readiness
           </Button>
@@ -74,25 +80,47 @@ export function ChatCreation({ repositories, machines, session }: Choices & { se
             {clients.map(({ label, credentialSource }, i) =>
               <option key={i} value={i}>{label} · {billingMethod(credentialSource)}</option>)}
           </SelectField>
-          <Repositories repositories={repositories} />
+          <Repositories
+            repositories={repositories}
+            machine={selectedMachine}
+            selected={repositoryIndex}
+            select={setRepositoryIndex}
+          />
           <AgentOptions client={client?.client ?? ""} />
         </fieldset>
-        <Button type="submit" disabled={!repositories.length || !client} pending={pending} pendingLabel="Creating chat…">Create chat</Button>
+        <Button type="submit" disabled={!repositories.length || !client || Boolean(checkoutIssue)} pending={pending} pendingLabel="Creating chat…">
+          Create chat
+        </Button>
       </form>
     </details>
   );
 }
 
-function Repositories({ repositories }: Pick<Choices, "repositories">) {
+interface RepositoriesProps extends Pick<Choices, "repositories"> {
+  machine?: ChatMachine;
+  selected?: number;
+  select: (index: number) => void;
+}
+
+function Repositories({ repositories, machine, selected, select }: RepositoriesProps) {
   return (
     <fieldset className="setup-fields"><legend>Repository</legend>
       {!repositories.length && <Alert title="Complete repository setup to create a chat." />}
-      {repositories.map(({ path, sourceId }, index) => (
-        <label key={index} className="repository-choice">
-          <input type="radio" name="repository" value={index} required />
-          <span><strong>{path}</strong><small>Connection {sourceId}</small></span>
-        </label>
-      ))}
+      {repositories.map(({ path, sourceId }, index) => {
+        const denied = Boolean(checkoutAccessProblem(machine, sourceId));
+        return (
+          <label key={index} className="repository-choice">
+            <input
+              type="radio" name="repository" value={index} required
+              checked={selected === index} onChange={() => select(index)}
+            />
+            <span>
+              <strong>{path}</strong>
+              <small>Connection {sourceId}{denied ? " · No checkout access on this machine" : ""}</small>
+            </span>
+          </label>
+        );
+      })}
     </fieldset>
   );
 }

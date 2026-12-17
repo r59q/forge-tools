@@ -121,6 +121,7 @@ func run(ctx context.Context, s settings) (err error) {
 
 	gateway := workerlink.NewGateway(registry)
 	proxy.Dispatch = gateway.Dispatch
+	proxy.CheckoutConnections = registry.CheckoutConnections
 
 	metadata := api.NewMetadata(data, token, s.Timeout)
 	machineAPI := api.NewMachines(registry, token, proxy.Delegation.Operator, s.Timeout)

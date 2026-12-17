@@ -1,10 +1,12 @@
 import { ChatRequestError, defaultMachine, isPairedMachineId } from "../../../forge-chat/frontend/src/index.js";
-import type { ChatMachine, ChatProvider, ChatReadiness } from "../../../forge-chat/frontend/src/index.js";
+import type { ChatMachine, ChatProvider, ChatReadiness, NewAgent } from "../../../forge-chat/frontend/src/index.js";
 import { readyClients } from "./client-status.js";
 import { SetupAPI, SetupError, setupDenied } from "./setup-api.js";
 
 const configured = { id: defaultMachine, label: "Configured Agents" };
 const stale = "This client or billing method is no longer ready. Refresh machine readiness.";
+const noCheckoutAccess =
+  "This machine has no checkout access configured. Pair a machine with forge connection access to create repository chats.";
 
 /** Read the chat-visible directory, with support for older configured-upstream services. */
 export async function chatMachines(token: string, signal?: AbortSignal): Promise<ChatMachine[]> {
@@ -20,10 +22,11 @@ export async function chatMachines(token: string, signal?: AbortSignal): Promise
   }
   const { machines } = await response.json() as { machines?: Record<string, unknown>[] };
   if (!Array.isArray(machines)) throw new Error("Invalid chat machine listing");
-  const targets = new Map([[defaultMachine, configured]]);
-  for (const { machineId, name } of machines) {
+  const targets = new Map<string, ChatMachine>([[defaultMachine, configured]]);
+  for (const { machineId, name, connectionIds } of machines) {
     if (isPairedMachineId(machineId) && typeof name === "string" && name.trim()) {
-      targets.set(machineId, { id: machineId, label: name });
+      const scopeIds = parseConnectionIds(connectionIds);
+      targets.set(machineId, scopeIds ? { id: machineId, label: name, connectionIds: scopeIds } : { id: machineId, label: name });
     }
   }
   const names = new Set<string>();
@@ -37,10 +40,26 @@ export async function chatMachines(token: string, signal?: AbortSignal): Promise
     : machine);
 }
 
+function parseConnectionIds(value: unknown): string[] | undefined {
+  if (!Array.isArray(value)) return undefined;
+  return value.filter((id): id is string => typeof id === "string" && id.trim().length > 0);
+}
+
+/** Explain why the selected machine cannot check out repositories or the chosen connection. */
+export function checkoutAccessProblem(machine: ChatMachine | undefined, sourceId?: string): string | undefined {
+  if (!machine || machine.id === defaultMachine || machine.connectionIds === undefined) return undefined;
+  if (!machine.connectionIds.length) return noCheckoutAccess;
+  if (sourceId && !machine.connectionIds.includes(sourceId)) {
+    return `This machine does not have checkout access to connection ${sourceId}. Choose another machine or pair one with access to this connection.`;
+  }
+  return undefined;
+}
+
 /** Read shared and subscriber billing choices for the selected machine. */
 export async function chatReadiness(token: string, machineId: string, signal: AbortSignal, subscriber?: string): Promise<ChatReadiness> {
   const api = new SetupAPI(token, signal, machineId);
-  const [shared, account] = await Promise.allSettled([api.listing(), subscriber ? api.listing(subscriber) : []]);
+  const proof = subscriber?.trim();
+  const [shared, account] = await Promise.allSettled([api.listing(), proof ? api.listing(proof) : []]);
   const clients = readyClients(shared.status === "fulfilled" ? shared.value : [], account.status === "fulfilled" ? account.value : []);
   const failed = [shared, account].filter(result => result.status === "rejected");
   if (failed.some(({ reason }) => reason instanceof SetupError && reason.offline)) {
@@ -72,10 +91,14 @@ export async function acceptChatSubscriber(
 }
 
 /** Recheck the chosen billing method on the same machine before creating the session. */
-export function checkedCreate(provider: ChatProvider, token: string, subscriber?: string): ChatProvider["create"] {
+export function checkedCreate(
+  provider: ChatProvider, token: string, subscriber?: string, machines?: readonly ChatMachine[],
+): ChatProvider["create"] {
   return async (spec, signal) => {
     const account = spec.credentialSource === "account";
     if (account && !subscriber) throw new Error(stale);
+    const problem = knownCheckoutProblem(spec, machines);
+    if (problem) throw new Error(problem);
     const api = new SetupAPI(token, signal, spec.machineId);
     try {
       const statuses = await api.listing(account ? subscriber : undefined);
@@ -85,8 +108,35 @@ export function checkedCreate(provider: ChatProvider, token: string, subscriber?
       }
       return await provider.create(spec, signal);
     } catch (error) {
-      if (setupDenied(error) || error instanceof ChatRequestError && [403, 409, 412, 422].includes(error.status)) throw new Error(stale);
-      throw error;
+      throw translateCreateError(error, spec);
     }
   };
+}
+
+function knownCheckoutProblem(spec: NewAgent, machines?: readonly ChatMachine[]): string | undefined {
+  if (!machines || spec.workspace?.kind !== "checkout" || !("source" in spec.workspace.repository)) return undefined;
+  const machine = machines.find(({ id }) => id === spec.machineId);
+  return checkoutAccessProblem(machine, spec.workspace.repository.source);
+}
+
+function translateCreateError(error: unknown, spec: NewAgent): unknown {
+  if (error instanceof ChatRequestError && (error.code === "checkout_not_configured" || error.code === "checkout_connection_denied")) {
+    return error;
+  }
+  if (setupDenied(error) || error instanceof ChatRequestError && [403, 409, 412, 422].includes(error.status)) {
+    return new Error(stale);
+  }
+  if (error instanceof ChatRequestError && spec.workspace?.kind === "checkout" && isPairedMachineId(spec.machineId)) {
+    if (error.status === 400) {
+      return new Error(
+        "Could not create the chat on this machine (400). Check that the machine has checkout access to this repository’s forge connection and that any model or effort options are valid.",
+      );
+    }
+    if (error.status === 404) {
+      return new Error(
+        "Could not check out this repository on the selected machine (404). Check that the repository exists and this machine has checkout access to its forge connection.",
+      );
+    }
+  }
+  return error;
 }

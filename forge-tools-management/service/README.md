@@ -104,7 +104,8 @@ workers and keep the broker and management APIs on the trusted network.
 
 The pairing coordinator uses the existing management operator bearer for these
 operations. It selects a nonempty list of connection IDs explicitly approved
-by the operator from `GET /v1/connections`. Each grant covers the repositories
+by the operator from `GET /v1/connections`, which also reports
+`machineCheckoutProxyConfigured`. Each grant covers the repositories
 readable through those connections at the forge. Newly added connections
 require explicit approval.
 

@@ -147,7 +147,10 @@ func (s *Server) ListConnections(ctx context.Context, _ *pb.ListConnectionsReque
 			return nil, err
 		}
 
-		out := &pb.ListConnectionsResponse{Configured: list.Configured}
+		out := &pb.ListConnectionsResponse{
+			Configured:                     list.Configured,
+			MachineCheckoutProxyConfigured: list.MachineCheckoutProxyConfigured,
+		}
 		for _, c := range list.Connections {
 			out.Connections = append(out.Connections, connection(c))
 		}

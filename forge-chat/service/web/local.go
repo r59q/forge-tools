@@ -47,5 +47,5 @@ func (p *AgentProxy) local(w http.ResponseWriter, r *http.Request) {
 	operator := r.Header.Get(operatorHeader) == "true"
 	subject := r.Header.Get(subscriberID)
 	out := agentRequest(r, operator, subject)
-	forwardAgents(w, out, p.transport("", operator || subject != ""))
+	forwardAgents(w, out, p.transport("", operator || subject != ""), publicResponse)
 }

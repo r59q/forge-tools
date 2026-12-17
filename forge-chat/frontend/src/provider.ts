@@ -1,10 +1,17 @@
 import { defaultMachine, isPairedMachineId } from "./address.js";
 import type { Agent, ChatAddress, ChatMetadata, ChatProvider, TranscriptEvent } from "./types.js";
 
+const errorMessages: Record<string, string> = {
+  checkout_not_configured:
+    "This machine does not have checkout access configured. Pair it with forge connection access to create repository chats.",
+  checkout_connection_denied:
+    "This machine does not have checkout access to this repository’s forge connection.",
+};
+
 /** An HTTP status returned by forge-chat. */
 export class ChatRequestError extends Error {
-  constructor(readonly status: number) {
-    super(`Chat request failed (${status})`);
+  constructor(readonly status: number, readonly code?: string) {
+    super(code && Object.hasOwn(errorMessages, code) ? errorMessages[code]! : `Chat request failed (${status})`);
   }
 }
 
@@ -15,11 +22,15 @@ export class ChatMachineOffline extends Error {
   }
 }
 
+async function errorCode(response: Response): Promise<string | undefined> {
+  if (!response.headers.get("Content-Type")?.startsWith("application/json")) return undefined;
+  const body = await response.json().catch(() => undefined) as { code?: unknown } | undefined;
+  return typeof body?.code === "string" ? body.code : undefined;
+}
+
 /** Recognize Forge Chat's offline response. Callers should discard its body. */
 export async function machineOffline(response: Response): Promise<boolean> {
-  if (response.status !== 503 || !response.headers.get("Content-Type")?.startsWith("application/json")) return false;
-  const body = await response.json().catch(() => undefined) as { code?: string } | undefined;
-  return body?.code === "machine_offline";
+  return response.status === 503 && await errorCode(response) === "machine_offline";
 }
 
 /** Configure the service address and how to obtain the browser-facing token. */
@@ -78,9 +89,10 @@ function chatRequest(options: HTTPOptions) {
       method, headers, signal, body: JSON.stringify(body), redirect: "error", cache: "no-store",
     });
     if (!response.ok) {
-      if (await machineOffline(response)) throw new ChatMachineOffline();
+      const code = [400, 404, 503].includes(response.status) ? await errorCode(response) : undefined;
       if (!response.bodyUsed) await response.body?.cancel();
-      throw new ChatRequestError(response.status);
+      if (response.status === 503 && code === "machine_offline") throw new ChatMachineOffline();
+      throw new ChatRequestError(response.status, code && Object.hasOwn(errorMessages, code) ? code : undefined);
     }
     return response;
   };

@@ -8,7 +8,7 @@ under `/api/worker`. Use HTTPS, or HTTP on loopback for local testing.
 | Caller | Method and Forge Chat path | Request | Success response |
 | --- | --- | --- | --- |
 | Operator | `POST /v1/machines` | `{"name":"Build worker","connectionIds":["approved-id"]}` | `machineId`, `enrollmentCode`, `expiresAt` |
-| Operator | `GET /v1/machines` | Empty | `{"machines":[{"machineId":"…","name":"Build worker","state":"waiting"}]}` |
+| Operator | `GET /v1/machines` | Empty | `{"machines":[{"machineId":"…","name":"Build worker","state":"waiting","connectionIds":["approved-id"]}]}` |
 | Operator | `POST /v1/machines/{machineId}/retry` | Empty | Fresh enrollment with the same `machineId` |
 | Operator | `DELETE /v1/machines/{machineId}` | Empty | `{}` |
 | Worker | `POST /v1/machine-enrollments/exchange` | `{"enrollmentCode":"…","machineId":"…"}`, with optional expected ID | `machineId`, `machineToken`, and for scoped workers `checkoutProxyUrl` and `checkoutToken` |
@@ -129,3 +129,9 @@ generated setup, enrollment writes the proxy origin and token into the
 private Connector volume, mounted read-only by Checkouts. The token file
 has mode `0600`. The worker reconnect credential lives in its own volume.
 Keep both volumes private across container recreation.
+
+Both `GET /v1/machines` and `GET /v1/chat-machines` report each paired
+machine's approved `connectionIds`. When creating a checkout chat on a paired
+machine fails with HTTP 400 or 404 and the machine lacks access to the
+requested connection, Forge Chat strips the upstream body as usual and returns
+`{"code":"checkout_not_configured"}` or `{"code":"checkout_connection_denied"}`.

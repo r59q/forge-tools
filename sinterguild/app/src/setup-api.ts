@@ -38,8 +38,9 @@ export class SetupAPI {
 
   /** Read shared readiness or, with subscriber proof, account readiness. */
   async listing(subscriber?: string, signal?: AbortSignal): Promise<ClientStatus[]> {
-    const path = subscriber ? "?source=account" : "";
-    const response = await this.request(path, "GET", { subscriber, signal });
+    const proof = subscriber?.trim();
+    const path = proof ? "?source=account" : "";
+    const response = await this.request(path, "GET", { subscriber: proof || undefined, signal });
     return clientStatuses(await response.json());
   }
 

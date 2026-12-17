@@ -74,8 +74,9 @@ type Connection struct {
 // Connections distinguishes an absent connector from an empty list. It is
 // valid only when ListConnections returns no error.
 type Connections struct {
-	Configured  bool
-	Connections []Connection
+	Configured                     bool
+	Connections                    []Connection
+	MachineCheckoutProxyConfigured bool
 }
 
 // NewConnection describes a connection to add. Host is the forge's web
@@ -118,7 +119,11 @@ func (c *Client) ListConnections(ctx context.Context) (Connections, error) {
 		return Connections{}, connectorError(ctx, err)
 	}
 
-	out := Connections{Configured: true, Connections: make([]Connection, 0, len(conns))}
+	out := Connections{
+		Configured:                     true,
+		Connections:                    make([]Connection, 0, len(conns)),
+		MachineCheckoutProxyConfigured: c.checkoutURL != "",
+	}
 	for _, conn := range conns {
 		out.Connections = append(out.Connections, view(conn, forges))
 	}

@@ -78,6 +78,9 @@ message Machine {
   string machine_id = 1;
   string name = 2;
   string state = 3;
+  // Connection IDs approved for fetch-only checkout access on this machine.
+  // Empty for the configured upstream or a paired machine without checkout access.
+  repeated string connection_ids = 4;
 }
 
 // RetryMachineEnrollmentRequest identifies a waiting, expired or offline machine.

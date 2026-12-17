@@ -125,7 +125,7 @@ func TestConnectionsAPI(t *testing.T) {
 	ctx, cancel := rpcContext()
 	defer cancel()
 
-	if got, err := client.ListConnections(ctx, &pb.ListConnectionsRequest{}); err != nil || !got.Configured || len(got.Connections) != 0 {
+	if got, err := client.ListConnections(ctx, &pb.ListConnectionsRequest{}); err != nil || !got.Configured || got.MachineCheckoutProxyConfigured || len(got.Connections) != 0 {
 		t.Fatalf("empty list = %v, %v", got, err)
 	}
 
@@ -191,6 +191,18 @@ func TestConnectionsAPI(t *testing.T) {
 	}
 	if w := request(unconfigured, "/v1/connections", "wrong"); w.Code != 401 {
 		t.Fatalf("unauthenticated list: %d", w.Code)
+	}
+
+	_, proxyHTTP, proxyClient := setupConfig(t, management.Config{
+		Connector:               m,
+		MachineCheckoutProxyURL: "https://proxy.example.test",
+	}, 5*time.Second)
+	if got, err := proxyClient.ListConnections(ctx, &pb.ListConnectionsRequest{}); err != nil || !got.MachineCheckoutProxyConfigured {
+		t.Fatalf("proxy configured RPC list = %v, %v", got, err)
+	}
+	if w := rest(proxyHTTP, "GET", "/v1/connections", ""); w.Code != 200 ||
+		!strings.Contains(w.Body.String(), `"machineCheckoutProxyConfigured":true`) {
+		t.Fatalf("proxy configured REST list = %d %s", w.Code, w.Body)
 	}
 }
 

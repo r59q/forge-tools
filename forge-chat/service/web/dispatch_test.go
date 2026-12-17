@@ -361,3 +361,65 @@ func TestMachineAgySetupForwardsAndEnforcesAccess(t *testing.T) {
 		t.Fatal("rejected worker agy route reached worker")
 	}
 }
+
+func TestMachineCheckoutErrorCodes(t *testing.T) {
+	status := http.StatusBadRequest
+	workers := map[string]http.Handler{
+		workerA: http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			if body, _ := io.ReadAll(r.Body); len(body) == 0 {
+				t.Error("checkout error inspection lost request body")
+			}
+			if status == http.StatusOK {
+				w.Header().Set("Content-Type", "application/json")
+				_, _ = io.WriteString(w, `{"id":"ok-chat"}`)
+				return
+			}
+			http.Error(w, "upstream "+privateOutput, status)
+		}),
+		workerB: http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+			http.Error(w, "upstream "+privateOutput, status)
+		}),
+	}
+	scopes := map[string][]string{workerA: nil, workerB: {"allowed-conn"}}
+	legacy := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		http.Error(w, "legacy "+privateOutput, http.StatusBadRequest)
+	}))
+	t.Cleanup(legacy.Close)
+	targets := make(map[string]*url.URL)
+	for id, serve := range workers {
+		s := httptest.NewServer(serve)
+		t.Cleanup(s.Close)
+		targets[id], _ = url.Parse(s.URL)
+	}
+	h, _ := handler(t, legacy.URL, delegated(t), func(p *web.AgentProxy) {
+		p.Dispatch = func(machine string, r *http.Request) (*http.Response, error) {
+			r.URL.Scheme, r.URL.Host = targets[machine].Scheme, targets[machine].Host
+			return http.DefaultTransport.RoundTrip(r)
+		}
+		p.CheckoutConnections = func(_ context.Context, id string) ([]string, error) {
+			return scopes[id], nil
+		}
+	})
+
+	checkoutBody := func(source string) string {
+		return fmt.Sprintf(`{"client":"codex","credentialSource":"account","workspace":{"kind":"checkout","repository":{"source":%q,"path":"org/repo"}}}`, source)
+	}
+	if got := checkResponse(t, h, accessRequest("POST", workerPath(workerA, "/agents"), checkoutBody("allowed-conn"), browserToken, aliceToken), 400); got != `{"code":"checkout_not_configured"}` {
+		t.Fatalf("unconfigured checkout = %q", got)
+	}
+	status = http.StatusNotFound
+	if got := checkResponse(t, h, accessRequest("POST", workerPath(workerB, "/agents"), checkoutBody("other-conn"), browserToken, aliceToken), 404); got != `{"code":"checkout_connection_denied"}` {
+		t.Fatalf("denied checkout connection = %q", got)
+	}
+	status = http.StatusBadRequest
+	if got := checkResponse(t, h, accessRequest("POST", workerPath(workerB, "/agents"), checkoutBody("allowed-conn"), browserToken, aliceToken), 400); got != "" {
+		t.Fatalf("allowed checkout failure should stay stripped: %q", got)
+	}
+	if got := checkResponse(t, h, accessRequest("POST", workerPath(workerA, "/agents"), `{"client":"codex"}`, browserToken, aliceToken), 400); got != "" {
+		t.Fatalf("non-checkout failure should stay stripped: %q", got)
+	}
+	status = http.StatusOK
+	if got := checkResponse(t, h, accessRequest("POST", workerPath(workerA, "/agents"), checkoutBody("allowed-conn"), browserToken, aliceToken), 200); got != `{"id":"ok-chat"}` {
+		t.Fatalf("successful request = %q", got)
+	}
+}

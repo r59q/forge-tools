@@ -1,4 +1,4 @@
-import { listConnections, managementTransport } from "./management.js";
+import { listConnectionListing, managementTransport } from "./management.js";
 
 interface Connection {
   id: string;
@@ -6,14 +6,27 @@ interface Connection {
   status: string;
 }
 
+/** A forge connection eligible for a paired machine checkout grant. */
+export interface CheckoutChoice {
+  id: string;
+  label: string;
+}
+
+/** Available checkout connection choices and whether the deployment proxy is configured. */
+export interface CheckoutChoicesResult {
+  choices: CheckoutChoice[];
+  proxyConfigured?: boolean;
+}
+
 /** Read the available Connector choices and retain their IDs for checkout grants. */
-export async function listCheckoutChoices(operator: string, signal: AbortSignal): Promise<{ id: string; label: string }[]> {
-  const connections = await listConnections(managementTransport(operator), signal);
-  if (!connections) throw new Error("Management access denied");
-  return connections.filter(isAvailable).map(({ id, name }) => ({
+export async function listCheckoutChoices(operator: string, signal: AbortSignal): Promise<CheckoutChoicesResult> {
+  const listing = await listConnectionListing(managementTransport(operator), signal);
+  if (!listing) throw new Error("Management access denied");
+  const choices = listing.connections.filter(isAvailable).map(({ id, name }) => ({
     id,
     label: name?.trim() ? `${name} · ${id}` : id,
   }));
+  return { choices, proxyConfigured: listing.machineCheckoutProxyConfigured };
 }
 
 function isAvailable(value: unknown): value is Connection {

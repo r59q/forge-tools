@@ -113,7 +113,7 @@ interface RowProps {
 
 function MachineRow({ machine, checked, busy, session, openSetup }: RowProps) {
   const heading = useRef<HTMLHeadingElement>(null);
-  const { machineId, name, state } = machine;
+  const { machineId, name, state, connectionIds } = machine;
   const [tone, label, detail] = connection[checked ? state : "unknown"];
   return (
     <section className="machine-row client-card" aria-labelledby={`machine-${machineId}`}>
@@ -123,6 +123,13 @@ function MachineRow({ machine, checked, busy, session, openSetup }: RowProps) {
       </header>
       <div role="status"><StatusBadge tone={tone}>{label}</StatusBadge></div>
       {detail && <p>{detail}</p>}
+      {connectionIds !== undefined && (
+        <p>
+          {connectionIds.length
+            ? `Checkout access: ${connectionIds.join(", ")}`
+            : "Checkout access: None (cannot check out repositories)"}
+        </p>
+      )}
       {state !== "revoked" && (
         <div className="setup-actions">
           {checked && state === "connected" && (

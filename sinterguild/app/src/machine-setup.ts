@@ -1,6 +1,6 @@
 import { MachineAPI } from "./machine-api.js";
 import type { Machine, MachineEnrollment } from "./machine-api.js";
-import { setupDenied } from "./setup-api.js";
+import { SetupError, setupDenied } from "./setup-api.js";
 
 type Action = "create" | "retry" | "revoke";
 
@@ -67,7 +67,7 @@ export class MachineSetupSession {
   create(name: string, connectionIds: string[]): Promise<boolean> {
     return this.mutate("create", async () => {
       this.showEnrollment(await this.api.create(name, connectionIds), name);
-    });
+    }, undefined, connectionIds.length > 0);
   }
 
   /** Issue a replacement code for a machine without a live connection. */
@@ -104,7 +104,7 @@ export class MachineSetupSession {
     this.update({ machines, checked: true, listError: undefined });
   }
 
-  private async mutate(action: Action, run: () => Promise<void>, id?: string): Promise<boolean> {
+  private async mutate(action: Action, run: () => Promise<void>, id?: string, withCheckouts = false): Promise<boolean> {
     if (this.state.working || this.scope.signal.aborted) return false;
     this.stopPolling();
     if (id && this.state.enrollment?.material.machineId === id) this.clearEnrollment();
@@ -113,7 +113,7 @@ export class MachineSetupSession {
       await run();
       return !this.scope.signal.aborted;
     } catch (error) {
-      this.update({ error: setupDenied(error) ? accessDenied : failures[action] });
+      this.update({ error: mutateError(action, error, withCheckouts) });
       return false;
     } finally {
       this.update({ working: undefined, checked: false, listError: undefined });
@@ -165,4 +165,12 @@ export class MachineSetupSession {
 /** Whether the current status permits replacing a machine's pairing. */
 export function canRetry({ state }: Machine): boolean {
   return state === "waiting" || state === "expired" || state === "offline";
+}
+
+function mutateError(action: Action, error: unknown, withCheckouts: boolean): string {
+  if (setupDenied(error)) return accessDenied;
+  if (action === "create" && withCheckouts && error instanceof SetupError && error.status === 503) {
+    return "Could not add the machine with checkout access. Check that checkout management and proxy access are configured, or pair without checkout access.";
+  }
+  return failures[action];
 }

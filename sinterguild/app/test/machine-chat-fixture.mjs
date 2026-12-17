@@ -37,8 +37,9 @@ export function machineChatFixture({ pairing = false } = {}) {
 }
 
 function listedMachines(machines) {
-  return [...machines].map(([machineId, { name, state }]) => ({
+  return [...machines].map(([machineId, { name, state, connectionIds }]) => ({
     machineId, name, state: machineId === "default" ? "configured" : state,
+    ...(machineId !== "default" && connectionIds !== undefined ? { connectionIds } : {}),
   }));
 }
 

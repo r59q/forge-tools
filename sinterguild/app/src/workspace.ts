@@ -170,7 +170,7 @@ export class Workspace {
     const machineIds = this.machines.map(({ id }) => id).filter(id => id !== defaultMachine);
     const provider = httpChat({ baseURL: "/api/chat", token: () => token, subscriberToken: () => subscriber ?? "", machineIds });
     this.show({ view: "chats", options: {
-      provider: { ...provider, create: checkedCreate(provider, token, subscriber) },
+      provider: { ...provider, create: checkedCreate(provider, token, subscriber, this.machines) },
       repositories: this.repositories,
       machines: { choices: this.machines, readiness: (id, signal) => chatReadiness(token, id, signal, subscriber) },
       actions: [

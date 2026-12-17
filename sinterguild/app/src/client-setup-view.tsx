@@ -58,8 +58,12 @@ export function ClientSetup({ options }: { options: SetupOptions }) {
 
   useEffect(() => {
     const { operator, subscriber, machine } = options;
+    const effectScope: StepperScope = { operator, machineId: machine?.machineId, subscriber };
     const session = new ClientSetupSession({ operator, subscriber, machineId: machine?.machineId }, state => {
       setUpdate({ options, session, state });
+      if (state.shared) {
+        setScopedStepper(prev => reconcileScopedStepper(prev, effectScope, state));
+      }
     });
     moveStepFocus.current = false;
     heading.current?.focus();
@@ -144,6 +148,16 @@ function resolveStepper(scoped: ScopedStepper | undefined, scope: StepperScope, 
   if (!state?.shared) return initialStepperState();
   const raw = scoped && !scopeChanged(scoped.scope, scope) ? scoped.state : initialStepperState();
   return reconcileStepperState(raw, state.shared, state.account, state.subscriberVerified);
+}
+
+function reconcileScopedStepper(
+  scoped: ScopedStepper | undefined,
+  scope: StepperScope,
+  state: SetupState,
+): ScopedStepper | undefined {
+  if (!scoped || scopeChanged(scoped.scope, scope)) return scoped;
+  const next = reconcileStepperState(scoped.state, state.shared, state.account, state.subscriberVerified);
+  return next === scoped.state ? scoped : { scope: scoped.scope, state: next };
 }
 
 function hasInlineFeedback(stepper: StepperState, state?: SetupState): boolean {

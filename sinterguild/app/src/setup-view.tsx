@@ -51,7 +51,7 @@ function ClientSummaryCard({ summary, onSelect }: { summary: ClientSummary; onSe
           </div>
         </>
       ) : (
-        <p>Unavailable</p>
+        <p className="setup-hint">Not reported for this machine.</p>
       )}
     </section>
   );
@@ -135,12 +135,15 @@ export interface CompleteSetupProps {
 export function CompleteSetupStep(props: CompleteSetupProps) {
   const title = useId();
   const { headingRef, client, method, feedback, onBack, onReset } = props;
-  const heading = method === "api_key"
-    ? `Step 3: ${clientLabels[client]} API key`
-    : `Step 3: ${clientLabels[client]} subscription`;
+  const methodLabel = method === "api_key" ? "API key" : "Subscription (provider account)";
   return (
     <section className="client-card" aria-labelledby={title}>
-      <h2 id={title} className="sg-focus" ref={headingRef} tabIndex={-1}>{heading}</h2>
+      <div className="setup-card-header">
+        <h2 id={title} className="sg-focus" ref={headingRef} tabIndex={-1}>
+          Step 3: Complete {clientLabels[client]} setup
+        </h2>
+        <StatusBadge tone="neutral">{methodLabel}</StatusBadge>
+      </div>
       {feedback}
       {method === "api_key" ? <ApiKeyControls {...props} /> : <SubscriptionControls {...props} />}
       <div className="client-controls setup-step-nav">

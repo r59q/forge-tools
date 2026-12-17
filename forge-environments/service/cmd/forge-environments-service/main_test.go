@@ -245,6 +245,12 @@ func TestNativeRoutingThroughConnectorProxy(t *testing.T) {
 	// Safe mode (no rental vendor) still serves connector-backed native forge environments.
 	svc := startService(t, s, runtimeOptions{})
 
+	sources, err := svc.grpcClient.ListNativeSources(authedGRPC(), &pb.ListNativeSourcesRequest{})
+	if err != nil || len(sources.GetSources()) != 1 || sources.GetSources()[0].GetId() != "gh" ||
+		!sources.GetSources()[0].GetCapabilities().GetList() {
+		t.Fatalf("native gRPC list sources failed: %+v %v", sources, err)
+	}
+
 	var created pb.CreateNativeEnvironmentResponse
 	restExpect(
 		t,
@@ -255,6 +261,18 @@ func TestNativeRoutingThroughConnectorProxy(t *testing.T) {
 	)
 	if created.GetEnvironment().GetName() != "prod/eu" || created.GetEnvironment().GetSource() != "gh" {
 		t.Fatalf("unexpected native create: %+v", created.GetEnvironment())
+	}
+
+	var listed pb.ListNativeEnvironmentsResponse
+	restExpect(
+		t,
+		http.MethodGet,
+		svc.httpBase+"/v1/sources/gh/repositories/acme%2Fapp/environments",
+		nil,
+		&listed,
+	)
+	if len(listed.GetEnvironments()) != 1 || listed.GetEnvironments()[0].GetName() != "prod/eu" {
+		t.Fatalf("unexpected native list: %+v", &listed)
 	}
 
 	got, err := svc.grpcClient.GetNativeEnvironment(authedGRPC(), &pb.GetNativeEnvironmentRequest{
@@ -363,7 +381,13 @@ func TestDaytonaRoutingFileAndEnvSecrets(t *testing.T) {
 		t.Fatalf("missing org header on daytona request: %+v", hdrs)
 	}
 
-	// Inspect, run workload, open demo, stop, restart and delete over gRPC & REST.
+	// List, inspect, run staged/background workloads, open demo, stop, restart and delete over gRPC & REST.
+	var listResp pb.ListResourcesResponse
+	restExpect(t, http.MethodGet, svc.httpBase+"/v1/resources", nil, &listResp)
+	if len(listResp.GetResources()) != 1 || listResp.GetResources()[0].GetId() != resID {
+		t.Fatalf("list resources failed: %+v", &listResp)
+	}
+
 	insp, err := svc.grpcClient.GetResource(authedGRPC(), &pb.GetResourceRequest{Id: resID})
 	if err != nil || insp.GetProviderState() != string(environments.StateRunning) {
 		t.Fatalf("inspect failed: %+v %v", insp, err)
@@ -375,17 +399,32 @@ func TestDaytonaRoutingFileAndEnvSecrets(t *testing.T) {
 	work, err := svc.grpcClient.RunWorkload(authedGRPC(), &pb.RunWorkloadRequest{
 		Id:      resID,
 		Command: []string{"echo", "hello"},
+		Files:   map[string][]byte{"app/build.sh": []byte("echo ok\n")},
 	})
 	if err != nil || work.GetExitCode() != 0 || !strings.Contains(string(work.GetStdout()), "echo") {
 		t.Fatalf("workload failed: %+v %v", work, err)
+	}
+	if got := string(fake.uploadedFiles("sb-1")["app/build.sh"]); got != "echo ok\n" {
+		t.Fatalf("staged file mismatch: %q", got)
+	}
+
+	bgWork, err := svc.grpcClient.RunWorkload(authedGRPC(), &pb.RunWorkloadRequest{
+		Id:         resID,
+		Command:    []string{"python3", "-m", "http.server", "8080"},
+		Background: true,
+	})
+	if err != nil || !bgWork.GetBackground() || !strings.HasSuffix(bgWork.GetProcessId(), "/bg-cmd-1") {
+		t.Fatalf("background workload failed: %+v %v", bgWork, err)
 	}
 
 	var demoResp pb.CreateDemoResponse
 	restExpect(t, http.MethodPost, svc.httpBase+"/v1/resources/"+resID+"/demos", &pb.CreateDemoRequest{
 		Port: 8080,
 	}, &demoResp)
-	if demoResp.GetDemo().GetUrl() == "" {
-		t.Fatalf("expected demo URL: %+v", demoResp.GetDemo())
+	if demoResp.GetDemo().GetUrl() == "" ||
+		demoResp.GetDemo().GetAccess() != string(environments.DemoAccessBearerLink) ||
+		demoResp.GetDemo().GetDetails()["sandbox_id"] != "sb-1" {
+		t.Fatalf("expected demo URL and metadata: %+v", demoResp.GetDemo())
 	}
 
 	restExpect(t, http.MethodPost, svc.httpBase+"/v1/resources/"+resID+":stop", &pb.StopResourceRequest{}, &pb.StopResourceResponse{})

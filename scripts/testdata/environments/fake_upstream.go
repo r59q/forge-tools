@@ -12,6 +12,7 @@ import (
 	"errors"
 	"flag"
 	"fmt"
+	"io"
 	"log"
 	"net"
 	"net/http"
@@ -20,6 +21,7 @@ import (
 	"os"
 	"os/exec"
 	"os/signal"
+	"path/filepath"
 	"strconv"
 	"strings"
 	"sync"
@@ -35,9 +37,9 @@ type sandbox struct {
 	Class           string `json:"class,omitempty"`
 	ToolboxProxyURL string `json:"toolboxProxyUrl,omitempty"`
 
-	dir      string
-	sessions map[string]bool
-	pgids    []int
+	dir          string
+	sessions     map[string]bool
+	sessionPGIDs map[string][]int
 }
 
 type preview struct {
@@ -133,12 +135,18 @@ func (u *upstream) cleanupAll() {
 	u.mu.Lock()
 	defer u.mu.Unlock()
 	for _, sb := range u.sandboxes {
-		killPGIDs(sb.pgids)
-		sb.pgids = nil
+		killSandboxProcesses(sb)
 		if sb.dir != "" {
 			_ = os.RemoveAll(sb.dir)
 			sb.dir = ""
 		}
+	}
+}
+
+func killSandboxProcesses(sb *sandbox) {
+	for sid, pgids := range sb.sessionPGIDs {
+		killPGIDs(pgids)
+		delete(sb.sessionPGIDs, sid)
 	}
 }
 
@@ -209,6 +217,8 @@ func (u *upstream) serveDaytona(w http.ResponseWriter, r *http.Request, path str
 	case r.Method == http.MethodPost && len(parts) == 8 && parts[0] == "api" && parts[1] == "sandbox" &&
 		parts[3] == "ports" && parts[5] == "signed-preview-url" && parts[7] == "expire":
 		u.handleExpirePreview(w, parts[6])
+	case r.Method == http.MethodPost && len(parts) == 4 && parts[0] == "toolbox" && parts[2] == "files" && parts[3] == "upload":
+		u.handleUploadFile(w, r, parts[1])
 	case r.Method == http.MethodPost && len(parts) == 4 && parts[0] == "toolbox" && parts[2] == "process" && parts[3] == "session":
 		u.handleCreateSession(w, r, parts[1])
 	case r.Method == http.MethodPost && len(parts) == 6 && parts[0] == "toolbox" && parts[2] == "process" &&
@@ -248,6 +258,7 @@ func (u *upstream) handleCreateSandbox(w http.ResponseWriter, r *http.Request) {
 		ToolboxProxyURL: u.baseURL + "/toolbox",
 		dir:             dir,
 		sessions:        map[string]bool{},
+		sessionPGIDs:    map[string][]int{},
 	}
 	u.sandboxes[sb.ID] = sb
 	u.mu.Unlock()
@@ -288,8 +299,7 @@ func (u *upstream) handleStopSandbox(w http.ResponseWriter, handle string) {
 		writeError(w, http.StatusNotFound, "Sandbox not found")
 		return
 	}
-	killPGIDs(sb.pgids)
-	sb.pgids = nil
+	killSandboxProcesses(sb)
 	u.revokeSandboxPreviewsLocked(sb.ID)
 	sb.State = "stopped"
 	out := *sb
@@ -319,8 +329,7 @@ func (u *upstream) handleDeleteSandbox(w http.ResponseWriter, handle string) {
 		writeError(w, http.StatusNotFound, "Sandbox not found")
 		return
 	}
-	killPGIDs(sb.pgids)
-	sb.pgids = nil
+	killSandboxProcesses(sb)
 	u.revokeSandboxPreviewsLocked(sb.ID)
 	if sb.dir != "" {
 		_ = os.RemoveAll(sb.dir)
@@ -416,6 +425,48 @@ func (u *upstream) handlePreview(w http.ResponseWriter, r *http.Request, sbID, p
 	proxy.ServeHTTP(w, r)
 }
 
+func (u *upstream) handleUploadFile(w http.ResponseWriter, r *http.Request, sbID string) {
+	relPath := r.URL.Query().Get("path")
+	cleaned := filepath.Clean(relPath)
+	if relPath == "" || filepath.IsAbs(cleaned) || cleaned == "." || cleaned == ".." ||
+		strings.HasPrefix(cleaned, ".."+string(filepath.Separator)) {
+		writeError(w, http.StatusBadRequest, "bad path")
+		return
+	}
+	file, _, err := r.FormFile("file")
+	if err != nil {
+		writeError(w, http.StatusBadRequest, "missing file")
+		return
+	}
+	defer file.Close()
+	data, err := io.ReadAll(io.LimitReader(file, 2<<20))
+	if err != nil {
+		writeError(w, http.StatusInternalServerError, "read file failed")
+		return
+	}
+
+	u.mu.Lock()
+	sb, ok := u.sandboxes[sbID]
+	if !ok || sb.State != "started" || sb.dir == "" {
+		u.mu.Unlock()
+		writeError(w, http.StatusNotFound, "sandbox unavailable")
+		return
+	}
+	dir := sb.dir
+	u.mu.Unlock()
+
+	dest := filepath.Join(dir, cleaned)
+	if err := os.MkdirAll(filepath.Dir(dest), 0o700); err != nil {
+		writeError(w, http.StatusInternalServerError, "mkdir failed")
+		return
+	}
+	if err := os.WriteFile(dest, data, 0o600); err != nil {
+		writeError(w, http.StatusInternalServerError, "write failed")
+		return
+	}
+	w.WriteHeader(http.StatusOK)
+}
+
 func (u *upstream) handleCreateSession(w http.ResponseWriter, r *http.Request, sbID string) {
 	var body struct {
 		SessionID string `json:"sessionId"`
@@ -438,7 +489,8 @@ func (u *upstream) handleCreateSession(w http.ResponseWriter, r *http.Request, s
 
 func (u *upstream) handleExecSession(w http.ResponseWriter, r *http.Request, sbID, sid string) {
 	var req struct {
-		Command string `json:"command"`
+		Command  string `json:"command"`
+		RunAsync bool   `json:"runAsync"`
 	}
 	if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
 		writeError(w, http.StatusBadRequest, "bad exec")
@@ -455,6 +507,28 @@ func (u *upstream) handleExecSession(w http.ResponseWriter, r *http.Request, sbI
 	u.cmdSeq++
 	cmdID := fmt.Sprintf("cmd-%d", u.cmdSeq)
 	u.mu.Unlock()
+
+	if req.RunAsync {
+		cmd := exec.Command("sh", "-c", req.Command)
+		cmd.Dir = dir
+		cmd.SysProcAttr = &syscall.SysProcAttr{Setpgid: true}
+		if err := cmd.Start(); err != nil {
+			writeError(w, http.StatusInternalServerError, "start failed")
+			return
+		}
+		pgid := cmd.Process.Pid
+		u.mu.Lock()
+		if cur, exists := u.sandboxes[sbID]; exists && cur.State == "started" && cur.sessions[sid] {
+			cur.sessionPGIDs[sid] = append(cur.sessionPGIDs[sid], pgid)
+			u.mu.Unlock()
+		} else {
+			u.mu.Unlock()
+			killPGIDs([]int{pgid})
+		}
+		go func() { _ = cmd.Wait() }()
+		writeJSON(w, http.StatusOK, map[string]any{"cmdId": cmdID})
+		return
+	}
 
 	ctx, cancel := context.WithTimeout(r.Context(), 30*time.Second)
 	defer cancel()
@@ -473,7 +547,7 @@ func (u *upstream) handleExecSession(w http.ResponseWriter, r *http.Request, sbI
 	pgid := cmd.Process.Pid
 	u.mu.Lock()
 	if cur, exists := u.sandboxes[sbID]; exists {
-		cur.pgids = append(cur.pgids, pgid)
+		cur.sessionPGIDs[sid] = append(cur.sessionPGIDs[sid], pgid)
 	}
 	u.mu.Unlock()
 
@@ -500,6 +574,8 @@ func (u *upstream) handleExecSession(w http.ResponseWriter, r *http.Request, sbI
 func (u *upstream) handleDeleteSession(w http.ResponseWriter, sbID, sid string) {
 	u.mu.Lock()
 	if sb, ok := u.sandboxes[sbID]; ok {
+		killPGIDs(sb.sessionPGIDs[sid])
+		delete(sb.sessionPGIDs, sid)
 		delete(sb.sessions, sid)
 	}
 	u.mu.Unlock()
@@ -520,6 +596,21 @@ func (u *upstream) serveConnector(w http.ResponseWriter, r *http.Request, parts 
 				{"id": "fj", "name": "fake-forgejo", "kind": "forgejo", "status": "ok"},
 			},
 		})
+		return
+	}
+
+	// /connector/c/gh/repos/{owner}/{repo}/environments
+	if r.Method == http.MethodGet && len(parts) == 6 && parts[0] == "c" && parts[1] == "gh" && parts[2] == "repos" && parts[5] == "environments" {
+		prefix := parts[3] + "/" + parts[4] + "/"
+		u.mu.Lock()
+		envs := []fakeEnv{}
+		for key, env := range u.ghEnvs {
+			if strings.HasPrefix(key, prefix) {
+				envs = append(envs, env)
+			}
+		}
+		u.mu.Unlock()
+		writeJSON(w, http.StatusOK, map[string]any{"environments": envs})
 		return
 	}
 

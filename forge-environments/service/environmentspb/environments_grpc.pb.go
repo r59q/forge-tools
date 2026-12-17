@@ -19,6 +19,7 @@ import (
 const _ = grpc.SupportPackageIsVersion9
 
 const (
+	EnvironmentsService_ListResources_FullMethodName            = "/forge.environments.v1.EnvironmentsService/ListResources"
 	EnvironmentsService_CreateResource_FullMethodName           = "/forge.environments.v1.EnvironmentsService/CreateResource"
 	EnvironmentsService_GetResource_FullMethodName              = "/forge.environments.v1.EnvironmentsService/GetResource"
 	EnvironmentsService_StopResource_FullMethodName             = "/forge.environments.v1.EnvironmentsService/StopResource"
@@ -27,6 +28,8 @@ const (
 	EnvironmentsService_RunWorkload_FullMethodName              = "/forge.environments.v1.EnvironmentsService/RunWorkload"
 	EnvironmentsService_CreateDemo_FullMethodName               = "/forge.environments.v1.EnvironmentsService/CreateDemo"
 	EnvironmentsService_DeleteDemo_FullMethodName               = "/forge.environments.v1.EnvironmentsService/DeleteDemo"
+	EnvironmentsService_ListNativeSources_FullMethodName        = "/forge.environments.v1.EnvironmentsService/ListNativeSources"
+	EnvironmentsService_ListNativeEnvironments_FullMethodName   = "/forge.environments.v1.EnvironmentsService/ListNativeEnvironments"
 	EnvironmentsService_CreateNativeEnvironment_FullMethodName  = "/forge.environments.v1.EnvironmentsService/CreateNativeEnvironment"
 	EnvironmentsService_GetNativeEnvironment_FullMethodName     = "/forge.environments.v1.EnvironmentsService/GetNativeEnvironment"
 	EnvironmentsService_DeleteNativeEnvironment_FullMethodName  = "/forge.environments.v1.EnvironmentsService/DeleteNativeEnvironment"
@@ -41,6 +44,8 @@ const (
 // EnvironmentsService manages rented compute and distinct native forge environments.
 // Every RPC requires an authenticated agent; vendor credentials are never inputs.
 type EnvironmentsServiceClient interface {
+	// ListResources List tracked rented resources.
+	ListResources(ctx context.Context, in *ListResourcesRequest, opts ...grpc.CallOption) (*ListResourcesResponse, error)
 	// CreateResource Create a rented resource.
 	CreateResource(ctx context.Context, in *CreateResourceRequest, opts ...grpc.CallOption) (*CreateResourceResponse, error)
 	// GetResource Inspect a rented resource.
@@ -57,6 +62,10 @@ type EnvironmentsServiceClient interface {
 	CreateDemo(ctx context.Context, in *CreateDemoRequest, opts ...grpc.CallOption) (*CreateDemoResponse, error)
 	// DeleteDemo Close a demo endpoint.
 	DeleteDemo(ctx context.Context, in *DeleteDemoRequest, opts ...grpc.CallOption) (*DeleteDemoResponse, error)
+	// ListNativeSources List configured native forge sources and capabilities.
+	ListNativeSources(ctx context.Context, in *ListNativeSourcesRequest, opts ...grpc.CallOption) (*ListNativeSourcesResponse, error)
+	// ListNativeEnvironments List native environments for a repository.
+	ListNativeEnvironments(ctx context.Context, in *ListNativeEnvironmentsRequest, opts ...grpc.CallOption) (*ListNativeEnvironmentsResponse, error)
 	// CreateNativeEnvironment Create a native environment.
 	CreateNativeEnvironment(ctx context.Context, in *CreateNativeEnvironmentRequest, opts ...grpc.CallOption) (*CreateNativeEnvironmentResponse, error)
 	// GetNativeEnvironment Look up a native environment.
@@ -75,6 +84,16 @@ type environmentsServiceClient struct {
 
 func NewEnvironmentsServiceClient(cc grpc.ClientConnInterface) EnvironmentsServiceClient {
 	return &environmentsServiceClient{cc}
+}
+
+func (c *environmentsServiceClient) ListResources(ctx context.Context, in *ListResourcesRequest, opts ...grpc.CallOption) (*ListResourcesResponse, error) {
+	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
+	out := new(ListResourcesResponse)
+	err := c.cc.Invoke(ctx, EnvironmentsService_ListResources_FullMethodName, in, out, cOpts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
 }
 
 func (c *environmentsServiceClient) CreateResource(ctx context.Context, in *CreateResourceRequest, opts ...grpc.CallOption) (*CreateResourceResponse, error) {
@@ -157,6 +176,26 @@ func (c *environmentsServiceClient) DeleteDemo(ctx context.Context, in *DeleteDe
 	return out, nil
 }
 
+func (c *environmentsServiceClient) ListNativeSources(ctx context.Context, in *ListNativeSourcesRequest, opts ...grpc.CallOption) (*ListNativeSourcesResponse, error) {
+	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
+	out := new(ListNativeSourcesResponse)
+	err := c.cc.Invoke(ctx, EnvironmentsService_ListNativeSources_FullMethodName, in, out, cOpts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
+func (c *environmentsServiceClient) ListNativeEnvironments(ctx context.Context, in *ListNativeEnvironmentsRequest, opts ...grpc.CallOption) (*ListNativeEnvironmentsResponse, error) {
+	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
+	out := new(ListNativeEnvironmentsResponse)
+	err := c.cc.Invoke(ctx, EnvironmentsService_ListNativeEnvironments_FullMethodName, in, out, cOpts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
 func (c *environmentsServiceClient) CreateNativeEnvironment(ctx context.Context, in *CreateNativeEnvironmentRequest, opts ...grpc.CallOption) (*CreateNativeEnvironmentResponse, error) {
 	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
 	out := new(CreateNativeEnvironmentResponse)
@@ -214,6 +253,8 @@ func (c *environmentsServiceClient) RestartNativeEnvironment(ctx context.Context
 // EnvironmentsService manages rented compute and distinct native forge environments.
 // Every RPC requires an authenticated agent; vendor credentials are never inputs.
 type EnvironmentsServiceServer interface {
+	// ListResources List tracked rented resources.
+	ListResources(context.Context, *ListResourcesRequest) (*ListResourcesResponse, error)
 	// CreateResource Create a rented resource.
 	CreateResource(context.Context, *CreateResourceRequest) (*CreateResourceResponse, error)
 	// GetResource Inspect a rented resource.
@@ -230,6 +271,10 @@ type EnvironmentsServiceServer interface {
 	CreateDemo(context.Context, *CreateDemoRequest) (*CreateDemoResponse, error)
 	// DeleteDemo Close a demo endpoint.
 	DeleteDemo(context.Context, *DeleteDemoRequest) (*DeleteDemoResponse, error)
+	// ListNativeSources List configured native forge sources and capabilities.
+	ListNativeSources(context.Context, *ListNativeSourcesRequest) (*ListNativeSourcesResponse, error)
+	// ListNativeEnvironments List native environments for a repository.
+	ListNativeEnvironments(context.Context, *ListNativeEnvironmentsRequest) (*ListNativeEnvironmentsResponse, error)
 	// CreateNativeEnvironment Create a native environment.
 	CreateNativeEnvironment(context.Context, *CreateNativeEnvironmentRequest) (*CreateNativeEnvironmentResponse, error)
 	// GetNativeEnvironment Look up a native environment.
@@ -250,6 +295,9 @@ type EnvironmentsServiceServer interface {
 // pointer dereference when methods are called.
 type UnimplementedEnvironmentsServiceServer struct{}
 
+func (UnimplementedEnvironmentsServiceServer) ListResources(context.Context, *ListResourcesRequest) (*ListResourcesResponse, error) {
+	return nil, status.Errorf(codes.Unimplemented, "method ListResources not implemented")
+}
 func (UnimplementedEnvironmentsServiceServer) CreateResource(context.Context, *CreateResourceRequest) (*CreateResourceResponse, error) {
 	return nil, status.Errorf(codes.Unimplemented, "method CreateResource not implemented")
 }
@@ -273,6 +321,12 @@ func (UnimplementedEnvironmentsServiceServer) CreateDemo(context.Context, *Creat
 }
 func (UnimplementedEnvironmentsServiceServer) DeleteDemo(context.Context, *DeleteDemoRequest) (*DeleteDemoResponse, error) {
 	return nil, status.Errorf(codes.Unimplemented, "method DeleteDemo not implemented")
+}
+func (UnimplementedEnvironmentsServiceServer) ListNativeSources(context.Context, *ListNativeSourcesRequest) (*ListNativeSourcesResponse, error) {
+	return nil, status.Errorf(codes.Unimplemented, "method ListNativeSources not implemented")
+}
+func (UnimplementedEnvironmentsServiceServer) ListNativeEnvironments(context.Context, *ListNativeEnvironmentsRequest) (*ListNativeEnvironmentsResponse, error) {
+	return nil, status.Errorf(codes.Unimplemented, "method ListNativeEnvironments not implemented")
 }
 func (UnimplementedEnvironmentsServiceServer) CreateNativeEnvironment(context.Context, *CreateNativeEnvironmentRequest) (*CreateNativeEnvironmentResponse, error) {
 	return nil, status.Errorf(codes.Unimplemented, "method CreateNativeEnvironment not implemented")
@@ -308,6 +362,24 @@ func RegisterEnvironmentsServiceServer(s grpc.ServiceRegistrar, srv Environments
 		t.testEmbeddedByValue()
 	}
 	s.RegisterService(&EnvironmentsService_ServiceDesc, srv)
+}
+
+func _EnvironmentsService_ListResources_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(ListResourcesRequest)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(EnvironmentsServiceServer).ListResources(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: EnvironmentsService_ListResources_FullMethodName,
+	}
+	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
+		return srv.(EnvironmentsServiceServer).ListResources(ctx, req.(*ListResourcesRequest))
+	}
+	return interceptor(ctx, in, info, handler)
 }
 
 func _EnvironmentsService_CreateResource_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
@@ -454,6 +526,42 @@ func _EnvironmentsService_DeleteDemo_Handler(srv interface{}, ctx context.Contex
 	return interceptor(ctx, in, info, handler)
 }
 
+func _EnvironmentsService_ListNativeSources_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(ListNativeSourcesRequest)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(EnvironmentsServiceServer).ListNativeSources(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: EnvironmentsService_ListNativeSources_FullMethodName,
+	}
+	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
+		return srv.(EnvironmentsServiceServer).ListNativeSources(ctx, req.(*ListNativeSourcesRequest))
+	}
+	return interceptor(ctx, in, info, handler)
+}
+
+func _EnvironmentsService_ListNativeEnvironments_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(ListNativeEnvironmentsRequest)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(EnvironmentsServiceServer).ListNativeEnvironments(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: EnvironmentsService_ListNativeEnvironments_FullMethodName,
+	}
+	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
+		return srv.(EnvironmentsServiceServer).ListNativeEnvironments(ctx, req.(*ListNativeEnvironmentsRequest))
+	}
+	return interceptor(ctx, in, info, handler)
+}
+
 func _EnvironmentsService_CreateNativeEnvironment_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
 	in := new(CreateNativeEnvironmentRequest)
 	if err := dec(in); err != nil {
@@ -552,6 +660,10 @@ var EnvironmentsService_ServiceDesc = grpc.ServiceDesc{
 	HandlerType: (*EnvironmentsServiceServer)(nil),
 	Methods: []grpc.MethodDesc{
 		{
+			MethodName: "ListResources",
+			Handler:    _EnvironmentsService_ListResources_Handler,
+		},
+		{
 			MethodName: "CreateResource",
 			Handler:    _EnvironmentsService_CreateResource_Handler,
 		},
@@ -582,6 +694,14 @@ var EnvironmentsService_ServiceDesc = grpc.ServiceDesc{
 		{
 			MethodName: "DeleteDemo",
 			Handler:    _EnvironmentsService_DeleteDemo_Handler,
+		},
+		{
+			MethodName: "ListNativeSources",
+			Handler:    _EnvironmentsService_ListNativeSources_Handler,
+		},
+		{
+			MethodName: "ListNativeEnvironments",
+			Handler:    _EnvironmentsService_ListNativeEnvironments_Handler,
 		},
 		{
 			MethodName: "CreateNativeEnvironment",

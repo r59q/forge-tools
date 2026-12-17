@@ -55,11 +55,16 @@ func (c *testClock) Advance(d time.Duration) {
 	c.mu.Unlock()
 }
 
+type fakeForgeEnv struct {
+	id   int64
+	name string
+}
+
 type fakeForge struct {
 	t      *testing.T
 	repo   string
 	mu     sync.Mutex
-	envs   map[string]string
+	envs   map[string]fakeForgeEnv
 	calls  []string
 	nextID int64
 	status int
@@ -68,7 +73,7 @@ type fakeForge struct {
 
 func newFakeForge(t *testing.T, repo string) *fakeForge {
 	t.Helper()
-	return &fakeForge{t: t, repo: repo, envs: map[string]string{}}
+	return &fakeForge{t: t, repo: repo, envs: map[string]fakeForgeEnv{}}
 }
 
 func (f *fakeForge) setFailure(statusCode int, body string) {
@@ -97,7 +102,25 @@ func (f *fakeForge) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	prefix := "/repos/" + f.repo + "/environments/"
+	listPath := "/repos/" + f.repo + "/environments"
+	if path == listPath && r.Method == http.MethodGet {
+		items := make([]map[string]any, 0, len(f.envs))
+		for _, env := range f.envs {
+			items = append(items, map[string]any{
+				"id":         env.id,
+				"name":       env.name,
+				"html_url":   "https://github.com/" + f.repo + "/deployments/activity_log?environments_filter=" + url.QueryEscape(env.name),
+				"created_at": "2026-12-01T00:00:00Z",
+				"updated_at": "2026-12-01T00:00:00Z",
+			})
+		}
+		data, _ := json.Marshal(map[string]any{"environments": items})
+		w.Header().Set("Content-Type", "application/json")
+		_, _ = w.Write(data)
+		return
+	}
+
+	prefix := listPath + "/"
 	if !strings.HasPrefix(path, prefix) {
 		w.WriteHeader(http.StatusNotFound)
 		_, _ = fmt.Fprint(w, `{"message":"Not Found"}`)
@@ -117,7 +140,8 @@ func (f *fakeForge) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	switch {
 	case r.Method == http.MethodPut:
 		if !exists {
-			f.envs[key] = name
+			f.nextID++
+			f.envs[key] = fakeForgeEnv{id: f.nextID, name: name}
 		}
 		f.writeEnv(w, key)
 	case !exists:
@@ -134,11 +158,11 @@ func (f *fakeForge) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 }
 
 func (f *fakeForge) writeEnv(w http.ResponseWriter, key string) {
-	f.nextID++
+	env := f.envs[key]
 	data, _ := json.Marshal(map[string]any{
-		"id":         f.nextID,
-		"name":       f.envs[key],
-		"html_url":   "https://github.com/" + f.repo + "/deployments/activity_log?environments_filter=" + url.QueryEscape(f.envs[key]),
+		"id":         env.id,
+		"name":       env.name,
+		"html_url":   "https://github.com/" + f.repo + "/deployments/activity_log?environments_filter=" + url.QueryEscape(env.name),
 		"created_at": "2026-12-01T00:00:00Z",
 		"updated_at": "2026-12-01T00:00:00Z",
 	})
@@ -359,6 +383,16 @@ func TestLifecycleBothSegments(t *testing.T) {
 		t.Fatalf("unexpected stable resource: %+v", stable)
 	}
 
+	grpcList, err := h.grpcClient.ListResources(ctx, &pb.ListResourcesRequest{})
+	if err != nil || len(grpcList.GetResources()) != 1 || grpcList.GetResources()[0].GetId() != stable.GetId() {
+		t.Fatalf("grpc list resources: %+v %v", grpcList, err)
+	}
+	var restList pb.ListResourcesResponse
+	restCall(t, h.restHandler, http.MethodGet, "/v1/resources", nil, &restList)
+	if !proto.Equal(grpcList, &restList) {
+		t.Fatalf("list resources mismatch:\ngrpc: %+v\nrest: %+v", grpcList, &restList)
+	}
+
 	grpcInsp, err := h.grpcClient.GetResource(ctx, &pb.GetResourceRequest{Id: stable.GetId()})
 	if err != nil {
 		t.Fatal(err)
@@ -448,6 +482,13 @@ func TestWorkloadAndDemo(t *testing.T) {
 		OnRunWorkload: func(_ context.Context, _ string, in environments.WorkloadInput) (environments.WorkloadResult, error) {
 			seenInput = in
 			now := clock.Now()
+			if in.Background {
+				return environments.WorkloadResult{
+					Background: true,
+					ProcessID:  "forge-svc-1/cmd-9",
+					StartedAt:  now,
+				}, nil
+			}
 			if len(in.Command) > 0 && in.Command[0] == "large" {
 				return environments.WorkloadResult{
 					ExitCode:   42,
@@ -463,6 +504,15 @@ func TestWorkloadAndDemo(t *testing.T) {
 				Stderr:     []byte("warn"),
 				StartedAt:  now,
 				FinishedAt: now.Add(2 * time.Second),
+			}, nil
+		},
+		OnOpenDemo: func(_ context.Context, handle string, req environments.DemoRequest) (environments.DemoAllocation, error) {
+			return environments.DemoAllocation{
+				Handle:    "demo-" + req.DemoID,
+				URL:       fmt.Sprintf("%s://%s.work.local:%d/%s", req.Protocol, handle, req.Port, req.DemoID),
+				ExpiresAt: req.ExpiresAt,
+				Access:    environments.DemoAccessBearerLink,
+				Details:   map[string]string{"vendor": "work", "scope": "port"},
 			}, nil
 		},
 	})
@@ -481,21 +531,34 @@ func TestWorkloadAndDemo(t *testing.T) {
 	}
 	resID := created.GetResource().GetId()
 
-	// Run workload over REST preserving argv, workDir, env, stdin, timeout, nonzero exit code.
+	// Run workload over REST preserving argv, workDir, env, stdin, staged files, timeout, nonzero exit code.
 	var restWork pb.RunWorkloadResponse
 	restCall(t, h.restHandler, http.MethodPost, "/v1/resources/"+resID+":runWorkload", &pb.RunWorkloadRequest{
 		Command: []string{"go", "test", "./..."},
 		WorkDir: "/workspace",
 		Env:     map[string]string{"CI": "1"},
 		Stdin:   []byte("payload"),
+		Files:   map[string][]byte{"app/main.go": []byte("package main\n")},
 		Timeout: durationpb.New(5 * time.Second),
 	}, &restWork)
 	if restWork.GetExitCode() != 7 || string(restWork.GetStdout()) != "out:payload" ||
-		string(restWork.GetStderr()) != "warn" || restWork.GetStdoutTruncated() || restWork.GetStderrTruncated() {
+		string(restWork.GetStderr()) != "warn" || restWork.GetStdoutTruncated() || restWork.GetStderrTruncated() ||
+		restWork.GetBackground() || restWork.GetProcessId() != "" {
 		t.Fatalf("unexpected workload response: %+v", &restWork)
 	}
-	if seenInput.WorkDir != "/workspace" || seenInput.Env["CI"] != "1" || seenInput.Timeout != 5*time.Second {
+	if seenInput.WorkDir != "/workspace" || seenInput.Env["CI"] != "1" || seenInput.Timeout != 5*time.Second ||
+		string(seenInput.Files["app/main.go"]) != "package main\n" || seenInput.Background {
 		t.Fatalf("workload input not preserved: %+v", seenInput)
+	}
+
+	// Start a background service workload over REST and verify background/processId round-trip.
+	var bgWork pb.RunWorkloadResponse
+	restCall(t, h.restHandler, http.MethodPost, "/v1/resources/"+resID+":runWorkload", &pb.RunWorkloadRequest{
+		Command:    []string{"python3", "-m", "http.server", "8080"},
+		Background: true,
+	}, &bgWork)
+	if !bgWork.GetBackground() || bgWork.GetProcessId() != "forge-svc-1/cmd-9" || !seenInput.Background {
+		t.Fatalf("unexpected background workload: resp=%+v seen=%+v", &bgWork, seenInput)
 	}
 
 	// Run large workload over gRPC and verify 1 MiB output bounding and truncation flags.
@@ -523,6 +586,7 @@ func TestWorkloadAndDemo(t *testing.T) {
 	demo := restDemo.GetDemo()
 	if demo.GetId() == "" || demo.GetResourceId() != resID || demo.GetPort() != 8080 ||
 		demo.GetProtocol() != "https" || demo.GetName() != "preview" || demo.GetUrl() == "" ||
+		demo.GetAccess() != string(environments.DemoAccessBearerLink) || demo.GetDetails()["scope"] != "port" ||
 		!demo.GetExpiresAt().AsTime().Equal(deadline) {
 		t.Fatalf("unexpected demo: %+v", demo)
 	}

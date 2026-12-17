@@ -14,6 +14,23 @@ func TestNativeEnvironmentsRESTAndGRPC(t *testing.T) {
 	h := setup(t)
 	ctx := authorized()
 
+	// List configured native sources and capabilities over gRPC and REST.
+	grpcSources, err := h.grpcClient.ListNativeSources(ctx, &pb.ListNativeSourcesRequest{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	var restSources pb.ListNativeSourcesResponse
+	restCall(t, h.restHandler, http.MethodGet, "/v1/sources", nil, &restSources)
+	if !proto.Equal(grpcSources, &restSources) || len(grpcSources.GetSources()) != 2 {
+		t.Fatalf("sources mismatch: grpc=%+v rest=%+v", grpcSources, &restSources)
+	}
+	ghSrc := grpcSources.GetSources()[0]
+	if ghSrc.GetId() != "gh" || ghSrc.GetKind() != "github" ||
+		!ghSrc.GetCapabilities().GetList() || !ghSrc.GetCapabilities().GetCreate() ||
+		ghSrc.GetCapabilities().GetStop() || ghSrc.GetCapabilities().GetRestart() {
+		t.Fatalf("unexpected gh source: %+v", ghSrc)
+	}
+
 	// Create over REST with URL-encoded repository and environment name containing a slash.
 	var created pb.CreateNativeEnvironmentResponse
 	restCall(
@@ -26,8 +43,23 @@ func TestNativeEnvironmentsRESTAndGRPC(t *testing.T) {
 	)
 
 	env := created.GetEnvironment()
-	if env.GetSource() != "gh" || env.GetRepository() != "acme/app" || env.GetName() != "prod/eu" || env.GetUrl() == "" {
+	if env.GetSource() != "gh" || env.GetRepository() != "acme/app" || env.GetName() != "prod/eu" ||
+		env.GetUrl() == "" || env.GetId() == "" || env.GetCreatedAt() == nil || env.GetUpdatedAt() == nil {
 		t.Fatalf("unexpected native env: %+v", env)
+	}
+
+	// List native environments over both gRPC and REST.
+	grpcListed, err := h.grpcClient.ListNativeEnvironments(ctx, &pb.ListNativeEnvironmentsRequest{
+		Source:     "gh",
+		Repository: "acme/app",
+	})
+	if err != nil || len(grpcListed.GetEnvironments()) != 1 || grpcListed.GetEnvironments()[0].GetName() != "prod/eu" {
+		t.Fatalf("grpc list native failed: %+v %v", grpcListed, err)
+	}
+	var restListed pb.ListNativeEnvironmentsResponse
+	restCall(t, h.restHandler, http.MethodGet, "/v1/sources/gh/repositories/acme%2Fapp/environments", nil, &restListed)
+	if len(restListed.GetEnvironments()) != 1 || restListed.GetEnvironments()[0].GetName() != "prod/eu" {
+		t.Fatalf("rest list native failed: %+v", &restListed)
 	}
 
 	// Duplicate create returns AlreadyExists (HTTP 409) over both transports.
@@ -83,6 +115,11 @@ func TestNativeEnvironmentsRESTAndGRPC(t *testing.T) {
 	}
 
 	// Non-GitHub source also returns Unimplemented (HTTP 501).
+	if _, err = h.grpcClient.ListNativeEnvironments(ctx, &pb.ListNativeEnvironmentsRequest{
+		Source: "gl", Repository: "acme/app",
+	}); status.Code(err) != codes.Unimplemented {
+		t.Fatalf("expected Unimplemented for gitlab list, got %v", err)
+	}
 	if _, err = h.grpcClient.GetNativeEnvironment(ctx, &pb.GetNativeEnvironmentRequest{
 		Source: "gl", Repository: "acme/app", Name: "staging",
 	}); status.Code(err) != codes.Unimplemented {

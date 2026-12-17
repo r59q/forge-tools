@@ -61,6 +61,7 @@ func (c *testClock) Advance(d time.Duration) {
 type fakeSandbox struct {
 	daytona.Sandbox
 	sessions map[string]bool
+	files    map[string][]byte
 }
 
 type fakeDaytona struct {
@@ -155,6 +156,8 @@ func (f *fakeDaytona) serve(w http.ResponseWriter, r *http.Request) {
 	case r.Method == http.MethodPost && len(parts) == 8 && parts[0] == "api" && parts[1] == "sandbox" &&
 		parts[3] == "ports" && parts[5] == "signed-preview-url" && parts[7] == "expire":
 		f.handleExpirePreview(w, parts[6])
+	case r.Method == http.MethodPost && len(parts) == 4 && parts[0] == "toolbox" && parts[2] == "files" && parts[3] == "upload":
+		f.handleUploadFile(w, r, parts[1])
 	case r.Method == http.MethodPost && len(parts) == 4 && parts[0] == "toolbox" && parts[2] == "process" && parts[3] == "session":
 		f.handleCreateSession(w, r, parts[1])
 	case r.Method == http.MethodPost && len(parts) == 6 && parts[0] == "toolbox" && parts[2] == "process" &&
@@ -187,6 +190,7 @@ func (f *fakeDaytona) handleCreate(w http.ResponseWriter, r *http.Request) {
 			ToolboxProxyURL: f.server.URL + "/toolbox",
 		},
 		sessions: map[string]bool{},
+		files:    map[string][]byte{},
 	}
 	f.sandboxes[sb.ID] = sb
 	f.mu.Unlock()
@@ -306,6 +310,49 @@ func (f *fakeDaytona) handleExpirePreview(w http.ResponseWriter, tok string) {
 	w.WriteHeader(http.StatusNoContent)
 }
 
+func (f *fakeDaytona) uploadedFiles(sbID string) map[string][]byte {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	sb, ok := f.sandboxes[sbID]
+	if !ok {
+		return nil
+	}
+	out := make(map[string][]byte, len(sb.files))
+	for k, v := range sb.files {
+		out[k] = append([]byte(nil), v...)
+	}
+	return out
+}
+
+func (f *fakeDaytona) handleUploadFile(w http.ResponseWriter, r *http.Request, sbID string) {
+	dest := r.URL.Query().Get("path")
+	if dest == "" {
+		writeFakeError(w, http.StatusBadRequest, "missing path")
+		return
+	}
+	file, _, err := r.FormFile("file")
+	if err != nil {
+		writeFakeError(w, http.StatusBadRequest, "missing file")
+		return
+	}
+	defer file.Close()
+	data, err := io.ReadAll(file)
+	if err != nil {
+		writeFakeError(w, http.StatusBadRequest, "read file")
+		return
+	}
+	f.mu.Lock()
+	sb, ok := f.sandboxes[sbID]
+	if !ok || sb.State != daytona.StateStarted {
+		f.mu.Unlock()
+		writeFakeError(w, http.StatusNotFound, "sandbox unavailable")
+		return
+	}
+	sb.files[dest] = data
+	f.mu.Unlock()
+	w.WriteHeader(http.StatusOK)
+}
+
 func (f *fakeDaytona) handleCreateSession(w http.ResponseWriter, r *http.Request, sbID string) {
 	var body struct {
 		SessionID string `json:"sessionId"`
@@ -338,6 +385,13 @@ func (f *fakeDaytona) handleExecSession(w http.ResponseWriter, r *http.Request, 
 	f.mu.Unlock()
 	if !hasSess {
 		writeFakeError(w, http.StatusNotFound, "session not found")
+		return
+	}
+
+	if req.RunAsync {
+		writeFakeJSON(w, daytona.SessionExecuteResponse{
+			CmdID: "bg-cmd-1",
+		})
 		return
 	}
 
@@ -451,8 +505,24 @@ func (g *fakeGitHubEnvServer) serve(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	prefix := "/repos/acme/app/environments/"
+	listPath := "/repos/acme/app/environments"
 	path := r.URL.EscapedPath()
+	if path == listPath && r.Method == http.MethodGet {
+		items := make([]map[string]any, 0, len(g.envs))
+		id := 0
+		for _, name := range g.envs {
+			id++
+			items = append(items, map[string]any{
+				"id":       id,
+				"name":     name,
+				"html_url": "https://github.com/acme/app/deployments?env=" + url.QueryEscape(name),
+			})
+		}
+		writeFakeJSON(w, map[string]any{"environments": items})
+		return
+	}
+
+	prefix := listPath + "/"
 	if !strings.HasPrefix(path, prefix) {
 		w.WriteHeader(http.StatusNotFound)
 		return

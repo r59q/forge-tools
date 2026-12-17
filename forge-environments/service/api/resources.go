@@ -1,6 +1,7 @@
 package api
 
 import (
+	"bytes"
 	"context"
 	"maps"
 	"math"
@@ -17,6 +18,23 @@ const (
 	maxWorkloadOutput = 1 << 20
 	maxTCPPort        = 65535
 )
+
+// ListResources lists all tracked rented resources in creation order.
+func (s *Server) ListResources(ctx context.Context, _ *pb.ListResourcesRequest) (*pb.ListResourcesResponse, error) {
+	return callBroker(s, ctx, func(ctx context.Context, b *environments.Broker) (*pb.ListResourcesResponse, error) {
+		list, err := b.List(ctx)
+		if err != nil {
+			return nil, err
+		}
+
+		out := make([]*pb.Resource, 0, len(list))
+		for _, res := range list {
+			out = append(out, protoResource(res))
+		}
+
+		return &pb.ListResourcesResponse{Resources: out}, nil
+	})
+}
 
 // CreateResource provisions a new stable or on-demand rented resource.
 func (s *Server) CreateResource(ctx context.Context, r *pb.CreateResourceRequest) (*pb.CreateResourceResponse, error) {
@@ -110,11 +128,13 @@ func (s *Server) RunWorkload(ctx context.Context, r *pb.RunWorkloadRequest) (*pb
 		}
 
 		res, err := b.RunWorkload(ctx, r.GetId(), environments.WorkloadInput{
-			Command: r.GetCommand(),
-			WorkDir: r.GetWorkDir(),
-			Env:     maps.Clone(r.GetEnv()),
-			Stdin:   r.GetStdin(),
-			Timeout: timeout,
+			Command:    r.GetCommand(),
+			WorkDir:    r.GetWorkDir(),
+			Env:        maps.Clone(r.GetEnv()),
+			Stdin:      r.GetStdin(),
+			Files:      cloneFiles(r.GetFiles()),
+			Timeout:    timeout,
+			Background: r.GetBackground(),
 		})
 		if err != nil {
 			return nil, err
@@ -129,6 +149,8 @@ func (s *Server) RunWorkload(ctx context.Context, r *pb.RunWorkloadRequest) (*pb
 			Stderr:          stderr,
 			StdoutTruncated: res.StdoutTruncated || stdoutTrunc,
 			StderrTruncated: res.StderrTruncated || stderrTrunc,
+			Background:      res.Background,
+			ProcessId:       res.ProcessID,
 			StartedAt:       timestampPtr(res.StartedAt),
 			FinishedAt:      timestampPtr(res.FinishedAt),
 		}, nil
@@ -245,9 +267,24 @@ func protoDemo(d environments.DemoEndpoint) *pb.Demo {
 		Port:       safeUint32(d.Port),
 		Protocol:   d.Protocol,
 		Name:       d.Name,
+		Access:     string(d.Access),
+		Details:    maps.Clone(d.Details),
 		CreatedAt:  timestampPtr(d.CreatedAt),
 		ExpiresAt:  optionalTimestamp(d.ExpiresAt),
 	}
+}
+
+func cloneFiles(in map[string][]byte) map[string][]byte {
+	if len(in) == 0 {
+		return nil
+	}
+
+	out := make(map[string][]byte, len(in))
+	for name, content := range in {
+		out[name] = bytes.Clone(content)
+	}
+
+	return out
 }
 
 func protoDemos(demos []environments.DemoEndpoint) []*pb.Demo {

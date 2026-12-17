@@ -43,14 +43,34 @@ func (p *AgentProxy) setup(w http.ResponseWriter, r *http.Request, chat forgeaut
 		http.Error(w, "Invalid query", http.StatusBadRequest)
 		return
 	}
-	chatAccess := authorized(r, chat)
-	op := !chatAccess && authorized(r, p.Delegation.Operator)
-	if !op && (!list || !chatAccess) {
-		http.Error(w, "Authentication required", http.StatusUnauthorized)
-		return
-	}
 	needsSubscriber := account || strings.Contains(r.URL.Path, "/sign-in")
-	p.serve(w, r, access{setup: true, operator: op, needsSubscriber: needsSubscriber})
+	c := p.Delegation.identify(r, chat)
+	switch c.kind {
+	case callerChat:
+		if !list {
+			http.Error(w, "Authentication required", http.StatusUnauthorized)
+			return
+		}
+		p.serve(w, r, access{setup: true, needsSubscriber: needsSubscriber})
+	case callerOperator:
+		p.serve(w, r, access{setup: true, operator: true, needsSubscriber: needsSubscriber})
+	case callerGatewayAdmin:
+		p.serve(w, r, access{
+			setup: true, operator: true, needsSubscriber: needsSubscriber,
+			subject: c.userID, subjectVerified: true,
+		})
+	case callerGatewayMember:
+		if !list {
+			http.Error(w, "Operator access required", http.StatusForbidden)
+			return
+		}
+		p.serve(w, r, access{
+			setup: true, needsSubscriber: needsSubscriber,
+			subject: c.userID, subjectVerified: true,
+		})
+	default:
+		http.Error(w, "Authentication required", http.StatusUnauthorized)
+	}
 }
 
 // Project the typed setup response before writing browser headers. Only the provider

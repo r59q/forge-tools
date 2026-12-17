@@ -20,22 +20,25 @@ type enrolledSubscriber struct {
 func (d *Delegation) subscriberRoutes(mux *http.ServeMux, chat forgeauth.Credentials) {
 	operatorOnly := func(next http.HandlerFunc) http.HandlerFunc {
 		return func(w http.ResponseWriter, r *http.Request) {
-			// Like provider setup, never give the chat bearer operator authority.
-			if authorized(r, chat) || !authorized(r, d.Operator) {
+			switch d.identify(r, chat).kind {
+			case callerOperator, callerGatewayAdmin:
+				next(w, r)
+			case callerGatewayMember:
+				http.Error(w, "Operator access required", http.StatusForbidden)
+			default:
 				http.Error(w, "Authentication required", http.StatusUnauthorized)
-				return
 			}
-			next(w, r)
 		}
 	}
 	mux.HandleFunc("POST /v1/subscribers", operatorOnly(d.enrollSubscriber))
 	mux.HandleFunc("POST /v1/subscriber-invites", operatorOnly(d.issueInvite))
 	mux.HandleFunc("POST /v1/subscriber-invites/redeem", func(w http.ResponseWriter, r *http.Request) {
-		if !authorized(r, chat) && !authorized(r, d.Operator) {
+		switch d.identify(r, chat).kind {
+		case callerChat, callerOperator, callerGatewayAdmin, callerGatewayMember:
+			d.redeemInvite(w, r)
+		default:
 			http.Error(w, "Authentication required", http.StatusUnauthorized)
-			return
 		}
-		d.redeemInvite(w, r)
 	})
 }
 

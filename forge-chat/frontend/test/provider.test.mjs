@@ -84,3 +84,24 @@ test("an offline machine leaves the upstream available and addressed requests su
   await assert.rejects(chat.get("legacy", signal, machine), ChatMachineOffline);
   await assert.rejects(chat.get("legacy", signal), ChatRequestError);
 });
+
+test("safe checkout error codes become actionable ChatRequestError messages without echoing unknown text", async t => {
+  const machine = "a".repeat(32);
+  const replies = [
+    Response.json({ code: "checkout_not_configured" }, { status: 400 }),
+    Response.json({ code: "checkout_connection_denied" }, { status: 404 }),
+    Response.json({ code: "untrusted_detail", message: "secret-upstream-text" }, { status: 400 }),
+  ];
+  t.mock.method(globalThis, "fetch", async () => replies.shift());
+  const chat = httpChat({ token: () => "bearer", machineIds: [machine] });
+  const signal = new AbortController().signal;
+  await assert.rejects(chat.create({ client: "codex", machineId: machine }, signal), error =>
+    error instanceof ChatRequestError && error.status === 400 && error.code === "checkout_not_configured"
+    && error.message.includes("does not have checkout access configured"));
+  await assert.rejects(chat.create({ client: "codex", machineId: machine }, signal), error =>
+    error instanceof ChatRequestError && error.status === 404 && error.code === "checkout_connection_denied"
+    && error.message.includes("forge connection"));
+  await assert.rejects(chat.create({ client: "codex", machineId: machine }, signal), error =>
+    error instanceof ChatRequestError && error.status === 400 && error.code === undefined
+    && error.message === "Chat request failed (400)");
+});

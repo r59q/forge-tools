@@ -27,6 +27,8 @@ export interface ChatAddress {
 export interface ChatMachine {
   id: string;
   label: string;
+  /** Approved forge connection IDs for paired machine checkouts. Omitted when unrestricted or unknown. */
+  connectionIds?: readonly string[];
 }
 
 /** Readiness for the selected machine and the host's current subscriber. */

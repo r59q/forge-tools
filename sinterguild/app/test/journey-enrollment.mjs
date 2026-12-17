@@ -86,6 +86,49 @@ export async function assertCopied(page, label, name, expected) {
   return copied;
 }
 
+export async function assertPhoneLayout(page, ...controls) {
+  assert.deepEqual(await page.evaluate(() => [
+    document.documentElement.clientWidth,
+    document.documentElement.scrollWidth,
+  ]), [320, 320]);
+  for (const control of controls) {
+    const box = await control.boundingBox();
+    assert.ok(box && box.height >= 44 && box.x >= 0 && box.x + box.width <= 320);
+  }
+}
+
+export async function openClientMethod(page, clientName, methodAction) {
+  await action(page, `Set up ${clientName}`).tap();
+  await action(page, methodAction).tap();
+}
+
+export async function openEntry(context, url) {
+  const page = context.pages()[0] ?? await context.newPage();
+  page.setDefaultTimeout(5_000);
+  await page.goto(url);
+  return page;
+}
+
+export async function signIn(page, label, actionName, token) {
+  const field = page.getByLabel(label);
+  const button = action(page, actionName);
+  await field.fill(token);
+  await assertPhoneLayout(page, field, button);
+  await button.tap();
+}
+
+export async function assertChatCannotOpenSetup(page) {
+  await action(page, "Set up agent clients").tap();
+  await signIn(page, "Management operator token", "Open client setup", chatToken);
+  await page.getByRole("alert").getByText("The service did not accept this token.").waitFor();
+}
+
+export async function reopenSetup(page) {
+  await assertChatCannotOpenSetup(page);
+  await signIn(page, "Management operator token", "Open client setup", operatorToken);
+  await page.getByRole("heading", { name: "Set up agent clients" }).waitFor();
+}
+
 function enrollmentRequest(url, bearer, body) {
   return { url, bearer: `Bearer ${bearer}`, body, proof: undefined };
 }

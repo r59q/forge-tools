@@ -102,6 +102,59 @@ test("setup session tracks agy capability changes and 501 responses without prom
   assert.equal(latest.error, "This deployment does not support that setup method. Refresh readiness and try again.");
 });
 
+test("resetStep cancels in-flight step requests and stops pending sign-in polling", async t => {
+  const original = globalThis.fetch;
+  t.after(() => { globalThis.fetch = original; });
+  let verifySignal;
+  const verifyStarted = Promise.withResolvers();
+  let polls = 0;
+  globalThis.fetch = async (url, init) => {
+    const path = String(url);
+    if (path.endsWith("/clients") || path.endsWith("/clients?source=account")) {
+      return jsonResponse(200, { clients: [
+        status("codex", path.includes("source=account") ? "account" : "saved", "needs_setup", { canSignIn: true }),
+      ] });
+    }
+    if (path.endsWith("/codex/sign-in/start")) {
+      return jsonResponse(200, { phase: "pending", instruction: "Enter ABCD-1234" });
+    }
+    if (path.endsWith("/codex/sign-in")) {
+      polls += 1;
+      return jsonResponse(200, { phase: "pending", instruction: "Enter ABCD-1234" });
+    }
+    if (path.endsWith("/codex/key/verify")) {
+      verifySignal = init?.signal;
+      verifyStarted.resolve();
+      return new Promise((_, reject) => {
+        init?.signal?.addEventListener("abort", () => reject(new DOMException("Aborted", "AbortError")), { once: true });
+      });
+    }
+    throw new Error(`Unexpected fetch ${init?.method ?? "GET"} ${path}`);
+  };
+
+  let latest;
+  const session = new ClientSetupSession({ operator: "op", subscriber: "sub" }, state => { latest = state; });
+  t.after(() => session.dispose());
+  await session.refresh();
+  await session.native("codex", "start");
+  assert.equal(latest.active?.progress.phase, "pending");
+
+  session.resetStep();
+  assert.equal(latest.active, undefined);
+  assert.equal(latest.notice, undefined);
+  assert.equal(latest.feedbackClient, undefined);
+
+  const pendingVerify = session.key("codex", "verify", "synthetic-key");
+  await verifyStarted.promise;
+  assert.equal(verifySignal?.aborted, false);
+  session.resetStep();
+  await pendingVerify;
+  assert.equal(verifySignal?.aborted, true);
+  assert.equal(latest.working, undefined);
+  assert.equal(latest.error, undefined);
+  assert.equal(polls, 0);
+});
+
 function jsonResponse(statusCode, body) {
   return new Response(JSON.stringify(body), { status: statusCode, headers: { "Content-Type": "application/json" } });
 }

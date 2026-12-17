@@ -228,6 +228,8 @@ async function assertCopy(page, label, copy, secret) {
 
 async function assertDeviceSignIn(page, chat) {
   await openSetup(page);
+  await action(page, "Set up Codex").click();
+  await action(page, "Use subscription").click();
   await action(page, "Start provider sign-in").click();
   await page.getByRole("status").getByText(/Provider sign-in is pending/).waitFor();
   const proof = chat.requests.find(({ url }) => url === "/v1/clients?source=account");

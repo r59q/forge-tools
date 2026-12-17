@@ -2,13 +2,17 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import { operatorToken, subscriberToken, target } from "./fixture.mjs";
 import { assertPrivate } from "./journey-enrollment.mjs";
-import { action, endpoint, openApp, operatorRequest, routePairings } from "./machine-setup-fixture.mjs";
+import {
+  action, assertCopy, assertFocus, chooseMachine, connectSubscriber, delayedResponse, endpoint, openApp, operatorRequest, routePairings,
+} from "./machine-setup-fixture.mjs";
 
 const first = "a".repeat(32);
 const second = "b".repeat(32);
 const code = "fixture-machine-enrollment-code";
 const replacement = "fixture-fresh-machine-code";
-const device = "Enter synthetic device code FIRST-MACHINE";
+const deviceUrl = "https://auth.openai.com/codex/device";
+const deviceCode = "FIRST-MACHINE";
+const device = `Open ${deviceUrl}, sign in to ChatGPT, and enter ${deviceCode} within 15 minutes.`;
 const instructions = {
   compose: "services:\n  worker:\n    image: fixture/sinterguild-worker\n",
   commands: "docker compose config\ndocker compose up -d\n",
@@ -200,11 +204,6 @@ async function assertManualCopy(page) {
     && input.selectionStart === 0 && input.selectionEnd === input.value.length));
 }
 
-async function assertFocus(locator) {
-  await locator.and(locator.page().locator(":focus-visible")).waitFor();
-  assert.equal(await locator.evaluate(element => getComputedStyle(element).outlineWidth), "2px");
-}
-
 test("client setup scopes keys, readiness and Codex approval to the selected machine", { timeout: 25_000 }, async t => {
   const { page, urls, diagnostics } = await openApp(t);
   const calls = [];
@@ -213,9 +212,18 @@ test("client setup scopes keys, readiness and Codex approval to the selected mac
   await connectSubscriber(page);
   await chooseMachine(page, "Add a machine", first);
   await page.getByText("Account · Needs setup · Provider account").waitFor();
+  await action(page, "Set up Codex").click();
+  await action(page, "Use API key").click();
   await updateKeys(page);
+  await action(page, "Back to methods").click();
+  await action(page, "Use subscription").click();
   await action(page, "Start provider sign-in").click();
   await page.getByText(device, { exact: true }).waitFor();
+  const link = page.getByRole("link", { name: `Open ${deviceUrl}`, exact: true });
+  assert.equal(await link.getAttribute("href"), deviceUrl);
+  assert.equal(await link.getAttribute("target"), "_blank");
+  assert.equal(await link.getAttribute("rel"), "noopener noreferrer");
+  assert.equal(await page.getByLabel("One-time code", { exact: true }).inputValue(), deviceCode);
   const poll = await delayed.request.promise;
   const cancelled = page.waitForEvent("requestfailed", request => request === poll);
   await chooseMachine(page, "Back to machines", second);
@@ -224,6 +232,8 @@ test("client setup scopes keys, readiness and Codex approval to the selected mac
   await page.getByText("Account · Ready · Provider account").waitFor();
   assert.equal(await page.getByText(device, { exact: true }).count(), 0);
   assert.equal(await page.getByText("Account · Needs setup · Provider account").count(), 0);
+  await action(page, "Set up Codex").click();
+  await action(page, "Use subscription").click();
   await action(page, "Sign out of provider account").click();
   await page.getByRole("status").getByText(/Provider account signed out/).waitFor();
   await page.getByText("Account · Needs setup · Provider account").waitFor();
@@ -253,7 +263,7 @@ test("switching machines cancels unfinished readiness checks", { timeout: 20_000
   assert.equal(await page.getByText(/Shared · Needs setup/).count(), 0);
 });
 
-test("cancelling provider sign-in aborts a pending poll on the selected machine", { timeout: 20_000 }, async t => {
+test("cancelling provider sign-in or stepping back aborts a pending poll on the selected machine", { timeout: 20_000 }, async t => {
   const { page } = await openApp(t);
   const calls = [];
   const delayed = delayedResponse();
@@ -261,6 +271,8 @@ test("cancelling provider sign-in aborts a pending poll on the selected machine"
   await setupMachineRoutes(page, calls, delayed);
   await connectSubscriber(page);
   await chooseMachine(page, "Add a machine", first);
+  await action(page, "Set up Codex").click();
+  await action(page, "Use subscription").click();
   await action(page, "Start provider sign-in").click();
   const poll = await delayed.request.promise;
   const cancelled = page.waitForEvent("requestfailed", request => request === poll);
@@ -269,7 +281,14 @@ test("cancelling provider sign-in aborts a pending poll on the selected machine"
   delayed.release.resolve();
   await page.getByRole("status").getByText(/Provider sign-in was cancelled/).waitFor();
   assert.equal(await page.locator(".native-instruction").count(), 0);
+  assert.equal(await page.getByLabel("One-time code", { exact: true }).count(), 0);
   assert.deepEqual(calls.find(([, , path]) => path.endsWith("/cancel")), [first, "POST", "/codex/sign-in/cancel", subscriberToken]);
+
+  await action(page, "Retry provider sign-in").click();
+  await page.getByText(device, { exact: true }).waitFor();
+  await action(page, "Back to methods").click();
+  await page.getByRole("heading", { name: "Step 2: Choose authentication for Codex" }).waitFor();
+  assert.equal(await page.locator(".native-instruction").count(), 0);
 });
 
 test("paired client setup can recover from denied subscriber access and a disconnected machine", { timeout: 20_000 }, async t => {
@@ -288,7 +307,9 @@ test("paired client setup can recover from denied subscriber access and a discon
   const codex = page.getByRole("region", { name: "Codex", exact: true });
   await page.getByRole("alert").getByText(/Access denied/).waitFor();
   await codex.getByText("Shared · Needs setup · Saved API key").waitFor();
-  assert.equal(await action(codex, "Start provider sign-in").count(), 0);
+  await action(codex, "Set up Codex").click();
+  await page.getByText("Connect a Forge subscriber to use provider account sign-in.").waitFor();
+  assert.ok(await action(page, "Use subscription").isDisabled());
 
   online = false;
   await action(page, "Refresh readiness").click();
@@ -316,20 +337,6 @@ async function assertInstructions(page) {
   await assertCopy(page, "Commands", "Copy commands", instructions.commands);
   await assertCopy(page, "SinterGuild URL", "Copy SinterGuild URL", instructions.sinterGuildUrl);
   await assertCopy(page, "Enrollment code", "Copy enrollment code", code);
-}
-
-async function assertCopy(page, label, name, value) {
-  const input = page.getByLabel(label, { exact: true });
-  await input.waitFor();
-  assert.equal(await input.inputValue(), value);
-  const copy = action(page, name);
-  await copy.click();
-  await copy.locator("..").getByRole("status").getByText("Copied to clipboard.").waitFor();
-  assert.equal(await page.evaluate(() => navigator.clipboard.readText()), value);
-}
-
-function delayedResponse() {
-  return { request: Promise.withResolvers(), release: Promise.withResolvers() };
 }
 
 function routeConnectedMachines(page) {
@@ -373,21 +380,6 @@ function scopedReadiness(id, search, secondSignedOut = false) {
     state: account && id === second && !secondSignedOut ? "ready" : "needs_setup",
     deploymentKey: true, canSaveKey: true, canSignIn: true,
   }] };
-}
-
-async function connectSubscriber(page) {
-  await action(page, "Connect Forge subscriber").click();
-  await page.getByLabel("Forge subscriber token").fill(subscriberToken);
-  await action(page, "Connect subscriber").click();
-  await action(page, "Disconnect Forge subscriber").waitFor();
-}
-
-async function chooseMachine(page, entry, id) {
-  await action(page, entry).click();
-  const row = page.locator(".machine-row").filter({ has: page.getByText(id, { exact: true }) });
-  await action(row, "Open client setup").click();
-  await page.getByText("Client readiness for Build worker").waitFor();
-  await page.getByText(id, { exact: true }).waitFor();
 }
 
 async function updateKeys(page) {

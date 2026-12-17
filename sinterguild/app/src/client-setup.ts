@@ -43,6 +43,8 @@ const phases = {
 export class ClientSetupSession {
   private readonly scope = new AbortController();
   private readonly api: SetupAPI;
+  private stepScope = new AbortController();
+  private runId = 0;
   private state: SetupState = { account: [], subscriberVerified: false };
   private timer?: ReturnType<typeof setTimeout>;
   private poll?: AbortController;
@@ -54,7 +56,24 @@ export class ClientSetupSession {
   /** Abort this screen's requests and stop its polling timer. */
   dispose(): void {
     this.scope.abort();
+    this.stepScope.abort();
     this.stopPolling();
+  }
+
+  /** Stop background sign-in polling and cancel in-flight step actions when navigating steps. */
+  resetStep(): void {
+    this.stopPolling();
+    this.stepScope.abort();
+    this.stepScope = new AbortController();
+    const cancelWork = Boolean(this.state.working && this.state.feedbackClient);
+    if (cancelWork) this.runId += 1;
+    this.update({
+      active: undefined,
+      feedbackClient: undefined,
+      notice: undefined,
+      error: undefined,
+      ...(cancelWork ? { working: undefined } : {}),
+    });
   }
 
   /** Read the shared and, when connected, subscriber-specific client listings. */
@@ -67,25 +86,27 @@ export class ClientSetupSession {
   async key(client: Client, action: KeyAction, key?: string): Promise<void> {
     if (this.pending) return;
     const [working, title] = keyFeedback[action];
-    await this.run(working, async () => {
+    await this.run(working, async signal => {
       try {
-        await this.api.key(client, action, key);
+        await this.api.key(client, action, key, signal);
       } catch (error) {
-        this.reportError(error, action !== "remove");
+        if (!signal?.aborted) this.reportError(error, action !== "remove");
         return;
       }
+      if (signal?.aborted) return;
       this.update({ notice: { title: `${clientLabels[client]} · ${title}`, tone: "success" } });
-      if (action !== "verify") await this.load();
+      if (action !== "verify") await this.load(signal);
     }, client);
   }
 
   /** Choose which API key supplies shared billing and reload readiness. */
   async source(client: Client, source: SharedSource): Promise<void> {
     if (this.pending) return;
-    await this.run("Changing shared billing method…", async () => {
-      await this.api.source(client, source);
+    await this.run("Changing shared billing method…", async signal => {
+      await this.api.source(client, source, signal);
+      if (signal?.aborted) return;
       this.update({ notice: { title: `${clientLabels[client]} · Shared billing method updated.`, tone: "success" } });
-      await this.load();
+      await this.load(signal);
     }, client);
   }
 
@@ -95,11 +116,14 @@ export class ClientSetupSession {
     if (!subscriber || !this.state.subscriberVerified || this.state.working || this.scope.signal.aborted) return;
     if (this.pending && (this.state.active?.client !== client || action && action !== "cancel")) return;
     this.stopPolling();
-    await this.run(action ? providerWork[action] : "Checking provider sign-in…", async () => {
-      const progress = await this.api.native(client, subscriber, action).catch(error => this.nativeError(error, client));
-      if (!progress || this.scope.signal.aborted) return;
+    await this.run(action ? providerWork[action] : "Checking provider sign-in…", async signal => {
+      const progress = await this.api.native(client, subscriber, action, signal).catch(error => {
+        if (!signal?.aborted) this.nativeError(error, client);
+        return undefined;
+      });
+      if (!progress || signal?.aborted || this.scope.signal.aborted) return;
       this.acceptProgress(client, subscriber, progress, action);
-      if (progress.phase !== "pending") await this.load();
+      if (progress.phase !== "pending") await this.load(signal);
     }, client);
   }
 
@@ -107,29 +131,34 @@ export class ClientSetupSession {
     return this.state.active?.progress.phase === "pending";
   }
 
-  private async load(): Promise<void> {
+  private async load(signal?: AbortSignal): Promise<void> {
     const { subscriber } = this.options;
     let shared: ClientStatus[] = [];
     try {
-      shared = await this.api.listing();
+      shared = await this.api.listing(undefined, signal);
       this.scope.signal.throwIfAborted();
-      const account = subscriber ? await this.api.listing(subscriber) : [];
+      signal?.throwIfAborted();
+      const account = subscriber ? await this.api.listing(subscriber, signal) : [];
+      if (signal?.aborted) return;
       this.update({ shared, account, subscriberVerified: Boolean(subscriber) });
     } catch (error) {
+      if (signal?.aborted) return;
       this.update({ shared, account: [], subscriberVerified: false });
       throw error;
     }
   }
 
-  private async run(working: string, action: () => Promise<void>, feedbackClient?: Client): Promise<void> {
+  private async run(working: string, action: (signal?: AbortSignal) => Promise<void>, feedbackClient?: Client): Promise<void> {
     if (this.state.working || this.scope.signal.aborted) return;
+    const id = ++this.runId;
+    const stepSignal = feedbackClient ? this.stepScope.signal : undefined;
     this.update({ working, feedbackClient, error: undefined, notice: undefined });
     try {
-      await action();
+      await action(stepSignal);
     } catch (error) {
-      this.reportError(error);
+      if (id === this.runId && !stepSignal?.aborted) this.reportError(error);
     } finally {
-      this.update({ working: undefined });
+      if (id === this.runId) this.update({ working: undefined });
     }
   }
 
@@ -161,9 +190,9 @@ export class ClientSetupSession {
         this.acceptProgress(client, subscriber, progress);
         return;
       }
-      await this.run("Refreshing client readiness…", async () => {
+      await this.run("Refreshing client readiness…", async signal => {
         this.acceptProgress(client, subscriber, progress);
-        await this.load();
+        await this.load(signal);
       }, client);
     } catch (error) {
       if (!request.signal.aborted) this.nativeError(error, client);

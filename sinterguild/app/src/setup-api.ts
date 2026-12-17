@@ -45,16 +45,16 @@ export class SetupAPI {
   }
 
   /** Verify, save or remove an API key without returning credential material. */
-  async key(client: Client, action: KeyAction, key?: string): Promise<void> {
+  async key(client: Client, action: KeyAction, key?: string, signal?: AbortSignal): Promise<void> {
     const routes = { verify: ["/key/verify", "POST"], save: ["/key", "PUT"], remove: ["/key", "DELETE"] } as const;
     const [path, method] = routes[action];
-    const response = await this.request(`/${client}${path}`, method, { body: key === undefined ? undefined : { key } });
+    const response = await this.request(`/${client}${path}`, method, { body: key === undefined ? undefined : { key }, signal });
     await response.body?.cancel();
   }
 
   /** Set the effective shared credential method. */
-  async source(client: Client, source: SharedSource): Promise<void> {
-    const response = await this.request(`/${client}/source`, "PUT", { body: { source } });
+  async source(client: Client, source: SharedSource, signal?: AbortSignal): Promise<void> {
+    const response = await this.request(`/${client}/source`, "PUT", { body: { source }, signal });
     await response.body?.cancel();
   }
 

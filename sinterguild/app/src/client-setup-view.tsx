@@ -2,10 +2,20 @@ import { Alert, Button } from "@r59q/sinterguild-ui/source";
 import { useEffect, useRef, useState } from "react";
 import { ClientSetupSession } from "./client-setup.js";
 import type { SetupState } from "./client-setup.js";
-import { clientLabels, readyClients } from "./client-status.js";
+import { readyClients } from "./client-status.js";
 import type { Client } from "./client-status.js";
 import type { Machine } from "./machine-api.js";
-import { ClientCard } from "./setup-view.js";
+import {
+  initialStepperState,
+  reconcileStepperState,
+  resetToClientSelection,
+  scopeChanged,
+  selectClient,
+  selectMethod,
+  stepBack,
+} from "./setup-stepper.js";
+import type { AuthMethod, SetupStep, StepperScope, StepperState } from "./setup-stepper.js";
+import { ClientSelectionStep, CompleteSetupStep, MethodSelectionStep } from "./setup-view.js";
 
 /** Access and navigation handoffs for the default or selected machine's client setup. */
 export interface SetupOptions {
@@ -21,30 +31,63 @@ export interface SetupOptions {
   back: () => void;
 }
 
-const clients = Object.keys(clientLabels) as Client[];
-
 interface SetupUpdate {
   options: SetupOptions;
   session: ClientSetupSession;
   state: SetupState;
 }
 
-/** Render client setup and cancel its updates when the screen or its scope changes. */
+interface ScopedStepper {
+  scope: StepperScope;
+  state: StepperState;
+}
+
+const stepperSteps: { step: SetupStep; label: string }[] = [
+  { step: 1, label: "1. Choose client" },
+  { step: 2, label: "2. Choose method" },
+  { step: 3, label: "3. Complete setup" },
+];
+
+/** Render guided three-step client setup and cancel updates when the step or scope changes. */
 export function ClientSetup({ options }: { options: SetupOptions }) {
   const heading = useRef<HTMLHeadingElement>(null);
+  const stepHeading = useRef<HTMLHeadingElement>(null);
+  const moveStepFocus = useRef(false);
   const [update, setUpdate] = useState<SetupUpdate>();
+  const [scopedStepper, setScopedStepper] = useState<ScopedStepper>();
 
   useEffect(() => {
     const { operator, subscriber, machine } = options;
+    const effectScope: StepperScope = { operator, machineId: machine?.machineId, subscriber };
     const session = new ClientSetupSession({ operator, subscriber, machineId: machine?.machineId }, state => {
       setUpdate({ options, session, state });
+      if (state.shared) {
+        setScopedStepper(prev => reconcileScopedStepper(prev, effectScope, state));
+      }
     });
+    moveStepFocus.current = false;
     heading.current?.focus();
     void session.refresh();
     return () => session.dispose();
   }, [options]);
 
   const current = update?.options === options ? update : undefined;
+  const scope: StepperScope = { operator: options.operator, machineId: options.machine?.machineId, subscriber: options.subscriber };
+  const stepper = resolveStepper(scopedStepper, scope, current?.state);
+
+  useEffect(() => {
+    if (!moveStepFocus.current) return;
+    moveStepFocus.current = false;
+    stepHeading.current?.focus();
+  }, [stepper.step, stepper.client, stepper.method]);
+
+  function transition(next: StepperState) {
+    current?.session.resetStep();
+    moveStepFocus.current = true;
+    setScopedStepper({ scope, state: next });
+  }
+
+  const inlineFeedback = hasInlineFeedback(stepper, current?.state);
   const { machine } = options;
   return (
     <main className="client-setup-screen">
@@ -58,9 +101,125 @@ export function ClientSetup({ options }: { options: SetupOptions }) {
         )}
       </header>
       <SetupActions options={options} current={current} />
-      {!current?.state.feedbackClient && <SetupFeedback state={current?.state} />}
-      {current?.state.shared && <ClientCards {...current} />}
+      {!inlineFeedback && <SetupFeedback state={current?.state} />}
+      {current?.state.shared && (
+        <>
+          <StepperNav active={stepper.step} />
+          <ActiveStep
+            current={current}
+            stepper={stepper}
+            headingRef={stepHeading}
+            onSelectClient={client => transition(selectClient(client, current.state.shared, current.state.account))}
+            onSelectMethod={method => transition(selectMethod(
+              stepper, method, current.state.shared, current.state.account, current.state.subscriberVerified,
+            ))}
+            onBack={() => transition(stepBack(stepper))}
+            onReset={() => transition(resetToClientSelection())}
+          />
+        </>
+      )}
     </main>
+  );
+}
+
+function StepperNav({ active }: { active: SetupStep }) {
+  return (
+    <nav aria-label="Client setup steps">
+      <ol className="setup-steps">
+        {stepperSteps.map(({ step, label }) => {
+          const state = stepState(step, active);
+          return (
+            <li key={step} className="setup-step" data-state={state} aria-current={step === active ? "step" : undefined}>
+              {label}
+            </li>
+          );
+        })}
+      </ol>
+    </nav>
+  );
+}
+
+function stepState(step: SetupStep, active: SetupStep): "done" | "active" | "upcoming" {
+  if (step === active) return "active";
+  return step < active ? "done" : "upcoming";
+}
+
+function resolveStepper(scoped: ScopedStepper | undefined, scope: StepperScope, state?: SetupState): StepperState {
+  if (!state?.shared) return initialStepperState();
+  const raw = scoped && !scopeChanged(scoped.scope, scope) ? scoped.state : initialStepperState();
+  return reconcileStepperState(raw, state.shared, state.account, state.subscriberVerified);
+}
+
+function reconcileScopedStepper(
+  scoped: ScopedStepper | undefined,
+  scope: StepperScope,
+  state: SetupState,
+): ScopedStepper | undefined {
+  if (!scoped || scopeChanged(scoped.scope, scope)) return scoped;
+  const next = reconcileStepperState(scoped.state, state.shared, state.account, state.subscriberVerified);
+  return next === scoped.state ? scoped : { scope: scoped.scope, state: next };
+}
+
+function hasInlineFeedback(stepper: StepperState, state?: SetupState): boolean {
+  return stepper.step === 3 && Boolean(stepper.client) && state?.feedbackClient === stepper.client;
+}
+
+interface ActiveStepProps {
+  current: SetupUpdate;
+  stepper: StepperState;
+  headingRef: React.RefObject<HTMLHeadingElement | null>;
+  onSelectClient: (client: Client) => void;
+  onSelectMethod: (method: AuthMethod) => void;
+  onBack: () => void;
+  onReset: () => void;
+}
+
+function ActiveStep({ current, stepper, headingRef, onSelectClient, onSelectMethod, onBack, onReset }: ActiveStepProps) {
+  const { session, state } = current;
+  if (stepper.step === 1 || !stepper.client) {
+    return (
+      <ClientSelectionStep
+        headingRef={headingRef}
+        shared={state.shared}
+        account={state.account}
+        subscriberVerified={state.subscriberVerified}
+        onSelectClient={onSelectClient}
+      />
+    );
+  }
+  const client = stepper.client;
+  const shared = state.shared?.find(status => status.client === client);
+  const account = state.account.find(status => status.client === client);
+  if (stepper.step === 2 || !stepper.method) {
+    return (
+      <MethodSelectionStep
+        headingRef={headingRef}
+        client={client}
+        shared={shared}
+        account={account}
+        subscriberVerified={state.subscriberVerified}
+        onSelectMethod={onSelectMethod}
+        onBack={onBack}
+      />
+    );
+  }
+  return (
+    <CompleteSetupStep
+      headingRef={headingRef}
+      client={client}
+      method={stepper.method}
+      shared={shared}
+      account={account}
+      progress={state.active?.client === client ? state.active.progress : undefined}
+      canEdit={state.active?.progress.phase !== "pending"}
+      busy={Boolean(state.working)}
+      feedback={state.feedbackClient === client && <SetupFeedback state={state} />}
+      changeKey={(action, key) => void session.key(client, action, key)}
+      changeSource={source => void session.source(client, source)}
+      signIn={action => void session.native(client, action)}
+      onBack={onBack}
+      onReset={onReset}
+    />
   );
 }
 
@@ -100,28 +259,5 @@ function SetupFeedback({ state }: { state?: SetupState }) {
       {!state?.working && state?.notice && <Alert tone={state.notice.tone} title={state.notice.title} />}
       {state?.error && <Alert tone="error" title={state.error} />}
     </>
-  );
-}
-
-function ClientCards({ session, state }: SetupUpdate) {
-  return (
-    <div className="setup-clients">
-      {clients.map(client => (
-        <ClientCard
-          key={client}
-          client={client}
-          shared={state.shared?.find(status => status.client === client)}
-          account={state.account.find(status => status.client === client)}
-          progress={state.active?.client === client ? state.active.progress : undefined}
-          hasSubscriber={state.subscriberVerified}
-          canEdit={state.active?.progress.phase !== "pending"}
-          busy={Boolean(state.working)}
-          feedback={state.feedbackClient === client && <SetupFeedback state={state} />}
-          changeKey={(action, key) => void session.key(client, action, key)}
-          changeSource={source => void session.source(client, source)}
-          signIn={action => void session.native(client, action)}
-        />
-      ))}
-    </div>
   );
 }

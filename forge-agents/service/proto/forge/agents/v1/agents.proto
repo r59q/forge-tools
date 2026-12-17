@@ -7,9 +7,9 @@ import "google/protobuf/timestamp.proto";
 
 option go_package = "github.com/r59q/forge-tools/forge-agents/service/agentspb";
 
-// AgentsService runs headless sessions of the Claude Code, Codex and Gemini
-// CLIs. All RPCs require a bearer. Only the dedicated gateway bearer may
-// assert x-forge-operator (true) and x-forge-subscriber (stable subject ID).
+// AgentsService runs headless sessions of the Antigravity, Claude Code, Codex
+// and Gemini CLIs. All RPCs require a bearer. Only the dedicated gateway bearer
+// may assert x-forge-operator (true) and x-forge-subscriber (stable subject ID).
 // Key and source operations require operator authority. Native sign-in
 // requires both assertions. Account-backed agents require their subscriber.
 service AgentsService {
@@ -220,7 +220,7 @@ message Limits {
 // latest turn failed.
 message Agent {
   string id = 1;
-  // Client is claude, codex or gemini.
+  // Client is agy, claude, codex or gemini.
   string client = 2;
   string model = 3;
   string effort = 4;

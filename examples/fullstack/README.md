@@ -267,15 +267,21 @@ curl -fsS -H "Authorization: Bearer $FORGE_SEARCH_TOKEN" \
 ## Agents
 
 The agents API listens on `127.0.0.1:8096` (REST) and `127.0.0.1:9106`
-(gRPC), authenticated with `FORGE_AGENTS_TOKEN`. It runs headless Claude
-Code, Codex and Gemini CLI sessions, turn by turn, in a scratch directory or
-a new checkouts worktree, and keeps one transcript per agent in the
-`agents-data` volume. It creates worktrees through the checkouts service with
-`FORGE_CHECKOUTS_TOKEN` and works in them on the `checkouts-data` volume,
-mounted read-write at `/data`. It never commits or pushes and holds no
-forge credentials; deleting an agent keeps its worktree unless
-`remove_checkout=true`. See its
+(gRPC), authenticated with `FORGE_AGENTS_TOKEN`. It runs headless
+Antigravity (`agy`), Claude Code, Codex and Gemini CLI sessions, turn by
+turn, in a scratch directory or a new checkouts worktree, and keeps one
+transcript per agent in the `agents-data` volume. It creates worktrees
+through the checkouts service with `FORGE_CHECKOUTS_TOKEN` and works in them
+on the `checkouts-data` volume, mounted read-write at `/data`. It never
+commits or pushes and holds no forge credentials; deleting an agent keeps its
+worktree unless `remove_checkout=true`. See its
 [API reference](../../forge-agents/service/README.md#api).
+
+This Compose example enables all four clients via `FORGE_AGENTS_CLIENTS`
+(defaulting to `claude,codex,gemini,agy`; the bare service defaults to
+`claude,codex,gemini`). Override `FORGE_AGENTS_CLIENTS` in `.env` and
+recreate Agents to offer a subset. Every enabled client starts without
+provider credentials.
 
 Agents can start child sessions in scratch directories, shared workspaces
 or new worktrees. See the [delegation tools](../../forge-agents/README.md#delegating-work).
@@ -283,13 +289,16 @@ or new worktrees. See the [delegation tools](../../forge-agents/README.md#delega
 In SinterGuild, **Verify API key** checks a key without saving it.
 **Save or replace API key** also selects saved API billing as the shared
 default. For deployment-managed billing, set `ANTHROPIC_API_KEY`,
-`OPENAI_API_KEY` or `GEMINI_API_KEY` in `.env` and recreate Agents.
-Select **Use deployment API key** to restore it as the shared default
-after using a saved key. Existing chats keep their selected billing
-method and use the current credential for it.
+`OPENAI_API_KEY` or `GEMINI_API_KEY` in `.env` and recreate Agents. Both
+`agy` and `gemini` read `GEMINI_API_KEY` for deployment billing while keeping
+separate saved keys, source selections and private homes. Select
+**Use deployment API key** to restore it as the shared default after using a
+saved key. Existing chats keep their selected billing method and use the
+current credential for it.
 
 | Pinned client | Setup and billing |
 | --- | --- |
+| Antigravity CLI 1.5.31 | Use a Gemini Developer API key from Google AI Studio (saved in setup or `GEMINI_API_KEY`). Allow Agents outbound HTTPS to `generativelanguage.googleapis.com`. Direct API-key mode exposes only the Gemini Developer API model catalog; subscription-only Cloud Code models are unavailable. Google/Gemini subscription sign-in has no OAuth device-code flow, its browser callback targets container-local loopback and `--no-browser` needs interactive stdin, so it is unavailable in this stack (`canSignIn: false`, HTTP 501 for native sign-in and account-bound chats). [Antigravity setup](../../forge-agents/service/README.md#antigravity-setup) · [Pinned verification](../../forge-agents/service/agy-auth-verification.md) |
 | Codex 0.169.0 | Save an OpenAI API key with Models read and turn access, or connect a Forge subscriber and start ChatGPT device sign-in. Enable device code login in ChatGPT security settings or ask the workspace admin. Pending sign-ins end on restart. Set `FORGE_AGENTS_CODEX_DEVICE_AUTH=false` to disable account setup. [Headless verification](../../forge-agents/service/codex-auth-verification.md) |
 | Claude Code 2.1.326 | Use an Anthropic API key with Models read and Messages access. Assisted subscription sign-in defaults off and requires the operator to provide a private Claude terminal for browser authorization. [Assisted operator procedure](../../forge-agents/service/README.md#claude-setup) · [Pinned verification](../../forge-agents/service/claude-auth-verification.md) |
 | Gemini CLI 0.68.0 | Use a Gemini Developer API key from Google AI Studio. Allow Agents outbound HTTPS to `generativelanguage.googleapis.com`. Google sign-in needs a browser-local callback or an interactive CLI, so it is unavailable in this stack. [Pinned verification](../../forge-agents/service/gemini-auth-verification.md) |

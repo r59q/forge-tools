@@ -1,4 +1,36 @@
+const subscribers = "/v1/subscribers";
 const invites = "/v1/subscriber-invites";
+
+/** Subscriber identity and token issued by direct operator provisioning. */
+export interface ProvisionedSubscriber {
+  subscriberId: string;
+  subscriberToken: string;
+}
+
+/** An HTTP failure from direct subscriber provisioning. Response details are kept out of the UI. */
+export class SubscriberProvisionError extends Error {
+  constructor(readonly status: number) {
+    super(`Subscriber provisioning failed (${status})`);
+  }
+}
+
+type ProvisionPayload = Partial<Record<"subscriberId" | "subscriberToken", unknown>> | null | undefined;
+
+/** Enroll a new active subscriber in one step for the authenticated management operator. */
+export async function provisionSubscriber(bearer: string, signal: AbortSignal): Promise<ProvisionedSubscriber> {
+  const response = await postEnrollment(`/api/setup${subscribers}`, bearer, {}, signal);
+  if (!response.ok) {
+    await response.body?.cancel();
+    throw new SubscriberProvisionError(response.status);
+  }
+  const data = await response.json().catch(() => undefined) as ProvisionPayload;
+  const subscriberId = data?.subscriberId;
+  const subscriberToken = data?.subscriberToken;
+  if (typeof subscriberId !== "string" || !subscriberId.trim() || typeof subscriberToken !== "string" || !subscriberToken.trim()) {
+    throw new Error("Invalid subscriber provisioning response");
+  }
+  return { subscriberId, subscriberToken };
+}
 
 /** Reserve a stable subscriber ID and return its single-use invite code. */
 export function createSubscriberInvite(bearer: string, subscriberId: string, signal: AbortSignal): Promise<string> {
@@ -16,12 +48,7 @@ async function postInvite(
   path: string, bearer: string, body: { subscriberId: string } | { inviteCode: string },
   field: "inviteCode" | "subscriberToken", signal: AbortSignal,
 ): Promise<string> {
-  const response = await fetch(path, {
-    method: "POST",
-    headers: { Authorization: `Bearer ${bearer}`, "Content-Type": "application/json" },
-    body: JSON.stringify(body), signal: AbortSignal.any([signal, AbortSignal.timeout(10_000)]),
-    cache: "no-store", credentials: "omit", redirect: "error",
-  });
+  const response = await postEnrollment(path, bearer, body, signal);
   if (!response.ok) {
     await response.body?.cancel();
     throw new Error("Subscriber invite request failed");
@@ -30,4 +57,18 @@ async function postInvite(
   const secret = data?.[field];
   if (typeof secret !== "string" || !secret.trim()) throw new Error("Invalid subscriber invite response");
   return secret;
+}
+
+function postEnrollment(
+  path: string, bearer: string, body: Record<string, string>, signal: AbortSignal,
+): Promise<Response> {
+  return fetch(path, {
+    method: "POST",
+    headers: { Authorization: `Bearer ${bearer}`, "Content-Type": "application/json" },
+    body: JSON.stringify(body),
+    signal: AbortSignal.any([signal, AbortSignal.timeout(10_000)]),
+    cache: "no-store",
+    credentials: "omit",
+    redirect: "error",
+  });
 }

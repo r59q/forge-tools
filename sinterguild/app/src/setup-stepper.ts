@@ -7,6 +7,9 @@ export type SetupStep = 1 | 2 | 3;
 /** Authentication and billing method chosen in step 2. */
 export type AuthMethod = "api_key" | "subscription";
 
+/** Subscriber authorization state for subscription method availability. */
+export type SubscriberAccess = "none" | "verified" | "denied";
+
 /** Navigation state for the three-step agent client setup stepper. */
 export interface StepperState {
   step: SetupStep;
@@ -98,14 +101,14 @@ export function selectMethod(
   method: AuthMethod,
   shared?: ClientStatus[],
   account: ClientStatus[] = [],
-  subscriberVerified = false,
+  subscriber: SubscriberAccess = "none",
 ): StepperState {
   if (!state.client) return { step: 1 };
   const methods = clientMethods(
     state.client,
     findClient(state.client, shared),
     findClient(state.client, account),
-    subscriberVerified,
+    subscriber,
   );
   const chosen = method === "api_key" ? methods.apiKey : methods.subscription;
   if (!chosen.available) return state;
@@ -128,14 +131,14 @@ export function reconcileStepperState(
   state: StepperState,
   shared?: ClientStatus[],
   account: ClientStatus[] = [],
-  subscriberVerified = false,
+  subscriber: SubscriberAccess = "none",
 ): StepperState {
   if (state.step === 1 || !state.client) return { step: 1 };
   const sharedStatus = findClient(state.client, shared);
   const accountStatus = findClient(state.client, account);
   if (!sharedStatus && !accountStatus) return { step: 1 };
   if (state.step === 3 && state.method) {
-    const methods = clientMethods(state.client, sharedStatus, accountStatus, subscriberVerified);
+    const methods = clientMethods(state.client, sharedStatus, accountStatus, subscriber);
     const chosen = state.method === "api_key" ? methods.apiKey : methods.subscription;
     if (!chosen.available) return { step: 2, client: state.client };
   }
@@ -168,11 +171,11 @@ export function clientMethods(
   client: Client,
   shared?: ClientStatus,
   account?: ClientStatus,
-  subscriberVerified = false,
+  subscriber: SubscriberAccess = "none",
 ): ClientMethods {
   return {
     apiKey: apiKeyOption(client, shared),
-    subscription: subscriptionOption(client, shared, account, subscriberVerified),
+    subscription: subscriptionOption(client, shared, account, subscriber),
   };
 }
 
@@ -214,12 +217,12 @@ function subscriptionOption(
   client: Client,
   shared?: ClientStatus,
   account?: ClientStatus,
-  subscriberVerified = false,
+  subscriber: SubscriberAccess = "none",
 ): MethodOption {
   const supported = Boolean((account ?? shared)?.canSignIn);
-  const available = supported && subscriberVerified;
-  const badge = subscriptionBadge(supported, subscriberVerified, account);
-  const reason = subscriptionUnavailableReason(client, supported, subscriberVerified, Boolean(shared?.canSaveKey));
+  const available = supported && subscriber !== "denied";
+  const badge = subscriptionBadge(supported, subscriber, account);
+  const reason = subscriptionUnavailableReason(client, supported, subscriber, Boolean(shared?.canSaveKey));
   return {
     method: "subscription",
     title: "Subscription (provider account)",
@@ -240,11 +243,12 @@ function methodBadge(ready: boolean, available: boolean, needsAttention: boolean
 
 function subscriptionBadge(
   supported: boolean,
-  subscriberVerified: boolean,
+  subscriber: SubscriberAccess,
   account?: ClientStatus,
 ): { label: string; tone: SummaryTone } {
   if (!supported) return { label: "Unavailable", tone: "neutral" };
-  if (!subscriberVerified) return { label: "Subscriber required", tone: "pending" };
+  if (subscriber === "denied") return { label: "Subscriber required", tone: "error" };
+  if (subscriber === "none") return { label: "Available", tone: "neutral" };
   const ready = account?.state === "ready" && account.source === "account";
   return methodBadge(ready, true, account?.state === "needs_attention");
 }
@@ -259,11 +263,13 @@ function apiKeyUnavailableReason(deploymentKey: boolean): string {
 function subscriptionUnavailableReason(
   client: Client,
   supported: boolean,
-  subscriberVerified: boolean,
+  subscriber: SubscriberAccess,
   canSaveKey: boolean,
 ): string | undefined {
   if (!supported) return signInUnavailableText(client, canSaveKey);
-  if (!subscriberVerified) return "Connect a Forge subscriber to use provider account sign-in.";
+  if (subscriber === "denied") {
+    return "The connected Forge subscriber was not accepted. Reconnect or disconnect it in Subscriber access.";
+  }
   return undefined;
 }
 

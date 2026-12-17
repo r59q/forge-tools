@@ -37,14 +37,16 @@ test("stepper transitions follow 1 -> 2 -> 3 and back cleanly with capability ga
   const step2 = selectClient("codex", shared, account);
   assert.deepEqual(step2, { step: 2, client: "codex" });
 
-  // Subscription requires a verified subscriber.
-  assert.deepEqual(selectMethod(step2, "subscription", shared, account, false), step2);
-
-  const step3Sub = selectMethod(step2, "subscription", shared, account, true);
+  // Subscription is available without a connected subscriber (auto-provisions in step 3).
+  const step3Sub = selectMethod(step2, "subscription", shared, account, "none");
   assert.deepEqual(step3Sub, { step: 3, client: "codex", method: "subscription" });
   assert.deepEqual(stepBack(step3Sub), { step: 2, client: "codex" });
 
-  const step3Key = selectMethod(step2, "api_key", shared, account, false);
+  // A denied subscriber blocks subscription until reconnected or disconnected.
+  assert.deepEqual(selectMethod(step2, "subscription", shared, account, "denied"), step2);
+  assert.deepEqual(selectMethod(step2, "subscription", shared, account, "verified"), step3Sub);
+
+  const step3Key = selectMethod(step2, "api_key", shared, account, "none");
   assert.deepEqual(step3Key, { step: 3, client: "codex", method: "api_key" });
   assert.deepEqual(resetToClientSelection(), { step: 1 });
   assert.deepEqual(stepBack(step2), { step: 1 });
@@ -65,15 +67,17 @@ test("reconcileStepperState steps back when capabilities shrink or machine disco
   const agyAccount = status("agy", { source: "account", canSaveKey: true, canSignIn: true });
   const step3Sub = { step: 3, client: "agy", method: "subscription" };
 
-  assert.deepEqual(reconcileStepperState(step3Sub, [agyBoth], [agyAccount], true), step3Sub);
-  // Subscriber no longer verified -> fall back to step 2.
-  assert.deepEqual(reconcileStepperState(step3Sub, [agyBoth], [], false), { step: 2, client: "agy" });
+  assert.deepEqual(reconcileStepperState(step3Sub, [agyBoth], [agyAccount], "verified"), step3Sub);
+  // No subscriber yet -> stay in step 3 so automatic provisioning or retry can run.
+  assert.deepEqual(reconcileStepperState(step3Sub, [agyBoth], [], "none"), step3Sub);
+  // Connected subscriber denied -> fall back to step 2.
+  assert.deepEqual(reconcileStepperState(step3Sub, [agyBoth], [], "denied"), { step: 2, client: "agy" });
   // Sign-in capability removed -> fall back to step 2.
   const agyNone = status("agy", { canSaveKey: false, canSignIn: false });
-  assert.deepEqual(reconcileStepperState(step3Sub, [agyNone], [agyNone], true), { step: 2, client: "agy" });
+  assert.deepEqual(reconcileStepperState(step3Sub, [agyNone], [agyNone], "verified"), { step: 2, client: "agy" });
   // Client disappears (e.g. machine offline 503) -> fall back to step 1.
-  assert.deepEqual(reconcileStepperState(step3Sub, [], [], false), { step: 1 });
-  assert.deepEqual(reconcileStepperState({ step: 2, client: "agy" }, [], [], false), { step: 1 });
+  assert.deepEqual(reconcileStepperState(step3Sub, [], [], "none"), { step: 1 });
+  assert.deepEqual(reconcileStepperState({ step: 2, client: "agy" }, [], [], "none"), { step: 1 });
 });
 
 test("clientSummaries projects all four clients with concise shared and account readiness", () => {
@@ -119,11 +123,17 @@ test("clientMethods enforces deployment-reported capabilities across gemini, cla
   assert.equal(codexKeyOnly.subscription.available, false);
   assert.match(codexKeyOnly.subscription.reason ?? "", /ChatGPT device sign-in is unavailable.*OpenAI API key/i);
 
-  const codexNoSub = clientMethods("codex", status("codex", { canSaveKey: true, canSignIn: true }), undefined, false);
+  const codexNoSub = clientMethods("codex", status("codex", { canSaveKey: true, canSignIn: true }), undefined, "none");
   assert.equal(codexNoSub.subscription.supported, true);
-  assert.equal(codexNoSub.subscription.available, false);
-  assert.equal(codexNoSub.subscription.badge.label, "Subscriber required");
-  assert.match(codexNoSub.subscription.reason ?? "", /Connect a Forge subscriber/);
+  assert.equal(codexNoSub.subscription.available, true);
+  assert.equal(codexNoSub.subscription.badge.label, "Available");
+  assert.equal(codexNoSub.subscription.reason, undefined);
+
+  const codexDeniedSub = clientMethods("codex", status("codex", { canSaveKey: true, canSignIn: true }), undefined, "denied");
+  assert.equal(codexDeniedSub.subscription.supported, true);
+  assert.equal(codexDeniedSub.subscription.available, false);
+  assert.equal(codexDeniedSub.subscription.badge.label, "Subscriber required");
+  assert.match(codexDeniedSub.subscription.reason ?? "", /connected Forge subscriber was not accepted/);
 
   // Test all four agy capability combinations without fixed support or Google assumptions.
   const agyNone = clientMethods("agy", status("agy", { canSaveKey: false, canSignIn: false, deploymentKey: false }));
@@ -136,7 +146,7 @@ test("clientMethods enforces deployment-reported capabilities across gemini, cla
     "agy",
     status("agy", { source: "environment", state: "ready", deploymentKey: true, canSaveKey: false, canSignIn: true }),
     status("agy", { source: "account", state: "needs_setup", deploymentKey: true, canSaveKey: false, canSignIn: true }),
-    true,
+    "verified",
   );
   assert.equal(agyDeployOnly.apiKey.available, false);
   assert.equal(agyDeployOnly.apiKey.badge.label, "Ready");
@@ -154,7 +164,7 @@ test("clientMethods enforces deployment-reported capabilities across gemini, cla
     "agy",
     status("agy", { canSaveKey: true, canSignIn: true }),
     status("agy", { source: "account", state: "ready", canSaveKey: true, canSignIn: true }),
-    true,
+    "verified",
   );
   assert.equal(agyBoth.apiKey.available, true);
   assert.equal(agyBoth.subscription.available, true);

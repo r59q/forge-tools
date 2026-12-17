@@ -1,24 +1,36 @@
 import { clientLabels } from "./client-status.js";
 import type { Client, ClientStatus } from "./client-status.js";
+import { provisionSubscriber, SubscriberProvisionError } from "./invite-api.js";
 import { SetupAPI, SetupError, setupDenied } from "./setup-api.js";
 import type { KeyAction, ProviderAction, SharedSource, SignInProgress } from "./setup-api.js";
+import type { SubscriberAccess } from "./setup-stepper.js";
 
 interface SetupScope {
   operator: string;
   subscriber?: string;
   machineId?: string;
+  bindSubscriber?: (token: string) => void;
 }
 
 /** Readiness, progress and feedback for a single client setup screen. */
 export interface SetupState {
   shared?: ClientStatus[];
   account: ClientStatus[];
+  hasSubscriber: boolean;
   subscriberVerified: boolean;
+  subscriberDenied: boolean;
+  provisionedToken?: string;
   active?: { client: Client; progress: SignInProgress };
   working?: string;
   feedbackClient?: Client;
   notice?: { title: string; tone: "pending" | "neutral" | "success" | "error" };
   error?: string;
+}
+
+/** Map setup state to the subscriber authorization state used by the stepper. */
+export function subscriberAccess(state?: Pick<SetupState, "subscriberVerified" | "subscriberDenied">): SubscriberAccess {
+  if (state?.subscriberVerified) return "verified";
+  return state?.subscriberDenied ? "denied" : "none";
 }
 
 const keyFeedback = {
@@ -43,14 +55,22 @@ const phases = {
 export class ClientSetupSession {
   private readonly scope = new AbortController();
   private readonly api: SetupAPI;
+  private subscriber?: string;
   private stepScope = new AbortController();
   private runId = 0;
-  private state: SetupState = { account: [], subscriberVerified: false };
+  private state: SetupState;
   private timer?: ReturnType<typeof setTimeout>;
   private poll?: AbortController;
 
   constructor(private readonly options: SetupScope, private readonly publish: (state: SetupState) => void) {
     this.api = new SetupAPI(options.operator, this.scope.signal, options.machineId);
+    this.subscriber = options.subscriber;
+    this.state = {
+      account: [],
+      hasSubscriber: Boolean(options.subscriber),
+      subscriberVerified: false,
+      subscriberDenied: false,
+    };
   }
 
   /** Abort this screen's requests and stop its polling timer. */
@@ -58,6 +78,8 @@ export class ClientSetupSession {
     this.scope.abort();
     this.stepScope.abort();
     this.stopPolling();
+    this.subscriber = undefined;
+    this.state = { ...this.state, provisionedToken: undefined };
   }
 
   /** Stop background sign-in polling and cancel in-flight step actions when navigating steps. */
@@ -110,9 +132,27 @@ export class ClientSetupSession {
     }, client);
   }
 
+  /** Provision and bind a subscriber when none is connected, then load account readiness. */
+  async ensureSubscriber(client: Client): Promise<void> {
+    if (this.pending || this.state.working || this.scope.signal.aborted) return;
+    if (this.subscriber && (this.state.subscriberVerified || this.state.subscriberDenied)) return;
+    const working = this.subscriber ? "Checking Forge subscriber…" : "Setting up Forge subscriber…";
+    await this.run(working, async signal => {
+      if (!this.subscriber) {
+        const scope = signal ? AbortSignal.any([signal, this.scope.signal]) : this.scope.signal;
+        const { subscriberToken } = await provisionSubscriber(this.options.operator, scope);
+        if (signal?.aborted || this.scope.signal.aborted) return;
+        this.subscriber = subscriberToken;
+        this.options.bindSubscriber?.(subscriberToken);
+        this.update({ hasSubscriber: true, provisionedToken: subscriberToken, subscriberDenied: false });
+      }
+      await this.load(signal);
+    }, client);
+  }
+
   /** Advance the provider flow for the verified subscriber or check its progress. */
   async native(client: Client, action?: ProviderAction): Promise<void> {
-    const { subscriber } = this.options;
+    const subscriber = this.subscriber;
     if (!subscriber || !this.state.subscriberVerified || this.state.working || this.scope.signal.aborted) return;
     if (this.pending && (this.state.active?.client !== client || action && action !== "cancel")) return;
     this.stopPolling();
@@ -132,18 +172,19 @@ export class ClientSetupSession {
   }
 
   private async load(signal?: AbortSignal): Promise<void> {
-    const { subscriber } = this.options;
-    let shared: ClientStatus[] = [];
+    const subscriber = this.subscriber;
+    let shared: ClientStatus[] | undefined;
     try {
       shared = await this.api.listing(undefined, signal);
       this.scope.signal.throwIfAborted();
       signal?.throwIfAborted();
       const account = subscriber ? await this.api.listing(subscriber, signal) : [];
       if (signal?.aborted) return;
-      this.update({ shared, account, subscriberVerified: Boolean(subscriber) });
+      this.update({ shared, account, subscriberVerified: Boolean(subscriber), subscriberDenied: false });
     } catch (error) {
       if (signal?.aborted) return;
-      this.update({ shared, account: [], subscriberVerified: false });
+      const denied = Boolean(subscriber && shared && setupDenied(error));
+      this.update({ shared: shared ?? [], account: [], subscriberVerified: false, subscriberDenied: denied });
       throw error;
     }
   }
@@ -208,7 +249,7 @@ export class ClientSetupSession {
 
   private nativeError(error: unknown, client: Client): void {
     if (setupDenied(error)) {
-      this.update({ active: undefined, notice: undefined, account: [], subscriberVerified: false });
+      this.update({ active: undefined, notice: undefined, account: [], subscriberVerified: false, subscriberDenied: true });
     }
     if (error instanceof SetupError && error.status === 501) {
       const canSaveKey = this.state.shared?.find(status => status.client === client)?.canSaveKey ?? false;
@@ -245,6 +286,11 @@ function signInUnavailable(client: Client, canSaveKey = false): string {
 }
 
 function errorMessage(error: unknown, keyAction: boolean): string {
+  if (error instanceof SubscriberProvisionError) {
+    if ([401, 403].includes(error.status)) return "Access denied. Check your management operator access.";
+    if (error.status === 503) return "Forge subscriber setup is unavailable right now. Try again.";
+    return "Could not set up a Forge subscriber. Try again.";
+  }
   if (setupDenied(error)) return "Access denied. Check your management operator or Forge subscriber access.";
   if (error instanceof SetupError && error.status === 501) {
     return "This deployment does not support that setup method. Refresh readiness and try again.";

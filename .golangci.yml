@@ -61,6 +61,23 @@ linters:
           deny:
             - pkg: "github.com/r59q/forge-tools/forge-environments"
               desc: tools must not depend on each other
+        users-no-other-tools:
+          list-mode: lax
+          files:
+            - "**/forge-users/**"
+          allow:
+            - "github.com/r59q/forge-tools/forge-users"
+            - "github.com/r59q/forge-tools/forge-core"
+          deny:
+            - pkg: "github.com/r59q/forge-tools/forge-"
+              desc: forge-users must not depend on any other tool
+        no-users-dependency:
+          files:
+            - "**/forge-*/**"
+            - "!**/forge-users/**"
+          deny:
+            - pkg: "github.com/r59q/forge-tools/forge-users"
+              desc: tools must not depend on each other
         library-no-transport:
           files:
             - "**/forge-*/library/**"
@@ -104,6 +121,8 @@ linters:
               desc: libraries must not import services
             - pkg: "github.com/r59q/forge-tools/forge-environments/service"
               desc: libraries must not import services
+            - pkg: "github.com/r59q/forge-tools/forge-users/service"
+              desc: libraries must not import services
         core-no-tools:
           files:
             - "**/forge-core/**"
@@ -140,6 +159,8 @@ linters:
               desc: forge-core must not depend on any tool
             - pkg: "github.com/r59q/forge-tools/forge-agents"
               desc: forge-core must not depend on any tool
+            - pkg: "github.com/r59q/forge-tools/forge-users"
+              desc: forge-core must not depend on any tool
         connector-no-tools:
           files:
             - "**/forge-connector/**"
@@ -173,6 +194,8 @@ linters:
             - pkg: "github.com/r59q/forge-tools/forge-evidence"
               desc: forge-connector knows no tool domain
             - pkg: "github.com/r59q/forge-tools/forge-agents"
+              desc: forge-connector knows no tool domain
+            - pkg: "github.com/r59q/forge-tools/forge-users"
               desc: forge-connector knows no tool domain
         actions-no-other-tools:
           files:

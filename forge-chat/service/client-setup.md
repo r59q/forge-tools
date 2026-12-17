@@ -4,7 +4,7 @@ SinterGuild sends these requests to Forge Chat. The public setup prefix is
 `/api/setup`. Chat operations keep their `/api/chat` prefix. Remove the
 prefix to get the Forge Chat REST path. Chat forwards provider setup to
 Forge Agents on the same REST paths. Chat verifies subscriber proofs locally
-and handles invites in its own registry.
+and handles direct enrollment and invites in its own registry.
 
 To select a machine, read `GET /api/setup/v1/chat-machines` and use
 `/api/setup/v1/chat-machines/{machineId}/clients` in place of
@@ -105,33 +105,56 @@ cannot supply the owner of the profile in a URL or request body.
 
 | Browser POST path | Browser bearer | JSON request | JSON response |
 | --- | --- | --- | --- |
+| `/api/setup/v1/subscribers` | Management operator | Empty, `{}` or `{"subscriberId":"…"}` | `{"subscriberId":"…","subscriberToken":"…"}` |
 | `/api/setup/v1/subscriber-invites` | Management operator | `{"subscriberId":"…"}` | `{"inviteCode":"…"}` |
 | `/api/setup/v1/subscriber-invites/redeem` | Management operator | `{"inviteCode":"…"}` | `{"subscriberToken":"…"}` |
 | `/api/chat/v1/subscriber-invites/redeem` | Chat | `{"inviteCode":"…"}` | `{"subscriberToken":"…"}` |
 
-Each POST takes exactly one nonempty string field. Creation requires the
-management operator bearer. Forge Chat accepts either bearer on its
-redemption route. Redemption needs no subscriber proof and always takes
-the stable ID from the invite. Both routes require same-origin browser
-requests and reject query strings.
+Direct provisioning (`POST /v1/subscribers` on Forge Chat) enrolls an
+immediately active subscriber in one step for an authenticated management
+operator. Omit `subscriberId` (send an empty body or `{}`) to generate a unique
+valid ID automatically, or provide an explicit nonempty `subscriberId`. The
+returned `subscriberToken` works immediately as `X-Forge-Subscriber-Token` for
+`?source=account`, native sign-in and account-backed agent requests.
 
-An invite reserves the ID for ten minutes. IDs are case-sensitive and use
-1–64 ASCII letters, numbers, underscores or hyphens. A legacy or enrolled
-ID, or one with an outstanding invite, returns `409 Conflict`. After expiry
-the operator can issue a fresh code for the same ID. Each invite can be
-redeemed once. The issued token works immediately as `X-Forge-Subscriber-Token`.
+Invite creation and redemption remain available for multi-subscriber delivery.
+Each invite POST takes exactly one nonempty string field (`subscriberId` or
+`inviteCode`). Direct provisioning and invite creation accept only the
+management operator bearer; missing, invalid, chat, delegation or duplicate
+`Authorization` headers are rejected. Forge Chat accepts either the chat or
+operator bearer on redemption. Redemption needs no subscriber proof and always
+takes the stable ID from the invite. Chat-only callers cannot provision
+subscribers or access another subscriber's account status, sign-in flow or
+account-backed agents without that subscriber's `X-Forge-Subscriber-Token`.
 
-Missing or invalid bearer authority returns `401 Unauthorized`. Cross-origin
-posts return `403 Forbidden`. Malformed bodies, invalid IDs, query strings,
-and unknown, expired or used codes return `400 Bad Request`. An unavailable
-registry returns `503 Service Unavailable`.
+All enrollment routes require same-origin browser requests and reject
+non-canonical paths, query strings and malformed or unexpected JSON fields.
+IDs are case-sensitive and use 1–64 ASCII letters, numbers, underscores or
+hyphens. An invite reserves its ID for ten minutes and can be redeemed once.
+Supplying a legacy or enrolled ID, or one with an unexpired invite, returns
+`409 Conflict`. After an invite expires, the operator can reissue an invite or
+directly enroll the same ID.
 
-Both successful responses use `200 OK` and `Cache-Control: no-store`. Copy
-the invite and share it privately with the intended subscriber. Save the
-subscriber token securely when it is returned. A used invite cannot recover
-the token. During enrollment, send secrets only in request and response bodies.
-Keep them out of URLs and logs. Forge Chat returns them only in successful
-enrollment responses and keeps them out of requests to Forge Agents.
+- `200 OK`: enrollment succeeded, with `Cache-Control: no-store` and
+  `Content-Type: application/json`.
+- `400 Bad Request`: malformed or unexpected body, invalid `subscriberId`,
+  query string, or unknown, expired or used invite code.
+- `401 Unauthorized`: missing, invalid, chat (on operator-only routes),
+  delegation or duplicate bearer authority.
+- `403 Forbidden`: cross-origin POST.
+- `404 Not Found`: non-canonical path.
+- `409 Conflict`: `subscriberId` matches a legacy, enrolled or unexpired
+  pending record.
+- `503 Service Unavailable`: subscriber registry is unavailable or storage
+  failed.
+
+Save the returned `subscriberToken` securely when it is issued; Forge Chat
+stores only its SHA-256 digest in `subscribers.db` and never returns it again.
+Copy invites and share them privately with the intended subscriber; a used
+invite cannot recover the token. Send and return enrollment secrets only in
+request and response JSON bodies. Keep them out of URLs, redirects, headers,
+error bodies and logs. Forge Chat never forwards subscriber tokens or invite
+codes to Forge Agents.
 
 ## Service authorization
 

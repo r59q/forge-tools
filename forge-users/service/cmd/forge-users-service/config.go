@@ -75,6 +75,7 @@ type rawFlags struct {
 	allowLoop    string
 }
 
+// jscpd:ignore-start - each service owns its CLI flag parsing via servicekit.Parse.
 func parse(args []string, getenv func(string) string, help io.Writer) (settings, error) {
 	var s settings
 	var raw rawFlags
@@ -100,6 +101,8 @@ func parse(args []string, getenv func(string) string, help io.Writer) (settings,
 
 	return s, nil
 }
+
+// jscpd:ignore-end
 
 func registerFlags(fs *flag.FlagSet, env servicekit.Env, s *settings, raw *rawFlags) {
 	fs.StringVar(&s.dataDir, "data-dir", env("DATA_DIR", defaultDataDir), "private SQLite state directory")

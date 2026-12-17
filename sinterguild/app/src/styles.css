@@ -93,8 +93,87 @@ body {
 .client-card h2 { font-size: 1.15rem; margin: 0; }
 .client-card p { margin: 0; }
 .client-key, .client-provider { display: grid; gap: .5rem; }
-.client-key { flex: 0 0 100%; }
+.client-key, .setup-full-row { flex: 0 0 100%; }
 .native-instruction { white-space: pre-wrap; }
+.setup-steps {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-wrap: wrap;
+  gap: .5rem;
+}
+.setup-step {
+  padding: .375rem .75rem;
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-control);
+  background: var(--color-card);
+  color: var(--color-muted-foreground);
+  font-size: .875rem;
+  font-weight: 600;
+}
+.setup-step[data-state="active"] {
+  border-color: var(--color-primary);
+  background: var(--color-accent);
+  color: var(--color-primary);
+}
+.setup-step[data-state="done"] {
+  color: var(--color-foreground);
+}
+.setup-step-section {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: .75rem;
+}
+.setup-step-section > h2 {
+  font-size: 1.25rem;
+  line-height: 1.25;
+  margin: 0;
+}
+.setup-card-header {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: .5rem;
+}
+.setup-card-header h3 {
+  font-size: 1.1rem;
+  margin: 0;
+}
+.setup-methods {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 17rem), 1fr));
+  gap: .75rem;
+}
+.setup-client-summary {
+  display: grid;
+  gap: .25rem;
+  color: var(--color-muted-foreground);
+}
+.setup-client-summary p, .setup-hint { margin: 0; }
+.setup-hint { color: var(--color-muted-foreground); }
+.native-sign-in-guide {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: .75rem;
+  padding: .75rem;
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-control);
+  background: var(--color-muted);
+}
+.verification-link {
+  display: inline-flex;
+  align-items: center;
+  min-height: 44px;
+  color: var(--color-primary);
+  font-weight: 600;
+  overflow-wrap: anywhere;
+}
+.setup-step-nav {
+  padding-top: .5rem;
+  border-top: 1px solid var(--color-border);
+}
 .machine-layout, .machine-stack {
   display: grid;
   grid-template-columns: minmax(0, 1fr);

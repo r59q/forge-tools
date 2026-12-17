@@ -49,7 +49,7 @@ function extractDeviceCode(tokens: string[]): string | undefined {
   if (cued) return cued;
   for (let i = 0; i < tokens.length; i += 1) {
     if (previousWord(tokens, i) === "profile") continue;
-    const candidate = cleanCodeToken(tokens[i]);
+    const candidate = cleanCodeToken(tokens[i] ?? "");
     if (candidate && shortDeviceCodePattern.test(candidate)) return candidate;
   }
   return undefined;
@@ -57,7 +57,7 @@ function extractDeviceCode(tokens: string[]): string | undefined {
 
 function findCuedCode(tokens: string[]): string | undefined {
   for (let i = 1; i < tokens.length; i += 1) {
-    const candidate = cleanCodeToken(tokens[i]);
+    const candidate = cleanCodeToken(tokens[i] ?? "");
     if (!candidate || !cueCodePattern.test(candidate)) continue;
     if (hasCodeCue(tokens, i)) return candidate;
   }
@@ -71,8 +71,8 @@ function hasCodeCue(tokens: string[], index: number): boolean {
 }
 
 function previousWord(tokens: string[], index: number): string {
-  if (index <= 0) return "";
-  return stripOuterPunctuation(tokens[index - 1]).toLowerCase();
+  const token = index > 0 ? tokens[index - 1] : undefined;
+  return token ? stripOuterPunctuation(token).toLowerCase() : "";
 }
 
 function cleanCodeToken(token: string): string | undefined {

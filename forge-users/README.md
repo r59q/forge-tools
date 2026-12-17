@@ -7,6 +7,9 @@ Forge-Tools deployments.
 - [Library](library/): standalone Go domain model, provider interface, and
   private SQLite store for users, roles, sessions, bootstrap, invites,
   allowlists, and OAuth/OIDC authorization flow state.
+- [Service](service/): standalone microservice exposing `UsersService` over
+  gRPC and REST (`/v1/...`) and hardened browser OAuth/OIDC, session cookie,
+  and admin HTTP routes (`/auth/...`).
 
 ## Tool boundary
 

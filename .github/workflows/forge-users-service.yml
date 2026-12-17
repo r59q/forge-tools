@@ -1,0 +1,64 @@
+name: forge-users-service
+
+on:
+  push:
+    branches: [master]
+    paths:
+      - forge-users/service/**
+      - forge-users/library/**
+      - forge-core/forgeapi/**
+      - forge-core/servicekit/**
+      - .dockerignore
+      - .github/workflows/forge-users-service.yml
+      - .golangci.yml
+      - buf.yaml
+      - buf.lock
+      - .github/workflows/reusable-*.yml
+  pull_request:
+    paths:
+      - forge-users/service/**
+      - forge-users/library/**
+      - forge-core/forgeapi/**
+      - forge-core/servicekit/**
+      - .dockerignore
+      - .github/workflows/forge-users-service.yml
+      - .golangci.yml
+      - buf.yaml
+      - buf.lock
+      - .github/workflows/reusable-*.yml
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    uses: ./.github/workflows/reusable-go.yml
+    with:
+      dir: forge-users/service
+
+  proto:
+    uses: ./.github/workflows/reusable-proto.yml
+    with:
+      dir: forge-users/service
+
+  # Pull requests build the image without pushing or registry access.
+  image:
+    if: github.event_name == 'pull_request'
+    needs: [test, proto]
+    uses: ./.github/workflows/reusable-docker.yml
+    with:
+      image: forge-users-service
+      dockerfile: forge-users/service/Dockerfile
+
+  deploy:
+    if: github.event_name != 'pull_request' && github.ref == 'refs/heads/master'
+    needs: [test, proto]
+    permissions:
+      contents: read
+      packages: write
+    uses: ./.github/workflows/reusable-docker.yml
+    with:
+      image: forge-users-service
+      dockerfile: forge-users/service/Dockerfile
+      push: true

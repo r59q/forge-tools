@@ -155,6 +155,61 @@ test("resetStep cancels in-flight step requests and stops pending sign-in pollin
   assert.equal(polls, 0);
 });
 
+test("ensureSubscriber provisions once, binds in workspace, and keeps 503 distinct from machine offline", async t => {
+  const original = globalThis.fetch;
+  t.after(() => { globalThis.fetch = original; });
+  const calls = [];
+  let provisionStatus = 503;
+  const issuedToken = "unit-provisioned-token";
+  globalThis.fetch = async (url, init) => {
+    const path = String(url);
+    const headers = new Headers(init?.headers);
+    calls.push([init?.method ?? "GET", path, headers.get("x-forge-subscriber-token")]);
+    if (path === "/api/setup/v1/subscribers") {
+      if (provisionStatus !== 200) return jsonResponse(provisionStatus, { message: "registry down" });
+      return jsonResponse(200, { subscriberId: "unit-sub-1", subscriberToken: issuedToken });
+    }
+    if (path.endsWith("/clients") || path.endsWith("/clients?source=account")) {
+      const account = path.includes("source=account");
+      return jsonResponse(200, { clients: [
+        status("codex", account ? "account" : "saved", "needs_setup", { canSignIn: true }),
+      ] });
+    }
+    throw new Error(`Unexpected fetch ${init?.method ?? "GET"} ${path}`);
+  };
+
+  const bound = [];
+  let latest;
+  const machineId = "a".repeat(32);
+  const session = new ClientSetupSession(
+    { operator: "op", machineId, bindSubscriber: token => bound.push(token) },
+    state => { latest = state; },
+  );
+  t.after(() => session.dispose());
+
+  await session.refresh();
+  assert.equal(calls.some(([, path]) => path.includes("source=account")), false);
+  assert.equal(latest.hasSubscriber, false);
+
+  await session.ensureSubscriber("codex");
+  assert.equal(latest.error, "Forge subscriber setup is unavailable right now. Try again.");
+  assert.equal(latest.shared.length, 1);
+  assert.deepEqual(bound, []);
+  assert.equal(calls.some(([, path]) => path.includes("source=account")), false);
+
+  provisionStatus = 200;
+  await session.ensureSubscriber("codex");
+  assert.deepEqual(bound, [issuedToken]);
+  assert.equal(latest.hasSubscriber, true);
+  assert.equal(latest.subscriberVerified, true);
+  assert.equal(latest.provisionedToken, issuedToken);
+  assert.equal(latest.error, undefined);
+
+  await session.ensureSubscriber("codex");
+  assert.equal(calls.filter(([, path]) => path === "/api/setup/v1/subscribers").length, 2);
+  assert.ok(calls.some(([, path, proof]) => path.endsWith("/clients?source=account") && proof === issuedToken));
+});
+
 function jsonResponse(statusCode, body) {
   return new Response(JSON.stringify(body), { status: statusCode, headers: { "Content-Type": "application/json" } });
 }

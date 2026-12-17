@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { chromium } from "playwright";
-import { chatToken, forgeToken, operatorToken, startFixture, subscriberToken, target } from "./fixture.mjs";
+import { chatToken, forgeToken, operatorToken, startFixture, target } from "./fixture.mjs";
 import { assertCopied, assertPrivate, observeURLs } from "./journey-enrollment.mjs";
 import { alphaId, betaId, deviceCode, machineChatFixture, sharedId } from "./machine-chat-fixture.mjs";
 
@@ -12,8 +12,9 @@ test("two paired Codex machines keep separate chats through reopening and reconn
   const operator = await browser.newContext({ hasTouch: true, permissions: ["clipboard-read", "clipboard-write"] });
   const { page, urls } = await openPage(operator, url);
   await openMachineSetup(page);
-  await pairMachine(page, chat, alphaId, "Build machine");
+  const provisionedToken = await pairMachine(page, chat, alphaId, "Build machine", { expectProvision: true });
   await pairMachine(page, chat, betaId, "Review machine", { retry: true });
+  assert.equal(chat.provisions.length, 1);
 
   await action(page, "Back to client setup").click();
   await action(page, "Continue to chat sign-in").click();
@@ -27,15 +28,15 @@ test("two paired Codex machines keep separate chats through reopening and reconn
 
   const fresh = await browser.newContext();
   assert.deepEqual(await fresh.storageState(), { cookies: [], origins: [] });
-  const reopenedBuild = await reopenChat(fresh, buildAddress, build, review);
-  const reopenedReview = await reopenChat(fresh, reviewAddress, review, build);
-  await reconnect(reopenedBuild.page, reopenedReview.page, chat, build, review);
+  const reopenedBuild = await reopenChat(fresh, buildAddress, build, review, provisionedToken);
+  const reopenedReview = await reopenChat(fresh, reviewAddress, review, build, provisionedToken);
+  await reconnect(reopenedBuild.page, reopenedReview.page, chat, build, review, provisionedToken);
   assert.equal(reopenedBuild.page.url(), buildAddress);
   assert.equal(reopenedReview.page.url(), reviewAddress);
   assert.deepEqual(chat.legacy.creates, []);
 
   const deviceCodes = [deviceCode(build.machine), deviceCode(review.machine)];
-  const secrets = [forgeToken, subscriberToken, ...chat.pairings.codes, ...deviceCodes];
+  const secrets = [forgeToken, provisionedToken, ...chat.pairings.codes, ...deviceCodes];
   await assertPrivate(page, urls, ...secrets);
   await assertPrivate(reopenedBuild.page, reopenedBuild.urls, ...secrets);
   await assertPrivate(reopenedReview.page, reopenedReview.urls, ...secrets);
@@ -46,11 +47,10 @@ async function openMachineSetup(page) {
   await signIn(page, "Access token", "Connect forge", forgeToken);
   await page.getByRole("checkbox", { name: new RegExp(target.path) }).check();
   await action(page, "Confirm selection").click();
-  await connectSubscriber(page);
   await action(page, "Add a machine").click();
 }
 
-async function pairMachine(page, chat, id, name, { retry = false } = {}) {
+async function pairMachine(page, chat, id, name, { retry = false, expectProvision = false } = {}) {
   await page.getByLabel("Machine name").fill(name);
   await page.getByRole("checkbox", { name: target.sourceId, exact: true }).check();
   await action(page, "Generate instructions").click();
@@ -74,8 +74,10 @@ async function pairMachine(page, chat, id, name, { retry = false } = {}) {
   assert.equal(await page.getByLabel("Enrollment code").count(), 0);
   await action(row, "Open client setup").click();
   await page.getByText(`Client readiness for ${name}`, { exact: true }).waitFor();
-  await approveCodex(page, chat.machines.get(id));
+  const token = await approveCodex(page, chat.machines.get(id), expectProvision);
   await action(page, "Back to machines").click();
+  assert.equal(await page.getByLabel("Forge subscriber token").count(), 0);
+  return token;
 }
 
 async function copySetup(page, chat, id) {
@@ -93,17 +95,25 @@ async function copySetup(page, chat, id) {
   return assertCopied(page, "Enrollment code", "Copy enrollment code", code);
 }
 
-async function approveCodex(page, machine) {
+async function approveCodex(page, machine, expectProvision) {
   const codex = page.getByRole("region", { name: "Codex", exact: true });
-  await codex.getByText("Account · Needs setup · Provider account", { exact: true }).waitFor();
+  if (!expectProvision) await codex.getByText("Account · Needs setup · Provider account", { exact: true }).waitFor();
   await action(codex, "Set up Codex").click();
   await action(page, "Use subscription").click();
+  let token;
+  if (expectProvision) {
+    token = await assertCopied(page, "Forge subscriber token", "Copy subscriber token", "fixture-subscriber-paired-subscriber-1");
+  } else {
+    await action(page, "Start provider sign-in").waitFor();
+    assert.equal(await page.getByLabel("Forge subscriber token").count(), 0);
+  }
   await action(page, "Start provider sign-in").click();
   await page.getByText(`Approve synthetic Codex device code ${deviceCode(machine)}.`, { exact: true }).waitFor();
   assert.equal(machine.signInStarted, true);
   machine.accountReady = true;
   await action(page, "Check sign-in").click();
   await page.getByText("Account · Ready · Provider account", { exact: true }).waitFor();
+  return token;
 }
 
 async function createChat(page, url, { id, machine, message }) {
@@ -137,13 +147,13 @@ async function answerQuestion(page, machine) {
   assert.deepEqual(machine.answers, [{ text: "Unit tests" }]);
 }
 
-async function reopenChat(context, address, { machine, message }, other) {
+async function reopenChat(context, address, { machine, message }, other, token) {
   const opened = await openPage(context, address);
   const { page } = opened;
   await signIn(page, "Chat service token", "Open chats", chatToken);
   await page.getByText("This chat is no longer available.", { exact: true }).waitFor();
   assert.equal(page.url(), address);
-  await connectSubscriber(page);
+  await connectSubscriber(page, token);
   await transcript(page, `Transcript from ${machine.worktree}`).waitFor();
   await transcript(page, message).waitFor();
   await transcript(page, `Reply from ${machine.worktree}`).waitFor();
@@ -153,7 +163,7 @@ async function reopenChat(context, address, { machine, message }, other) {
   return opened;
 }
 
-async function reconnect(buildPage, reviewPage, chat, build, review) {
+async function reconnect(buildPage, reviewPage, chat, build, review, token) {
   await transcript(buildPage, "Unit tests").waitFor();
   assert.equal(await transcript(reviewPage, "Unit tests").count(), 0);
   const cursor = build.machine.events.length;
@@ -176,7 +186,7 @@ async function reconnect(buildPage, reviewPage, chat, build, review) {
   assert.equal(await transcript(reviewPage, recovered).count(), 0);
   assert.ok(chat.requests.slice(requests).some(({ url, headers }) =>
     url === `/v1/chat-machines/${build.id}/agents/${sharedId}/stream?after=${cursor}`
-    && headers["x-forge-subscriber-token"] === subscriberToken));
+    && headers["x-forge-subscriber-token"] === token));
   const buildFollowUp = "Continue the build after reconnecting";
   await sendMessage(buildPage, buildFollowUp);
   await transcript(buildPage, buildFollowUp).waitFor();
@@ -197,9 +207,9 @@ async function openPage(context, address) {
   return { page, urls };
 }
 
-async function connectSubscriber(page) {
+async function connectSubscriber(page, token) {
   await action(page, "Connect Forge subscriber").click();
-  await signIn(page, "Forge subscriber token", "Connect subscriber", subscriberToken);
+  await signIn(page, "Forge subscriber token", "Connect subscriber", token);
   await action(page, "Disconnect Forge subscriber").waitFor();
 }
 

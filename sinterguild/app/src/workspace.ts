@@ -86,6 +86,9 @@ export class Workspace {
       openMachines: () => this.openMachines(operator, onboarding),
       createInvite: () => this.show({ view: "create-invite", operator, back: backToSetup }),
       connectSubscriber: () => this.subscriberSignIn(operator, "setup", backToSetup, machine?.machineId),
+      bindSubscriber: token => {
+        this.subscriber = token;
+      },
       disconnectSubscriber: () => {
         this.subscriber = undefined;
         backToSetup();

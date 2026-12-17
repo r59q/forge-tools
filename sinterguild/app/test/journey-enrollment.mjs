@@ -1,8 +1,13 @@
 import assert from "node:assert/strict";
 import { chatToken, invitesPath, operatorToken, redeemPath } from "./fixture.mjs";
 
+export async function selectSubscriberMenu(page, name) {
+  await action(page, "Subscriber access").tap();
+  await page.getByRole("menuitem", { name, exact: true }).tap();
+}
+
 export async function createInvite(page, subscriberId) {
-  await action(page, "Create subscriber invite").tap();
+  await selectSubscriberMenu(page, "Create subscriber invite");
   await page.getByLabel("Stable subscriber ID").fill(subscriberId);
   const { inviteCode } = await submitEnrollment(page, "Create invite", `/api/setup${invitesPath}`);
   const code = await assertCopied(page, "Invite code", "Copy invite code", inviteCode);
@@ -11,17 +16,21 @@ export async function createInvite(page, subscriberId) {
 }
 
 export async function redeemInvite(page, inviteCode, origin) {
-  await enterCode(page, inviteCode);
+  await enterCode(page, inviteCode, origin);
   const { subscriberToken } = await submitEnrollment(page, "Redeem invite", `/api/${origin}${redeemPath}`);
   const saved = await assertCopied(page, "Forge subscriber token", "Copy subscriber token", subscriberToken);
   await action(page, origin === "chat" ? "Continue to chats" : "Continue to client setup").tap();
-  await action(page, "Disconnect Forge subscriber").waitFor();
+  if (origin === "chat") {
+    await action(page, "Disconnect Forge subscriber").waitFor();
+  } else {
+    await action(page, "Subscriber access").waitFor();
+  }
   assert.equal(await page.getByLabel("Forge subscriber token").count(), 0);
   return saved;
 }
 
 export async function rejectUsedInvite(page, inviteCode, token) {
-  await enterCode(page, inviteCode);
+  await enterCode(page, inviteCode, "chat");
   const [response] = await Promise.all([
     page.waitForResponse(reply => new URL(reply.url()).pathname === `/api/chat${redeemPath}`),
     action(page, "Redeem invite").tap(),
@@ -57,8 +66,9 @@ export async function assertPrivate(page, urls, ...secrets) {
   }
 }
 
-async function enterCode(page, inviteCode) {
-  await action(page, "Connect Forge subscriber").tap();
+async function enterCode(page, inviteCode, origin) {
+  if (origin === "setup") await selectSubscriberMenu(page, "Connect Forge subscriber");
+  else await action(page, "Connect Forge subscriber").tap();
   await action(page, "Redeem invite").tap();
   await page.getByLabel("Invite code").fill(inviteCode);
 }
@@ -127,6 +137,13 @@ export async function reopenSetup(page) {
   await assertChatCannotOpenSetup(page);
   await signIn(page, "Management operator token", "Open client setup", operatorToken);
   await page.getByRole("heading", { name: "Set up agent clients" }).waitFor();
+}
+
+export async function reloadChats(page) {
+  await page.reload();
+  await signIn(page, "Chat service token", "Open chats", chatToken);
+  await page.getByText("No active chats.").waitFor();
+  await action(page, "Connect Forge subscriber").waitFor();
 }
 
 function enrollmentRequest(url, bearer, body) {

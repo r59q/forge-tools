@@ -1,6 +1,6 @@
-import { Alert, Button } from "@r59q/sinterguild-ui/source";
+import { Alert, Button, Menu } from "@r59q/sinterguild-ui/source";
 import { useEffect, useRef, useState } from "react";
-import { ClientSetupSession } from "./client-setup.js";
+import { ClientSetupSession, subscriberAccess } from "./client-setup.js";
 import type { SetupState } from "./client-setup.js";
 import { readyClients } from "./client-status.js";
 import type { Client } from "./client-status.js";
@@ -26,6 +26,7 @@ export interface SetupOptions {
   openMachines: () => void;
   createInvite: () => void;
   connectSubscriber: () => void;
+  bindSubscriber: (token: string) => void;
   disconnectSubscriber: () => void;
   changeOperator: () => void;
   back: () => void;
@@ -38,6 +39,7 @@ interface SetupUpdate {
 }
 
 interface ScopedStepper {
+  options: SetupOptions;
   scope: StepperScope;
   state: StepperState;
 }
@@ -57,12 +59,12 @@ export function ClientSetup({ options }: { options: SetupOptions }) {
   const [scopedStepper, setScopedStepper] = useState<ScopedStepper>();
 
   useEffect(() => {
-    const { operator, subscriber, machine } = options;
+    const { operator, subscriber, machine, bindSubscriber } = options;
     const effectScope: StepperScope = { operator, machineId: machine?.machineId, subscriber };
-    const session = new ClientSetupSession({ operator, subscriber, machineId: machine?.machineId }, state => {
+    const session = new ClientSetupSession({ operator, subscriber, machineId: machine?.machineId, bindSubscriber }, state => {
       setUpdate({ options, session, state });
       if (state.shared) {
-        setScopedStepper(prev => reconcileScopedStepper(prev, effectScope, state));
+        setScopedStepper(prev => reconcileScopedStepper(prev, options, effectScope, state));
       }
     });
     moveStepFocus.current = false;
@@ -73,7 +75,7 @@ export function ClientSetup({ options }: { options: SetupOptions }) {
 
   const current = update?.options === options ? update : undefined;
   const scope: StepperScope = { operator: options.operator, machineId: options.machine?.machineId, subscriber: options.subscriber };
-  const stepper = resolveStepper(scopedStepper, scope, current?.state);
+  const stepper = resolveStepper(scopedStepper, options, scope, current?.state);
 
   useEffect(() => {
     if (!moveStepFocus.current) return;
@@ -84,7 +86,10 @@ export function ClientSetup({ options }: { options: SetupOptions }) {
   function transition(next: StepperState) {
     current?.session.resetStep();
     moveStepFocus.current = true;
-    setScopedStepper({ scope, state: next });
+    setScopedStepper({ options, scope, state: next });
+    if (next.step === 3 && next.method === "subscription" && next.client) {
+      void current?.session.ensureSubscriber(next.client);
+    }
   }
 
   const inlineFeedback = hasInlineFeedback(stepper, current?.state);
@@ -110,9 +115,12 @@ export function ClientSetup({ options }: { options: SetupOptions }) {
             stepper={stepper}
             headingRef={stepHeading}
             onSelectClient={client => transition(selectClient(client, current.state.shared, current.state.account))}
-            onSelectMethod={method => transition(selectMethod(
-              stepper, method, current.state.shared, current.state.account, current.state.subscriberVerified,
-            ))}
+            onSelectMethod={method => {
+              const next = selectMethod(
+                stepper, method, current.state.shared, current.state.account, subscriberAccess(current.state),
+              );
+              if (next !== stepper) transition(next);
+            }}
             onBack={() => transition(stepBack(stepper))}
             onReset={() => transition(resetToClientSelection())}
           />
@@ -144,20 +152,27 @@ function stepState(step: SetupStep, active: SetupStep): "done" | "active" | "upc
   return step < active ? "done" : "upcoming";
 }
 
-function resolveStepper(scoped: ScopedStepper | undefined, scope: StepperScope, state?: SetupState): StepperState {
+function resolveStepper(
+  scoped: ScopedStepper | undefined,
+  options: SetupOptions,
+  scope: StepperScope,
+  state?: SetupState,
+): StepperState {
   if (!state?.shared) return initialStepperState();
-  const raw = scoped && !scopeChanged(scoped.scope, scope) ? scoped.state : initialStepperState();
-  return reconcileStepperState(raw, state.shared, state.account, state.subscriberVerified);
+  const sameSession = scoped && scoped.options === options && !scopeChanged(scoped.scope, scope);
+  const raw = sameSession ? scoped.state : initialStepperState();
+  return reconcileStepperState(raw, state.shared, state.account, subscriberAccess(state));
 }
 
 function reconcileScopedStepper(
   scoped: ScopedStepper | undefined,
+  options: SetupOptions,
   scope: StepperScope,
   state: SetupState,
 ): ScopedStepper | undefined {
-  if (!scoped || scopeChanged(scoped.scope, scope)) return scoped;
-  const next = reconcileStepperState(scoped.state, state.shared, state.account, state.subscriberVerified);
-  return next === scoped.state ? scoped : { scope: scoped.scope, state: next };
+  if (!scoped || scoped.options !== options || scopeChanged(scoped.scope, scope)) return scoped;
+  const next = reconcileStepperState(scoped.state, state.shared, state.account, subscriberAccess(state));
+  return next === scoped.state ? scoped : { ...scoped, state: next };
 }
 
 function hasInlineFeedback(stepper: StepperState, state?: SetupState): boolean {
@@ -197,7 +212,8 @@ function ActiveStep({ current, stepper, headingRef, onSelectClient, onSelectMeth
         client={client}
         shared={shared}
         account={account}
-        subscriberVerified={state.subscriberVerified}
+        subscriber={subscriberAccess(state)}
+        busy={Boolean(state.working)}
         onSelectMethod={onSelectMethod}
         onBack={onBack}
       />
@@ -210,6 +226,9 @@ function ActiveStep({ current, stepper, headingRef, onSelectClient, onSelectMeth
       method={stepper.method}
       shared={shared}
       account={account}
+      hasSubscriber={state.hasSubscriber}
+      subscriberVerified={state.subscriberVerified}
+      provisionedToken={state.provisionedToken}
       progress={state.active?.client === client ? state.active.progress : undefined}
       canEdit={state.active?.progress.phase !== "pending"}
       busy={Boolean(state.working)}
@@ -217,6 +236,7 @@ function ActiveStep({ current, stepper, headingRef, onSelectClient, onSelectMeth
       changeKey={(action, key) => void session.key(client, action, key)}
       changeSource={source => void session.source(client, source)}
       signIn={action => void session.native(client, action)}
+      retrySubscriber={() => void session.ensureSubscriber(client)}
       onBack={onBack}
       onReset={onReset}
     />
@@ -230,6 +250,13 @@ function SetupActions({ options, current }: { options: SetupOptions; current?: S
   const ready = state && readyClients(state.shared ?? [], state.account).length > 0;
   const busy = !state || Boolean(state.working);
   const pending = state?.active?.progress.phase === "pending";
+  const hasSubscriber = state?.hasSubscriber ?? Boolean(subscriber);
+  const subscriberActions = [
+    hasSubscriber
+      ? { id: "disconnect", label: "Disconnect Forge subscriber", onSelect: disconnectSubscriber }
+      : { id: "connect", label: "Connect Forge subscriber", onSelect: connectSubscriber },
+    { id: "invite", label: "Create subscriber invite", onSelect: createInvite },
+  ];
   return (
     <div className="setup-actions">
       {!machine && (
@@ -243,10 +270,7 @@ function SetupActions({ options, current }: { options: SetupOptions; current?: S
       >
         Refresh readiness
       </Button>
-      <Button variant="secondary" onClick={subscriber ? disconnectSubscriber : connectSubscriber}>
-        {subscriber ? "Disconnect Forge subscriber" : "Connect Forge subscriber"}
-      </Button>
-      <Button variant="secondary" onClick={createInvite}>Create subscriber invite</Button>
+      <Menu label="Subscriber access" actions={subscriberActions} />
       <Button variant="secondary" onClick={changeOperator}>Change operator token</Button>
     </div>
   );

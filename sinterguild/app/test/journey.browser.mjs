@@ -6,11 +6,11 @@ import { test } from "node:test";
 import { chromium } from "playwright";
 import {
   agentId, apiKey, chatToken, forgeToken, instruction, operatorToken, personal, replacementKey, reply, startFixture,
-  target,
+  subscribersPath, target,
 } from "./fixture.mjs";
 import {
-  assertChatCannotOpenSetup, assertEnrollment, assertPhoneLayout, assertPrivate, createInvite, observeURLs, openClientMethod, openEntry,
-  redeemInvite, rejectUsedInvite, reopenSetup, signIn,
+  assertChatCannotOpenSetup, assertCopied, assertEnrollment, assertPhoneLayout, assertPrivate, createInvite, observeURLs,
+  openClientMethod, openEntry, redeemInvite, rejectUsedInvite, reloadChats, reopenSetup, signIn,
 } from "./journey-enrollment.mjs";
 
 const phone = {
@@ -115,7 +115,7 @@ test("a saved connection survives an interrupted setup and repository listing ca
   assert.equal(management.attempts.length, 1);
 });
 
-test("a setup invite connects Codex sign-in and account billing", { timeout: 35_000 }, async t => {
+test("subscription setup auto-provisions a subscriber for Codex sign-in and account billing", { timeout: 35_000 }, async t => {
   const { url, chat } = await startFixture(t);
   const browser = await chromium.launch({ executablePath: phone.executablePath });
   t.after(() => browser.close());
@@ -124,15 +124,26 @@ test("a setup invite connects Codex sign-in and account billing", { timeout: 35_
   await signIn(page, "Management operator token", "Begin setup", operatorToken);
   await setUpRepositories(page);
 
-  const subscriberId = "setup-recipient";
-  const inviteCode = await createInvite(page, subscriberId);
-  const token = await redeemInvite(page, inviteCode, "setup");
-  assert.equal(token, "fixture-subscriber-setup-recipient");
+  assert.equal(await page.getByRole("button", { name: "Create subscriber invite", exact: true }).count(), 0);
+  assert.equal(await page.getByRole("button", { name: "Connect Forge subscriber", exact: true }).count(), 0);
+  await page.getByRole("button", { name: "Subscriber access", exact: true }).waitFor();
+  assert.ok(chat.requests.every(({ url: reqUrl }) => !reqUrl.includes("source=account")));
+
   Object.assign(chat.setup.shared.codex, { source: "environment", state: "ready", deploymentKey: true });
   await page.getByRole("button", { name: "Refresh readiness" }).tap();
   await clientCard(page, "Codex").getByText("Shared · Ready · Deployment API key").waitFor();
+
+  await openClientMethod(page, "Codex", "Use subscription");
+  const expectedToken = "fixture-subscriber-auto-subscriber-1";
+  const token = await assertCopied(page, "Forge subscriber token", "Copy subscriber token", expectedToken);
+  await assertPhoneLayout(
+    page,
+    page.getByLabel("Forge subscriber token"),
+    page.getByRole("button", { name: "Copy subscriber token", exact: true }),
+  );
   await completeNativeSignIn(page, chat);
   await page.getByRole("button", { name: "Continue to chat sign-in" }).tap();
+  assert.equal(await page.getByLabel("Forge subscriber token").count(), 0);
   await signIn(page, "Chat service token", "Open chats", chatToken);
   await startConversation(page, "Codex · Provider account", ["Codex · Deployment API key", "Codex · Provider account"]);
   assertCreated(chat, "codex", "account");
@@ -150,8 +161,10 @@ test("a setup invite connects Codex sign-in and account billing", { timeout: 35_
   await reloadChats(page);
   await page.getByRole("button", { name: "Connect Forge subscriber" }).tap();
   await reopenAccountChat(page, chat, token);
-  assertEnrollment(chat, subscriberId, inviteCode, "setup");
-  await assertPrivate(page, urls, inviteCode, token, forgeToken);
+  assert.deepEqual(chat.enrollment.requests, [
+    { url: subscribersPath, bearer: `Bearer ${operatorToken}`, body: {}, proof: undefined },
+  ]);
+  await assertPrivate(page, urls, token, forgeToken);
 });
 
 test("a chat recipient can redeem a copied invite and reconnect with the saved token", { timeout: 35_000 }, async t => {
@@ -195,13 +208,6 @@ test("a chat recipient can redeem a copied invite and reconnect with the saved t
   await assertPrivate(page, urls, inviteCode, token, forgeToken);
 });
 
-async function reloadChats(page) {
-  await page.reload();
-  await signIn(page, "Chat service token", "Open chats", chatToken);
-  await page.getByText("No active chats.").waitFor();
-  await page.getByRole("button", { name: "Connect Forge subscriber" }).waitFor();
-}
-
 async function reopenAccountChat(page, chat, token) {
   const requests = chat.requests.length;
   const mutations = chat.setup.mutations.length;
@@ -237,7 +243,7 @@ async function configureGemini(page) {
 
   await page.getByRole("button", { name: "Set up Codex", exact: true }).tap();
   await page.getByText("Deployment API key not configured", { exact: true }).waitFor();
-  await page.getByText("Connect a Forge subscriber to use provider account sign-in.").waitFor();
+  assert.ok(await page.getByRole("button", { name: "Use subscription", exact: true }).isEnabled());
   await page.getByRole("button", { name: "Back to clients", exact: true }).tap();
 
   const selectGemini = page.getByRole("button", { name: "Set up Gemini CLI", exact: true });
@@ -279,7 +285,6 @@ async function rejectStaleChoice(page, chat) {
 }
 
 async function completeNativeSignIn(page, chat) {
-  await openClientMethod(page, "Codex", "Use subscription");
   const retry = page.getByRole("button", { name: "Retry provider sign-in" });
   const check = page.getByRole("button", { name: "Check sign-in", exact: true });
   await page.getByRole("button", { name: "Start provider sign-in" }).tap();

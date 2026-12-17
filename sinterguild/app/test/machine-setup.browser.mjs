@@ -308,7 +308,7 @@ test("paired client setup can recover from denied subscriber access and a discon
   await page.getByRole("alert").getByText(/Access denied/).waitFor();
   await codex.getByText("Shared · Needs setup · Saved API key").waitFor();
   await action(codex, "Set up Codex").click();
-  await page.getByText("Connect a Forge subscriber to use provider account sign-in.").waitFor();
+  await page.getByText(/connected Forge subscriber was not accepted/).waitFor();
   assert.ok(await action(page, "Use subscription").isDisabled());
 
   online = false;

@@ -44,11 +44,17 @@ export function action(container, name) {
   return container.getByRole("button", { name, exact: true });
 }
 
-export async function connectSubscriber(page) {
-  await action(page, "Connect Forge subscriber").click();
+export async function connectSubscriber(page, origin = "setup") {
+  if (origin === "setup") {
+    await action(page, "Subscriber access").click();
+    await page.getByRole("menuitem", { name: "Connect Forge subscriber", exact: true }).click();
+  } else {
+    await action(page, "Connect Forge subscriber").click();
+  }
   await page.getByLabel("Forge subscriber token").fill(subscriberToken);
   await action(page, "Connect subscriber").click();
-  await action(page, "Disconnect Forge subscriber").waitFor();
+  if (origin === "setup") await action(page, "Subscriber access").waitFor();
+  else await action(page, "Disconnect Forge subscriber").waitFor();
 }
 
 export async function assertCopy(page, label, name, value) {

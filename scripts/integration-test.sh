@@ -97,10 +97,20 @@ for client_name in agy claude codex gemini; do
 done
 echo "ok: SinterGuild operator setup and chat authorization"
 
-# Exercise enrollment authorization without issuing an invite or contacting a provider.
+# Exercise enrollment authorization without creating subscribers, issuing invites, or contacting a provider.
+setup_subscribers="$sinterguild_url/api/setup/v1/subscribers"
 setup_invites="$sinterguild_url/api/setup/v1/subscriber-invites"
 chat_redeem="$sinterguild_url/api/chat/v1/subscriber-invites/redeem"
 invalid_subscriber='{"subscriberId":"invalid/id"}'
+[ "$(curl -sS -o /dev/null -w '%{http_code}' -H "Authorization: Bearer $chat_token" \
+  -H "Origin: $sinterguild_url" -H 'Content-Type: application/json' -d "$invalid_subscriber" "$setup_subscribers")" = 401 ] ||
+  fail "SinterGuild accepted chat authority for subscriber provisioning"
+[ "$(curl -sS -o /dev/null -w '%{http_code}' -H "Authorization: Bearer $token" \
+  -H "Origin: $sinterguild_url" -H 'Content-Type: application/json' -d "$invalid_subscriber" "$setup_subscribers")" = 400 ] ||
+  fail "SinterGuild operator subscriber provisioning validation"
+[ "$(curl -sS -o /dev/null -w '%{http_code}' -H "Authorization: Bearer $chat_token" \
+  -H "Origin: $sinterguild_url" -H 'Content-Type: application/json' -d '{}' "$sinterguild_url/api/chat/v1/subscribers")" = 404 ] ||
+  fail "SinterGuild exposed subscriber provisioning under chat prefix"
 [ "$(curl -sS -o /dev/null -w '%{http_code}' -H "Authorization: Bearer $chat_token" \
   -H "Origin: $sinterguild_url" -H 'Content-Type: application/json' -d "$invalid_subscriber" "$setup_invites")" = 401 ] ||
   fail "SinterGuild accepted chat authority for invite creation"

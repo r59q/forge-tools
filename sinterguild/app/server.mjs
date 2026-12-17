@@ -24,11 +24,12 @@ const machines = "/api/setup/v1/machines";
 const machinePath = new RegExp(`^${machines}/[0-9a-f]{32}$`);
 const retryMachine = new RegExp(`^${machines}/[0-9a-f]{32}/retry$`);
 const exchange = "/v1/machine-enrollments/exchange";
+const subscribers = "/v1/subscribers";
 const invites = "/v1/subscriber-invites";
 const redeemInvite = `${invites}/redeem`;
 const chatPrefixes = [
   ["/api/chat/", chatRoutes, [redeemInvite]],
-  ["/api/setup/", setupRoutes, [invites, redeemInvite]],
+  ["/api/setup/", setupRoutes, [subscribers, invites, redeemInvite]],
 ];
 
 /** Serve SinterGuild and forward its API calls to the two configured services. */

@@ -20,6 +20,7 @@ modules:
   - path: forge-reactor/service/proto
   - path: forge-search/service/proto
   - path: forge-symbols/service/proto
+  - path: forge-users/service/proto
 
 deps:
   - buf.build/googleapis/googleapis

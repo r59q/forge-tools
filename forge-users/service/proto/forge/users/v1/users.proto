@@ -1,0 +1,432 @@
+syntax = "proto3";
+package forge.users.v1;
+
+import "google/api/annotations.proto";
+import "google/protobuf/duration.proto";
+import "google/protobuf/timestamp.proto";
+
+option go_package = "github.com/r59q/forge-tools/forge-users/service/userspb";
+
+// UsersService provides service-to-service session verification and user,
+// role, session, invite, allowlist, and linked-identity management.
+// All RPCs require the FORGE_USERS_TOKEN bearer credential.
+service UsersService {
+  // ResolveSession validates an opaque session token and returns the active
+  // user and session metadata, or UNAUTHENTICATED if invalid, expired,
+  // revoked, or belonging to a disabled user.
+  rpc ResolveSession(ResolveSessionRequest) returns (ResolveSessionResponse) {
+    option (google.api.http) = {
+      post: "/v1/sessions:resolve"
+      body: "*"
+    };
+  }
+
+  // GetAuthStatus reports whether first-admin bootstrap is required and lists
+  // configured external login providers.
+  rpc GetAuthStatus(GetAuthStatusRequest) returns (GetAuthStatusResponse) {
+    option (google.api.http) = {get: "/v1/auth/status"};
+  }
+
+  // ListUsers lists all user accounts ordered by creation time.
+  rpc ListUsers(ListUsersRequest) returns (ListUsersResponse) {
+    option (google.api.http) = {get: "/v1/users"};
+  }
+
+  // GetUser returns a single user account by its immutable user ID.
+  rpc GetUser(GetUserRequest) returns (GetUserResponse) {
+    option (google.api.http) = {get: "/v1/users/{user_id}"};
+  }
+
+  // UpdateUserRole updates a user's role ("admin" or "member"), refusing to
+  // demote the last active admin.
+  rpc UpdateUserRole(UpdateUserRoleRequest) returns (UpdateUserRoleResponse) {
+    option (google.api.http) = {
+      patch: "/v1/users/{user_id}/role"
+      body: "*"
+    };
+  }
+
+  // DisableUser disables a user account and revokes all active sessions.
+  // Refuses to disable the last active admin.
+  rpc DisableUser(DisableUserRequest) returns (DisableUserResponse) {
+    option (google.api.http) = {
+      post: "/v1/users/{user_id}:disable"
+      body: "*"
+    };
+  }
+
+  // EnableUser re-enables a disabled user account.
+  rpc EnableUser(EnableUserRequest) returns (EnableUserResponse) {
+    option (google.api.http) = {
+      post: "/v1/users/{user_id}:enable"
+      body: "*"
+    };
+  }
+
+  // ListUserSessions lists active sessions for a user account.
+  rpc ListUserSessions(ListUserSessionsRequest) returns (ListUserSessionsResponse) {
+    option (google.api.http) = {get: "/v1/users/{user_id}/sessions"};
+  }
+
+  // RevokeSession revokes a single session by its non-secret session ID.
+  rpc RevokeSession(RevokeSessionRequest) returns (RevokeSessionResponse) {
+    option (google.api.http) = {delete: "/v1/sessions/{session_id}"};
+  }
+
+  // RevokeUserSessions revokes all active sessions for a user account.
+  rpc RevokeUserSessions(RevokeUserSessionsRequest) returns (RevokeUserSessionsResponse) {
+    option (google.api.http) = {
+      post: "/v1/users/{user_id}/sessions:revoke"
+      body: "*"
+    };
+  }
+
+  // ListIdentities lists external identities linked to a user account.
+  rpc ListIdentities(ListIdentitiesRequest) returns (ListIdentitiesResponse) {
+    option (google.api.http) = {get: "/v1/users/{user_id}/identities"};
+  }
+
+  // GetUserByIdentity resolves the local user and linked identity mapped to
+  // an immutable (provider_id, subject) pair.
+  rpc GetUserByIdentity(GetUserByIdentityRequest) returns (GetUserByIdentityResponse) {
+    option (google.api.http) = {
+      post: "/v1/identities:lookup"
+      body: "*"
+    };
+  }
+
+  // LinkIdentity attaches an additional verified external identity to an
+  // existing active user account.
+  rpc LinkIdentity(LinkIdentityRequest) returns (LinkIdentityResponse) {
+    option (google.api.http) = {
+      post: "/v1/users/{user_id}/identities"
+      body: "*"
+    };
+  }
+
+  // UnlinkIdentity removes an external identity from a user account while
+  // preventing removal of the user's last remaining external identity.
+  rpc UnlinkIdentity(UnlinkIdentityRequest) returns (UnlinkIdentityResponse) {
+    option (google.api.http) = {
+      post: "/v1/users/{user_id}/identities:unlink"
+      body: "*"
+    };
+  }
+
+  // CreateInvite creates a single-use, expiring, role-scoped registration
+  // invite and returns its one-time plaintext token.
+  rpc CreateInvite(CreateInviteRequest) returns (CreateInviteResponse) {
+    option (google.api.http) = {
+      post: "/v1/invites"
+      body: "*"
+    };
+  }
+
+  // ListInvites returns invite metadata ordered by creation time descending.
+  rpc ListInvites(ListInvitesRequest) returns (ListInvitesResponse) {
+    option (google.api.http) = {get: "/v1/invites"};
+  }
+
+  // RevokeInvite revokes an unused invite by its non-secret invite ID.
+  rpc RevokeInvite(RevokeInviteRequest) returns (RevokeInviteResponse) {
+    option (google.api.http) = {delete: "/v1/invites/{invite_id}"};
+  }
+
+  // AddAllowlistEntry pre-approves an immutable (provider_id, subject) pair
+  // for automatic account provisioning on login.
+  rpc AddAllowlistEntry(AddAllowlistEntryRequest) returns (AddAllowlistEntryResponse) {
+    option (google.api.http) = {
+      post: "/v1/allowlist"
+      body: "*"
+    };
+  }
+
+  // ListAllowlist returns all configured allowlist entries.
+  rpc ListAllowlist(ListAllowlistRequest) returns (ListAllowlistResponse) {
+    option (google.api.http) = {get: "/v1/allowlist"};
+  }
+
+  // RemoveAllowlistEntry deletes an allowlist entry by its ID.
+  rpc RemoveAllowlistEntry(RemoveAllowlistEntryRequest) returns (RemoveAllowlistEntryResponse) {
+    option (google.api.http) = {delete: "/v1/allowlist/{entry_id}"};
+  }
+}
+
+// ProviderInfo describes a configured external identity provider.
+message ProviderInfo {
+  string id = 1;
+  string kind = 2;
+  string display_name = 3;
+}
+
+// User represents a local user account with an immutable opaque user ID.
+// Role is "admin" or "member". Status is "active" or "disabled".
+message User {
+  string id = 1;
+  string role = 2;
+  string status = 3;
+  string display_name = 4;
+  string login = 5;
+  string email = 6;
+  google.protobuf.Timestamp created_at = 7;
+  google.protobuf.Timestamp updated_at = 8;
+}
+
+// Session holds non-secret metadata for an issued browser or API session.
+message Session {
+  string id = 1;
+  string user_id = 2;
+  google.protobuf.Timestamp created_at = 3;
+  google.protobuf.Timestamp expires_at = 4;
+  google.protobuf.Timestamp revoked_at = 5;
+}
+
+// ExternalIdentity describes an external provider identity to link to a user.
+message ExternalIdentity {
+  string provider_id = 1;
+  string subject = 2;
+  string issuer = 3;
+  string display_name = 4;
+  string login = 5;
+  string email = 6;
+}
+
+// LinkedIdentity records an external identity mapped to a local user account.
+message LinkedIdentity {
+  string id = 1;
+  string user_id = 2;
+  string provider_id = 3;
+  string subject = 4;
+  string issuer = 5;
+  string display_name = 6;
+  string login = 7;
+  string email = 8;
+  google.protobuf.Timestamp linked_at = 9;
+  google.protobuf.Timestamp last_login_at = 10;
+}
+
+// Invite holds non-secret metadata for a single-use registration invite.
+message Invite {
+  string id = 1;
+  string role = 2;
+  string note = 3;
+  string created_by = 4;
+  google.protobuf.Timestamp created_at = 5;
+  google.protobuf.Timestamp expires_at = 6;
+  google.protobuf.Timestamp used_at = 7;
+  string used_by_user_id = 8;
+  google.protobuf.Timestamp revoked_at = 9;
+}
+
+// AllowlistEntry pre-approves an immutable external identity for login.
+message AllowlistEntry {
+  string id = 1;
+  string provider_id = 2;
+  string subject = 3;
+  string issuer = 4;
+  string role = 5;
+  string note = 6;
+  string created_by = 7;
+  google.protobuf.Timestamp created_at = 8;
+}
+
+// ResolveSessionRequest supplies an opaque session token to verify.
+message ResolveSessionRequest {
+  string token = 1;
+}
+
+// ResolveSessionResponse returns the live active user and session metadata.
+message ResolveSessionResponse {
+  User user = 1;
+  Session session = 2;
+}
+
+// GetAuthStatusRequest requests current bootstrap and provider metadata.
+message GetAuthStatusRequest {}
+
+// GetAuthStatusResponse reports bootstrap state and configured login providers.
+message GetAuthStatusResponse {
+  bool bootstrap_required = 1;
+  repeated ProviderInfo providers = 2;
+}
+
+// ListUsersRequest lists all user accounts.
+message ListUsersRequest {}
+
+// ListUsersResponse returns all user accounts in creation order.
+message ListUsersResponse {
+  repeated User users = 1;
+}
+
+// GetUserRequest selects a user account by ID.
+message GetUserRequest {
+  string user_id = 1;
+}
+
+// GetUserResponse returns the requested user account.
+message GetUserResponse {
+  User user = 1;
+}
+
+// UpdateUserRoleRequest changes a user's role ("admin" or "member").
+message UpdateUserRoleRequest {
+  string user_id = 1;
+  string role = 2;
+}
+
+// UpdateUserRoleResponse returns the updated user account.
+message UpdateUserRoleResponse {
+  User user = 1;
+}
+
+// DisableUserRequest selects a user account to disable.
+message DisableUserRequest {
+  string user_id = 1;
+}
+
+// DisableUserResponse returns the disabled user account.
+message DisableUserResponse {
+  User user = 1;
+}
+
+// EnableUserRequest selects a user account to re-enable.
+message EnableUserRequest {
+  string user_id = 1;
+}
+
+// EnableUserResponse returns the enabled user account.
+message EnableUserResponse {
+  User user = 1;
+}
+
+// ListUserSessionsRequest selects the user whose active sessions are listed.
+message ListUserSessionsRequest {
+  string user_id = 1;
+}
+
+// ListUserSessionsResponse returns active session metadata for the user.
+message ListUserSessionsResponse {
+  repeated Session sessions = 1;
+}
+
+// RevokeSessionRequest selects a session to revoke by session ID.
+message RevokeSessionRequest {
+  string session_id = 1;
+}
+
+// RevokeSessionResponse reports successful session revocation.
+message RevokeSessionResponse {}
+
+// RevokeUserSessionsRequest selects a user whose sessions will be revoked.
+message RevokeUserSessionsRequest {
+  string user_id = 1;
+}
+
+// RevokeUserSessionsResponse reports how many active sessions were revoked.
+message RevokeUserSessionsResponse {
+  int64 revoked_count = 1;
+}
+
+// ListIdentitiesRequest selects a user whose linked identities are listed.
+message ListIdentitiesRequest {
+  string user_id = 1;
+}
+
+// ListIdentitiesResponse returns the user's linked external identities.
+message ListIdentitiesResponse {
+  repeated LinkedIdentity identities = 1;
+}
+
+// GetUserByIdentityRequest looks up a user by (provider_id, subject).
+message GetUserByIdentityRequest {
+  string provider_id = 1;
+  string subject = 2;
+}
+
+// GetUserByIdentityResponse returns the resolved user and linked identity.
+message GetUserByIdentityResponse {
+  User user = 1;
+  LinkedIdentity identity = 2;
+}
+
+// LinkIdentityRequest attaches an external identity to an existing user.
+message LinkIdentityRequest {
+  string user_id = 1;
+  ExternalIdentity identity = 2;
+}
+
+// LinkIdentityResponse returns the newly linked external identity.
+message LinkIdentityResponse {
+  LinkedIdentity identity = 1;
+}
+
+// UnlinkIdentityRequest removes an external identity from a user account.
+message UnlinkIdentityRequest {
+  string user_id = 1;
+  string provider_id = 2;
+  string subject = 3;
+}
+
+// UnlinkIdentityResponse reports successful unlinking.
+message UnlinkIdentityResponse {}
+
+// CreateInviteRequest creates a single-use, role-scoped registration invite.
+message CreateInviteRequest {
+  string role = 1;
+  google.protobuf.Duration ttl = 2;
+  string note = 3;
+  string created_by = 4;
+}
+
+// CreateInviteResponse returns the invite metadata and one-time plaintext token.
+message CreateInviteResponse {
+  Invite invite = 1;
+  string token = 2;
+}
+
+// ListInvitesRequest lists all invites.
+message ListInvitesRequest {}
+
+// ListInvitesResponse returns invite metadata without secret token hashes.
+message ListInvitesResponse {
+  repeated Invite invites = 1;
+}
+
+// RevokeInviteRequest selects an unused invite to revoke by ID.
+message RevokeInviteRequest {
+  string invite_id = 1;
+}
+
+// RevokeInviteResponse reports successful invite revocation.
+message RevokeInviteResponse {}
+
+// AddAllowlistEntryRequest pre-approves an external identity for login.
+message AddAllowlistEntryRequest {
+  string provider_id = 1;
+  string subject = 2;
+  string issuer = 3;
+  string role = 4;
+  string note = 5;
+  string created_by = 6;
+}
+
+// AddAllowlistEntryResponse returns the newly created allowlist entry.
+message AddAllowlistEntryResponse {
+  AllowlistEntry entry = 1;
+}
+
+// ListAllowlistRequest lists all allowlist entries.
+message ListAllowlistRequest {}
+
+// ListAllowlistResponse returns all configured allowlist entries.
+message ListAllowlistResponse {
+  repeated AllowlistEntry entries = 1;
+}
+
+// RemoveAllowlistEntryRequest selects an allowlist entry to delete by ID.
+message RemoveAllowlistEntryRequest {
+  string entry_id = 1;
+}
+
+// RemoveAllowlistEntryResponse reports successful deletion.
+message RemoveAllowlistEntryResponse {}

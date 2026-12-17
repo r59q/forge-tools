@@ -1,6 +1,6 @@
 // Command forge-agents-service runs headless agent sessions over the
-// Claude Code, Codex and Gemini CLIs, over REST and gRPC. Agents work in
-// scratch directories, allowed paths, or forge-checkouts worktrees.
+// Antigravity, Claude Code, Codex and Gemini CLIs, over REST and gRPC. Agents
+// work in scratch directories, allowed paths, or forge-checkouts worktrees.
 package main
 
 import (
@@ -89,7 +89,7 @@ func parse(args []string, getenv func(string) string, help io.Writer) (settings,
 		fs.StringVar(&f.codexDeviceAuth, "codex-device-auth", env("CODEX_DEVICE_AUTH", "false"), "enable Codex device sign-in")
 		fs.StringVar(&s.geminiSettings, "gemini-settings-file", env("GEMINI_SETTINGS_FILE", defaultGeminiSettings),
 			"root-owned Gemini CLI settings template")
-		for _, name := range []string{"claude", "codex", "gemini"} {
+		for _, name := range []string{"agy", "claude", "codex", "gemini"} {
 			f.paths[name] = fs.String(name+"-path", env(strings.ToUpper(name)+"_PATH", name), name+" binary, a path or a name in PATH")
 		}
 		fs.StringVar(&f.roots, "path-roots", env("PATH_ROOTS", ""),
@@ -157,7 +157,7 @@ func clientsOf(list string, paths map[string]*string) (map[string]string, error)
 	for name := range strings.SplitSeq(list, ",") {
 		name = strings.TrimSpace(name)
 		if _, ok := registrations[name]; !ok {
-			return nil, errors.New("invalid clients: each must be claude, codex or gemini")
+			return nil, errors.New("invalid clients: each must be agy, claude, codex or gemini")
 		}
 		if *paths[name] == "" {
 			return nil, fmt.Errorf("invalid %s-path", name)

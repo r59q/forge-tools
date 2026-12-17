@@ -6,6 +6,7 @@ import (
 	"path/filepath"
 
 	"github.com/r59q/forge-tools/forge-agents/library/adapter"
+	"github.com/r59q/forge-tools/forge-agents/library/adapter/agy"
 	"github.com/r59q/forge-tools/forge-agents/library/adapter/claude"
 	"github.com/r59q/forge-tools/forge-agents/library/adapter/codex"
 	"github.com/r59q/forge-tools/forge-agents/library/adapter/gemini"
@@ -24,6 +25,7 @@ const defaultGeminiSettings = gemini.DefaultSettingsPath
 //
 //nolint:gochecknoglobals // a fixed table of supported clients.
 var registrations = map[string]registration{
+	agy.Name:    {adapter: agy.Adapter{}, setup: credential.Client{KeyEnv: agy.KeyEnv}},
 	claude.Name: {adapter: claude.Adapter{}, setup: credential.Client{KeyEnv: "ANTHROPIC_API_KEY", AdapterEnv: []string{"MCP_TOOL_TIMEOUT"}}},
 	codex.Name:  {adapter: codex.Adapter{}, setup: credential.Client{KeyEnv: "OPENAI_API_KEY", AdapterEnv: []string{codex.TokenEnv}}},
 	gemini.Name: {
@@ -46,6 +48,8 @@ func (s settings) credentials(ctx context.Context, dir string, resolved map[stri
 		reg := registrations[name]
 		setup := reg.setup
 		switch name {
+		case agy.Name:
+			setup.Provider = agy.NewProvider()
 		case claude.Name:
 			p := claude.NewProvider(client.Path, s.clientEnv())
 			setup.Provider = p

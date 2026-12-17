@@ -217,7 +217,10 @@ func TestGatewayMachinesRESTAndGRPC(t *testing.T) {
 			t.Fatalf("gRPC ListChatMachines member = %v", err)
 		}
 		for _, err := range []error{
-			func() error { _, e := f.machines.CreateMachine(memberCtx, &pb.CreateMachineRequest{Name: "No"}); return e }(),
+			func() error {
+				_, e := f.machines.CreateMachine(memberCtx, &pb.CreateMachineRequest{Name: "No"})
+				return e
+			}(),
 			func() error { _, e := f.machines.ListMachines(memberCtx, &pb.ListMachinesRequest{}); return e }(),
 			func() error {
 				_, e := f.machines.RetryMachineEnrollment(memberCtx, &pb.RetryMachineEnrollmentRequest{MachineId: enrolled.MachineId})

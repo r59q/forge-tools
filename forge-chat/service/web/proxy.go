@@ -22,9 +22,9 @@ type AgentProxy struct {
 	// CheckoutConnections returns the approved checkout connection IDs for a paired machine.
 	CheckoutConnections func(ctx context.Context, id string) ([]string, error)
 	target              *url.URL
-	token    forgeauth.Credentials
-	timeout  time.Duration
-	stream   time.Duration
+	token               forgeauth.Credentials
+	timeout             time.Duration
+	stream              time.Duration
 }
 
 // NewAgentProxy configures forwarding with the server-side forge-agents token.
@@ -91,7 +91,13 @@ func (p *AgentProxy) serve(w http.ResponseWriter, r *http.Request, mode access) 
 		forwardSetup(w, out, transport)
 		return
 	}
-	forwardAgents(w, out, transport, p.checkoutResponse(ctx, machine, checkoutSource))
+	modify := publicResponse
+	if checkoutSource != "" {
+		modify = func(resp *http.Response) error {
+			return p.modifyAgentResponse(ctx, machine, checkoutSource, resp)
+		}
+	}
+	forwardAgents(w, out, transport, modify)
 }
 
 func forwardAgents(w http.ResponseWriter, out *http.Request, transport http.RoundTripper, modify func(*http.Response) error) {

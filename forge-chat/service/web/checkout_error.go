@@ -47,27 +47,23 @@ func (p *AgentProxy) readCheckoutSource(r *http.Request, machine string) (string
 	return create.Workspace.Repository.Source, 0, true
 }
 
-func (p *AgentProxy) checkoutResponse(ctx context.Context, machine, source string) func(*http.Response) error {
-	if source == "" || p.CheckoutConnections == nil {
-		return publicResponse
+func (p *AgentProxy) modifyAgentResponse(ctx context.Context, machine, source string, r *http.Response) error {
+	if err := publicResponse(r); err != nil {
+		return err
 	}
-	return func(r *http.Response) error {
-		if err := publicResponse(r); err != nil {
-			return err
-		}
-		if r.StatusCode != http.StatusBadRequest && r.StatusCode != http.StatusNotFound {
-			return nil
-		}
-		code := p.checkoutErrorCode(ctx, machine, source)
-		if code == "" {
-			return nil
-		}
-		payload := `{"code":"` + code + `"}`
-		r.Header.Set("Content-Type", "application/json")
-		r.Body = io.NopCloser(strings.NewReader(payload))
-		r.ContentLength = int64(len(payload))
+	if source == "" || p.CheckoutConnections == nil ||
+		r.StatusCode != http.StatusBadRequest && r.StatusCode != http.StatusNotFound {
 		return nil
 	}
+	code := p.checkoutErrorCode(ctx, machine, source)
+	if code == "" {
+		return nil
+	}
+	payload := `{"code":"` + code + `"}`
+	r.Header.Set("Content-Type", "application/json")
+	r.Body = io.NopCloser(strings.NewReader(payload))
+	r.ContentLength = int64(len(payload))
+	return nil
 }
 
 func (p *AgentProxy) checkoutErrorCode(ctx context.Context, machine, source string) string {

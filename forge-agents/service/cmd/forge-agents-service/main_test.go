@@ -51,9 +51,28 @@ func TestSettings(t *testing.T) {
 	s, err := parse(nil, noEnv, io.Discard)
 	if err != nil || s.GRPCAddress != "127.0.0.1:9106" || s.HTTPAddress != "127.0.0.1:8096" || s.Timeout != 30*time.Second ||
 		s.TokenEnv != "FORGE_AGENTS_TOKEN" || s.dataDirectory != "./agents-data" || len(s.clients) != 3 || s.clients["codex"] != "codex" ||
+		s.clients["agy"] != "" ||
 		s.roots != nil || s.checkouts != (checkoutSettings{}) || s.bounds.MaxAgents != 100 || s.bounds.MaxRunning != 4 ||
 		s.bounds.MaxEvents != 10000 || s.bounds.TurnTimeout != time.Hour || s.streamTimeout != 10*time.Minute || s.toolsListen != "127.0.0.1:0" {
 		t.Fatalf("defaults: %+v %v", s, err)
+	}
+
+	s, err = parse([]string{"--clients=agy", "--agy-path=/opt/agy", "--codex-path="}, noEnv, io.Discard)
+	if err != nil || len(s.clients) != 1 || s.clients["agy"] != "/opt/agy" {
+		t.Fatalf("agy alone: %+v %v", s.clients, err)
+	}
+
+	agyEnv := map[string]string{
+		"FORGE_AGENTS_CLIENTS":  "agy,codex",
+		"FORGE_AGENTS_AGY_PATH": "/opt/env-agy",
+	}
+	s, err = parse(nil, func(k string) string { return agyEnv[k] }, io.Discard)
+	if err != nil || len(s.clients) != 2 || s.clients["agy"] != "/opt/env-agy" || s.clients["codex"] != "codex" {
+		t.Fatalf("agy env: %+v %v", s.clients, err)
+	}
+	s, err = parse([]string{"--agy-path=/opt/flag-agy"}, func(k string) string { return agyEnv[k] }, io.Discard)
+	if err != nil || len(s.clients) != 2 || s.clients["agy"] != "/opt/flag-agy" {
+		t.Fatalf("agy flag override: %+v %v", s.clients, err)
 	}
 
 	env := map[string]string{
@@ -85,7 +104,9 @@ func TestSettings(t *testing.T) {
 	for _, args := range [][]string{
 		{"--unknown=secret-sentinel"},
 		{"--clients=secret-sentinel"},
+		{"--clients=agy,secret-sentinel"},
 		{"--clients="},
+		{"--clients=agy", "--agy-path="},
 		{"--codex-path="},
 		{"--path-roots=secret-sentinel"},
 		{"--path-roots=/a/../b"},
@@ -414,6 +435,9 @@ func TestRunRequiresTokensAndClients(t *testing.T) {
 		"service token":   func(*installation) { t.Setenv("FORGE_AGENTS_TOKEN", "") },
 		"checkouts token": func(*installation) { t.Setenv("FORGE_AGENTS_CHECKOUTS_TOKEN", "") },
 		"client binary":   func(e *installation) { e.args = append(e.args, "--codex-path=/nonexistent/secret-sentinel") },
+		"agy binary": func(e *installation) {
+			e.args = append(e.args, "--clients=agy", "--agy-path=/nonexistent/secret-sentinel")
+		},
 	} {
 		e := newInstallation(t)
 		change(&e)

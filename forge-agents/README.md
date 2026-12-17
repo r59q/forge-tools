@@ -1,7 +1,7 @@
 # Forge Agents
 
-Headless agent sessions over the Claude Code, Codex and Gemini CLIs. An
-agent is one conversation with one client CLI, run turn by turn in a
+Headless agent sessions over the Antigravity, Claude Code, Codex and Gemini
+CLIs. An agent is one conversation with one client CLI, run turn by turn in a
 workspace, with a durable transcript the same for every client.
 
 ## Layout
@@ -15,7 +15,7 @@ workspace, with a durable transcript the same for every client.
 
 ## Design
 
-- **One transcript for three clients.** Each adapter turns its client's
+- **One transcript for four clients.** Each adapter turns its client's
   JSON output into the same events: `message`, `tool_call`, `tool_result`,
   `input_request`, `input_answer`, `usage`, `error` and `result`, each with
   a sequence number, time and turn. The raw output is kept apart, per turn,
@@ -30,9 +30,9 @@ workspace, with a durable transcript the same for every client.
   expose the direct parent, root and depth.
 - **People answer questions.** A client asks through the `ask_user` tool,
   and Claude Code also asks for permissions; the agent waits in
-  `waiting_input` until the question is answered through the API. Codex and
-  Gemini CLI cannot pause for permission headlessly, so the policy decides
-  for them up front.
+  `waiting_input` until the question is answered through the API. Antigravity,
+  Codex and Gemini CLI cannot pause for permission headlessly, so the policy
+  decides for them up front.
 - **No forge access.** forge-agents never commits, pushes, opens pull
   requests or holds forge credentials. A checkout workspace is a
   forge-checkouts worktree; what happens to its changes is up to the

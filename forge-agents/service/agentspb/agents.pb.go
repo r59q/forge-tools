@@ -419,7 +419,7 @@ func (x *Limits) GetMaxEvents() int64 {
 type Agent struct {
 	state protoimpl.MessageState `protogen:"open.v1"`
 	Id    string                 `protobuf:"bytes,1,opt,name=id,proto3" json:"id,omitempty"`
-	// Client is claude, codex or gemini.
+	// Client is agy, claude, codex or gemini.
 	Client    string                 `protobuf:"bytes,2,opt,name=client,proto3" json:"client,omitempty"`
 	Model     string                 `protobuf:"bytes,3,opt,name=model,proto3" json:"model,omitempty"`
 	Effort    string                 `protobuf:"bytes,4,opt,name=effort,proto3" json:"effort,omitempty"`

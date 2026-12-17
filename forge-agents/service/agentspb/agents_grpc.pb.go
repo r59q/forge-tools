@@ -45,9 +45,9 @@ const (
 //
 // For semantics around ctx use and closing/ending streaming RPCs, please refer to https://pkg.go.dev/google.golang.org/grpc/?tab=doc#ClientConn.NewStream.
 //
-// AgentsService runs headless sessions of the Claude Code, Codex and Gemini
-// CLIs. All RPCs require a bearer. Only the dedicated gateway bearer may
-// assert x-forge-operator (true) and x-forge-subscriber (stable subject ID).
+// AgentsService runs headless sessions of the Antigravity, Claude Code, Codex
+// and Gemini CLIs. All RPCs require a bearer. Only the dedicated gateway bearer
+// may assert x-forge-operator (true) and x-forge-subscriber (stable subject ID).
 // Key and source operations require operator authority. Native sign-in
 // requires both assertions. Account-backed agents require their subscriber.
 type AgentsServiceClient interface {
@@ -328,9 +328,9 @@ func (c *agentsServiceClient) GetTurnOutput(ctx context.Context, in *GetTurnOutp
 // All implementations must embed UnimplementedAgentsServiceServer
 // for forward compatibility.
 //
-// AgentsService runs headless sessions of the Claude Code, Codex and Gemini
-// CLIs. All RPCs require a bearer. Only the dedicated gateway bearer may
-// assert x-forge-operator (true) and x-forge-subscriber (stable subject ID).
+// AgentsService runs headless sessions of the Antigravity, Claude Code, Codex
+// and Gemini CLIs. All RPCs require a bearer. Only the dedicated gateway bearer
+// may assert x-forge-operator (true) and x-forge-subscriber (stable subject ID).
 // Key and source operations require operator authority. Native sign-in
 // requires both assertions. Account-backed agents require their subscriber.
 type AgentsServiceServer interface {

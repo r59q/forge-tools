@@ -8,6 +8,7 @@
 #   FORGE_ENVIRONMENTS_TEST_VENDOR       rental vendor to exercise (e.g. daytona);
 #                                        when unset, verifies safe mode only
 #   FORGE_ENVIRONMENTS_TEST_DEMO_PORT    port for the demo HTTP service (default 18080)
+#   FORGE_ENVIRONMENTS_TEST_DEMO_BIND    bind address for demo HTTP service (default 127.0.0.1)
 #   FORGE_ENVIRONMENTS_TEST_SOURCE       connector source ID for native forge checks
 #   FORGE_ENVIRONMENTS_TEST_FORGE        github, gitlab or forgejo
 #   FORGE_ENVIRONMENTS_TEST_REPOSITORY   repository path, e.g. owner/repo
@@ -19,6 +20,7 @@ set -eu
 url=${FORGE_ENVIRONMENTS_TEST_URL:-http://127.0.0.1:8099}
 vendor=${FORGE_ENVIRONMENTS_TEST_VENDOR:-}
 demo_port=${FORGE_ENVIRONMENTS_TEST_DEMO_PORT:-18080}
+demo_bind=${FORGE_ENVIRONMENTS_TEST_DEMO_BIND:-127.0.0.1}
 source=${FORGE_ENVIRONMENTS_TEST_SOURCE:-}
 forge=${FORGE_ENVIRONMENTS_TEST_FORGE:-}
 repo=${FORGE_ENVIRONMENTS_TEST_REPOSITORY:-}
@@ -98,9 +100,11 @@ if [ -n "$source" ]; then
       if [ "$code" != 404 ] && [ "$code" != 200 ]; then
         fail "native github probe expected HTTP 404 or 200, got $code"
       fi
+      list_code=$(api_code "$url/v1/sources/$source/repositories/$repo_encoded/environments")
+      [ "$list_code" = 200 ] || fail "native github list expected HTTP 200, got $list_code"
       stop_code=$(api_code -X POST -H 'Content-Type: application/json' -d '{}' "$env_url:stop")
       [ "$stop_code" = 501 ] || fail "native github stop expected HTTP 501, got $stop_code"
-      echo "ok: environments native github path and unsupported stop"
+      echo "ok: environments native github path, list and unsupported stop"
       ;;
     gitlab | forgejo)
       [ "$code" = 501 ] || fail "native $forge probe expected HTTP 501, got $code"
@@ -110,6 +114,10 @@ if [ -n "$source" ]; then
       fail "unknown forge kind: $forge"
       ;;
   esac
+  src_code=$(api_code "$url/v1/sources")
+  [ "$src_code" = 200 ] || fail "list native sources expected HTTP 200, got $src_code"
+  jq -e --arg s "$source" 'any(.sources[]?; .id == $s)' "$body" >/dev/null ||
+    fail "configured source $source missing from /v1/sources"
 fi
 
 # Safe mode: when no vendor is configured, rented resource creation returns 404.
@@ -140,6 +148,11 @@ code=$(api_code "$url/v1/resources/$resource_id")
 jq -e --arg id "$resource_id" \
   '.resource.id == $id and (.expired // false) == false' "$body" >/dev/null ||
   fail "unexpected inspect resource shape"
+
+code=$(api_code "$url/v1/resources")
+[ "$code" = 200 ] || fail "list resources failed (HTTP $code)"
+jq -e --arg id "$resource_id" 'any(.resources[]?; .id == $id)' "$body" >/dev/null ||
+  fail "created resource missing from /v1/resources"
 echo "ok: environments on-demand rental created with deadline"
 
 # 2. Stage and run a small build and test workload, then verify its result.
@@ -149,20 +162,20 @@ grep -Fq "hello from forge-environments agent demo" agent-demo/index.html
 printf "BUILD_TEST_OK\n"
 '
 code=$(jq -n --arg script "$build_script" \
-  '{command:["sh","-c","mkdir -p agent-demo && cat > agent-demo/build.sh && sh agent-demo/build.sh"],
-    stdin:($script | @base64),timeout:"30s"}' |
+  '{command:["sh","agent-demo/build.sh"],
+    files:{"agent-demo/build.sh":($script | @base64)},timeout:"30s"}' |
   api_code -X POST -H 'Content-Type: application/json' -d @- "$url/v1/resources/$resource_id:runWorkload")
 [ "$code" = 200 ] || fail "build workload failed (HTTP $code)"
 jq -e '(.exitCode // 0) == 0 and ((.stdout // "" | @base64d) | contains("BUILD_TEST_OK"))' "$body" >/dev/null ||
   fail "unexpected build workload output"
 echo "ok: environments staged build and test workload"
 
-# 3. Start a demo HTTP service inside the rental serving the built artifact.
+# 3. Start a background demo HTTP service inside the rental serving the built artifact.
 start_cmd=$(cat <<EOF
 if command -v python3 >/dev/null 2>&1; then
-  python3 -m http.server $demo_port --bind 127.0.0.1 --directory agent-demo >/dev/null 2>&1 </dev/null &
+  exec python3 -m http.server $demo_port --bind $demo_bind --directory agent-demo
 elif command -v node >/dev/null 2>&1; then
-  node -e "const h=require('http'),f=require('fs');h.createServer((q,r)=>{r.end(f.readFileSync('agent-demo/index.html'))}).listen($demo_port,'127.0.0.1')" >/dev/null 2>&1 </dev/null &
+  exec node -e "const h=require('http'),f=require('fs');h.createServer((q,r)=>{r.end(f.readFileSync('agent-demo/index.html'))}).listen($demo_port,'$demo_bind')"
 else
   echo "no http server runtime" >&2
   exit 1
@@ -170,10 +183,11 @@ fi
 EOF
 )
 code=$(jq -n --arg cmd "$start_cmd" \
-  '{command:["sh","-c",$cmd],timeout:"30s"}' |
+  '{command:["sh","-c",$cmd],background:true,timeout:"30s"}' |
   api_code -X POST -H 'Content-Type: application/json' -d @- "$url/v1/resources/$resource_id:runWorkload")
 [ "$code" = 200 ] || fail "start demo service workload failed (HTTP $code)"
-jq -e '(.exitCode // 0) == 0' "$body" >/dev/null || fail "start demo service exited nonzero"
+jq -e '.background == true and (.processId | length > 0)' "$body" >/dev/null ||
+  fail "unexpected background service response"
 
 # 4. Open a temporary demo link and fetch the demo response without credentials.
 code=$(jq -n --argjson port "$demo_port" \
@@ -183,7 +197,9 @@ code=$(jq -n --argjson port "$demo_port" \
 demo_id=$(jq -er '.demo.id' "$body") || fail "missing demo id"
 demo_url=$(jq -er '.demo.url' "$body") || fail "missing demo url"
 jq -e --argjson port "$demo_port" \
-  '.demo.port == $port and (.demo.expiresAt | length > 0)' "$body" >/dev/null ||
+  '.demo.port == $port
+    and .demo.access == "bearer_link"
+    and (.demo.expiresAt | length > 0)' "$body" >/dev/null ||
   fail "unexpected demo response"
 
 i=0
@@ -212,7 +228,17 @@ after_demo_code=$(curl -sS -o /dev/null -w '%{http_code}' "$demo_url" 2>/dev/nul
 [ "$after_demo_code" != 200 ] || fail "demo URL still accessible after close"
 echo "ok: environments demo closed and access revoked"
 
-# 6. Delete rental and verify resource cleanup.
+# 6. Exercise stop and restart on the rental before deletion.
+code=$(api_code -X POST -H 'Content-Type: application/json' -d '{}' "$url/v1/resources/$resource_id:stop")
+[ "$code" = 200 ] || fail "stop resource failed (HTTP $code)"
+jq -e '.resource.state == "stopped"' "$body" >/dev/null || fail "expected stopped state"
+
+code=$(api_code -X POST -H 'Content-Type: application/json' -d '{}' "$url/v1/resources/$resource_id:restart")
+[ "$code" = 200 ] || fail "restart resource failed (HTTP $code)"
+jq -e '.resource.state == "running"' "$body" >/dev/null || fail "expected running state after restart"
+echo "ok: environments rental stopped and restarted"
+
+# 7. Delete rental and verify resource cleanup.
 deleted_id=$resource_id
 code=$(api_code -X DELETE "$url/v1/resources/$deleted_id")
 [ "$code" = 200 ] || fail "delete resource failed (HTTP $code)"
@@ -220,4 +246,8 @@ resource_id=""
 
 code=$(api_code "$url/v1/resources/$deleted_id")
 [ "$code" = 404 ] || fail "deleted resource still found (HTTP $code)"
+code=$(api_code "$url/v1/resources")
+[ "$code" = 200 ] || fail "list resources after delete failed (HTTP $code)"
+jq -e --arg id "$deleted_id" 'all(.resources[]?; .id != $id)' "$body" >/dev/null ||
+  fail "deleted resource still listed in /v1/resources"
 echo "ok: environments rental deleted and cleaned up"

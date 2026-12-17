@@ -27,6 +27,18 @@ func TestAuthenticationBeforeSideEffects(t *testing.T) {
 
 	// Unauthenticated gRPC calls for both rented and native endpoints.
 	for _, ctx := range []context.Context{context.Background(), badGRPC} {
+		if _, err := h.grpcClient.ListResources(ctx, &pb.ListResourcesRequest{}); status.Code(err) != codes.Unauthenticated {
+			t.Fatalf("expected Unauthenticated for ListResources, got %v", err)
+		}
+		if _, err := h.grpcClient.ListNativeSources(ctx, &pb.ListNativeSourcesRequest{}); status.Code(err) != codes.Unauthenticated {
+			t.Fatalf("expected Unauthenticated for ListNativeSources, got %v", err)
+		}
+		if _, err := h.grpcClient.ListNativeEnvironments(ctx, &pb.ListNativeEnvironmentsRequest{
+			Source:     "gh",
+			Repository: "acme/app",
+		}); status.Code(err) != codes.Unauthenticated {
+			t.Fatalf("expected Unauthenticated for ListNativeEnvironments, got %v", err)
+		}
 		if _, err := h.grpcClient.CreateResource(ctx, &pb.CreateResourceRequest{
 			Vendor:  "fake",
 			Segment: pb.Segment_SEGMENT_STABLE,
@@ -128,6 +140,13 @@ func TestValidationAndStatusMappings(t *testing.T) {
 		Timeout: durationpb.New(-time.Second),
 	}); status.Code(err) != codes.InvalidArgument {
 		t.Fatalf("negative timeout: %v", err)
+	}
+	if _, err := h.grpcClient.RunWorkload(ctx, &pb.RunWorkloadRequest{
+		Id:      "0123456789abcdef0123456789abcdef",
+		Command: []string{"echo"},
+		Files:   map[string][]byte{"../escape.sh": []byte("nope")},
+	}); status.Code(err) != codes.InvalidArgument {
+		t.Fatalf("invalid staged file path: %v", err)
 	}
 
 	// Unknown JSON field rejected with 400 and never echoed.

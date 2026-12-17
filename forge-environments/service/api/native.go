@@ -7,6 +7,58 @@ import (
 	pb "github.com/r59q/forge-tools/forge-environments/service/environmentspb"
 )
 
+// ListNativeSources lists configured connector sources and their native
+// environment capabilities.
+func (s *Server) ListNativeSources(
+	ctx context.Context,
+	_ *pb.ListNativeSourcesRequest,
+) (*pb.ListNativeSourcesResponse, error) {
+	return callNative(s, ctx, func(_ context.Context, c *native.Client) (*pb.ListNativeSourcesResponse, error) {
+		infos := c.Sources()
+		out := make([]*pb.NativeSource, 0, len(infos))
+		for _, info := range infos {
+			out = append(out, &pb.NativeSource{
+				Id:   info.ID,
+				Kind: string(info.Kind),
+				Capabilities: &pb.NativeCapabilities{
+					List:    info.Capabilities.List,
+					Get:     info.Capabilities.Get,
+					Create:  info.Capabilities.Create,
+					Delete:  info.Capabilities.Delete,
+					Stop:    info.Capabilities.Stop,
+					Restart: info.Capabilities.Restart,
+				},
+			})
+		}
+
+		return &pb.ListNativeSourcesResponse{Sources: out}, nil
+	})
+}
+
+// ListNativeEnvironments discovers forge-owned deployment environments on a
+// repository.
+func (s *Server) ListNativeEnvironments(
+	ctx context.Context,
+	r *pb.ListNativeEnvironmentsRequest,
+) (*pb.ListNativeEnvironmentsResponse, error) {
+	return callNative(s, ctx, func(ctx context.Context, c *native.Client) (*pb.ListNativeEnvironmentsResponse, error) {
+		list, err := c.List(ctx, native.RepositoryRef{
+			Source:     r.GetSource(),
+			Repository: r.GetRepository(),
+		})
+		if err != nil {
+			return nil, err
+		}
+
+		out := make([]*pb.NativeEnvironment, 0, len(list))
+		for _, env := range list {
+			out = append(out, protoNative(env))
+		}
+
+		return &pb.ListNativeEnvironmentsResponse{Environments: out}, nil
+	})
+}
+
 // CreateNativeEnvironment creates a forge-owned repository environment.
 func (s *Server) CreateNativeEnvironment(
 	ctx context.Context,
@@ -100,5 +152,8 @@ func protoNative(e native.Environment) *pb.NativeEnvironment {
 		Name:       e.Name,
 		State:      e.State,
 		Url:        e.URL,
+		Id:         e.ID,
+		CreatedAt:  timestampPtr(e.CreatedAt),
+		UpdatedAt:  timestampPtr(e.UpdatedAt),
 	}
 }

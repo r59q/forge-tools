@@ -3,8 +3,8 @@
 Serves the [forge-agents library](../library/) over gRPC, generated REST
 routes and an NDJSON event stream, from
 [one protobuf definition](proto/forge/agents/v1/agents.proto). Agents are
-headless sessions of the Claude Code, Codex and Gemini CLIs. They work in
-scratch directories, in existing directories below allowed roots, or in
+headless sessions of the Antigravity, Claude Code, Codex and Gemini CLIs. They
+work in scratch directories, in existing directories below allowed roots, or in
 new [forge-checkouts](../../forge-checkouts/service/) worktrees.
 
 The service keeps agents and transcripts in SQLite, so both outlive a
@@ -85,7 +85,8 @@ ANTHROPIC_API_KEY=... /tmp/forge-agents-service --token-file service-token --cli
 | `--delegation-token-file`       | `FORGE_AGENTS_DELEGATION_TOKEN_FILE`       | none (shared-key chat only)                          |
 | `--request-timeout`             | `FORGE_AGENTS_REQUEST_TIMEOUT`             | `30s`                                                |
 | `--data-dir`                    | `FORGE_AGENTS_DATA_DIR`                    | `./agents-data`                                      |
-| `--clients`                     | `FORGE_AGENTS_CLIENTS`                     | `claude,codex,gemini`                                |
+| `--clients`                     | `FORGE_AGENTS_CLIENTS`                     | `claude,codex,gemini` (`agy` is opt-in)              |
+| `--agy-path`                    | `FORGE_AGENTS_AGY_PATH`                    | `agy`, looked up in `PATH`                           |
 | `--claude-path`                 | `FORGE_AGENTS_CLAUDE_PATH`                 | `claude`, looked up in `PATH`                        |
 | `--claude-assisted-login`       | `FORGE_AGENTS_CLAUDE_ASSISTED_LOGIN`       | `false`                                              |
 | `--codex-path`                  | `FORGE_AGENTS_CODEX_PATH`                  | `codex`                                              |
@@ -111,14 +112,18 @@ ANTHROPIC_API_KEY=... /tmp/forge-agents-service --token-file service-token --cli
 | `--checkouts-data-dir`          | `FORGE_AGENTS_CHECKOUTS_DATA_DIR`          | required with `--checkouts-addr`                     |
 | `--checkouts-reported-data-dir` | `FORGE_AGENTS_CHECKOUTS_REPORTED_DATA_DIR` | `--checkouts-data-dir`                               |
 
-Every client in `--clients` must be found at startup. `--path-roots` is a
-comma-separated list of absolute directories. `--request-timeout` bounds
-every call but `StreamEvents`, which `--stream-timeout` bounds; a turn runs
-on after the call that started it, until `--turn-timeout`. `--tools-listen`
-is the loopback MCP server for input and child sessions. The tree timeout
-is shared wall-clock time from the first turn, including idle time. The
-tree token budget counts reported input and output tokens. The
-connector flags that every service accepts are ignored.
+Every client in `--clients` must be found at startup; disabled clients require
+no installed binary. `--clients` accepts any combination of `agy`, `claude`,
+`codex` and `gemini`, and defaults to `claude,codex,gemini` so existing
+deployments without `agy` keep starting unchanged. Enable Antigravity CLI
+explicitly, for example `--clients claude,codex,gemini,agy` or `--clients agy`.
+`--path-roots` is a comma-separated list of absolute directories.
+`--request-timeout` bounds every call but `StreamEvents`, which
+`--stream-timeout` bounds; a turn runs on after the call that started it, until
+`--turn-timeout`. `--tools-listen` is the loopback MCP server for input and
+child sessions. The tree timeout is shared wall-clock time from the first turn,
+including idle time. The tree token budget counts reported input and output
+tokens. The connector flags that every service accepts are ignored.
 
 The service token, and the forge-checkouts token when `--checkouts-addr` is
 set, are read at startup, and the service does not start without them.
@@ -126,10 +131,12 @@ set, are read at startup, and the service does not start without them.
 ### Client credentials
 
 The service passes the selected client's deployment key (`ANTHROPIC_API_KEY`,
-`OPENAI_API_KEY` or `GEMINI_API_KEY`), its scoped MCP settings, a private
-`HOME` and basic path, locale and timezone settings. The deployment key is
-read at each launch. Existing agent records use this source. Selecting an
-account requires an explicit binding to a verified subscriber.
+`OPENAI_API_KEY` or `GEMINI_API_KEY`; both `agy` and `gemini` read
+`GEMINI_API_KEY` while keeping separate saved keys, source selections and
+private homes), its scoped MCP settings, a private `HOME` and basic path,
+locale and timezone settings. The deployment key is read at each launch.
+Existing agent records use this source. Selecting an account requires an
+explicit binding to a verified subscriber.
 
 The private store is `<data-dir>/credentials/`. It holds saved key
 configuration (mode 0600), per-agent key homes and per-client, per-subscriber
@@ -216,6 +223,37 @@ that source selected until an operator changes it.
 Native operations return a `phase` of `pending`, `completed`, `cancelled`,
 `expired` or `denied`. Only pending progress can include the provider's
 approved `instruction` for the subscriber. Display it as text.
+
+#### Antigravity setup
+
+Enable `agy` in `--clients` (or `FORGE_AGENTS_CLIENTS`) and point `--agy-path`
+(or `FORGE_AGENTS_AGY_PATH`) to the binary when it is not named `agy` in
+`PATH`.
+
+Set `GEMINI_API_KEY` for deployment-key billing or verify and save a Gemini
+Developer API key from Google AI Studio in operator setup. Saving selects
+shared API billing for future `agy` agents using the default source; an
+operator can explicitly select `environment` when `GEMINI_API_KEY` is
+configured. Verification and turns require outbound HTTPS to
+`generativelanguage.googleapis.com`. Verification lists models without
+generating content. Direct Gemini API key mode exposes only the Gemini
+Developer API model catalog; subscription-only Cloud Code models are
+unavailable. [Gemini API documentation](https://ai.google.dev/api/models).
+
+Google/Gemini subscription sign-in is unavailable in headless deployments:
+`agy` offers no OAuth device-code flow, its browser callback targets
+container-local loopback, and its `--no-browser` flow requires interactive
+stdin. `agy` reports `canSaveKey: true`, `canSignIn: false`, and returns HTTP
+501 (`UNIMPLEMENTED`) for native sign-in operations and `account`-bound agents.
+[Pinned image verification](agy-auth-verification.md).
+
+Each key-backed `agy` agent has a private home under `<data-dir>/credentials/`
+where the service writes `{"modelProvider":"gemini"}` into
+`.gemini/antigravity-cli/settings.json`, clears competing cached OAuth tokens,
+pins `GOOGLE_GEMINI_BASE_URL`, disables auto-updates, and clears competing
+Google, ADC, gateway and proxy variables. Scoped MCP tools are passed per turn
+through `<data-dir>/run/<turn>/.agents/mcp_config.json`, so no host settings
+template or extra MCP environment variables are needed.
 
 #### Claude setup
 

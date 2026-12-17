@@ -94,3 +94,21 @@ func (r *Registry) withdrawCheckout(ctx context.Context, id string) error {
 	}
 	return nil
 }
+
+// CheckoutConnections returns the approved checkout connection IDs for id.
+func (r *Registry) CheckoutConnections(ctx context.Context, id string) ([]string, error) {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	var scope string
+	err := r.db.QueryRowContext(ctx, `SELECT COALESCE(checkout_scopes.connections, '[]')
+		FROM machines LEFT JOIN checkout_scopes ON machines.id = checkout_scopes.machine_id
+		WHERE machines.id = ?`, id).Scan(&scope)
+	if err != nil {
+		return nil, rowError(err, ErrUnavailable)
+	}
+	var ids []string
+	if json.Unmarshal([]byte(scope), &ids) != nil {
+		return nil, ErrStorage
+	}
+	return ids, nil
+}

@@ -74,6 +74,23 @@ func TestMachineCheckoutLifecycle(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
+	unscoped, err := registry.Create(ctx, "Three")
+	if err != nil {
+		t.Fatal(err)
+	}
+	listed, err := registry.List(ctx)
+	if err != nil || len(listed) != 3 ||
+		!reflect.DeepEqual(listed[0].GetConnectionIds(), []string{"selected-a"}) ||
+		!reflect.DeepEqual(listed[1].GetConnectionIds(), []string{"selected-b"}) ||
+		len(listed[2].GetConnectionIds()) != 0 {
+		t.Fatalf("listed checkout scopes = %v, %v", listed, err)
+	}
+	if ids, err := registry.CheckoutConnections(ctx, first.MachineId); err != nil || !reflect.DeepEqual(ids, []string{"selected-a"}) {
+		t.Fatalf("first checkout scope = %v, %v", ids, err)
+	}
+	if ids, err := registry.CheckoutConnections(ctx, unscoped.MachineId); err != nil || len(ids) != 0 {
+		t.Fatalf("unscoped checkout scope = %v, %v", ids, err)
+	}
 	if _, err := registry.ExchangeFor(ctx, first.EnrollmentCode, second.MachineId); !errors.Is(err, machines.ErrCredential) {
 		t.Fatal("a code must belong to the requested machine")
 	}

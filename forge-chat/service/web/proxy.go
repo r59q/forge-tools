@@ -19,7 +19,9 @@ type AgentProxy struct {
 	Delegation Delegation
 	// Dispatch binds worker requests to machine sessions. A nil dispatcher leaves workers offline.
 	Dispatch MachineDispatch
-	target   *url.URL
+	// CheckoutConnections returns the approved checkout connection IDs for a paired machine.
+	CheckoutConnections func(ctx context.Context, id string) ([]string, error)
+	target              *url.URL
 	token    forgeauth.Credentials
 	timeout  time.Duration
 	stream   time.Duration
@@ -72,22 +74,33 @@ func (p *AgentProxy) serve(w http.ResponseWriter, r *http.Request, mode access) 
 		http.Error(w, "Subscriber credential required", http.StatusForbidden)
 		return
 	}
+	machine := r.PathValue("machine")
+	checkoutSource := ""
+	if !mode.setup {
+		var status int
+		var ok bool
+		checkoutSource, status, ok = p.readCheckoutSource(r, machine)
+		if !ok {
+			http.Error(w, http.StatusText(status), status)
+			return
+		}
+	}
 	out := agentRequest(r.WithContext(ctx), mode.operator, subject)
-	transport := p.transport(r.PathValue("machine"), mode.operator || subject != "")
+	transport := p.transport(machine, mode.operator || subject != "")
 	if mode.setup {
 		forwardSetup(w, out, transport)
 		return
 	}
-	forwardAgents(w, out, transport)
+	forwardAgents(w, out, transport, p.checkoutResponse(ctx, machine, checkoutSource))
 }
 
-func forwardAgents(w http.ResponseWriter, out *http.Request, transport http.RoundTripper) {
+func forwardAgents(w http.ResponseWriter, out *http.Request, transport http.RoundTripper, modify func(*http.Response) error) {
 	proxy := httputil.ReverseProxy{
 		// The transport owns addressing. agentRequest already selected the allowed headers.
 		Rewrite:        func(*httputil.ProxyRequest) {},
 		Transport:      transport,
 		FlushInterval:  -1,
-		ModifyResponse: publicResponse,
+		ModifyResponse: modify,
 		ErrorHandler:   dispatchError,
 	}
 	proxy.ServeHTTP(agentResponse{ResponseWriter: w, header: make(http.Header)}, out)

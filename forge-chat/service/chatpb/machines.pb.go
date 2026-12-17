@@ -268,10 +268,13 @@ func (x *ListMachinesResponse) GetMachines() []*Machine {
 // Machine describes a stable identity. State is waiting, expired, offline,
 // connected or revoked for enrolled workers, or configured for the fixed upstream.
 type Machine struct {
-	state         protoimpl.MessageState `protogen:"open.v1"`
-	MachineId     string                 `protobuf:"bytes,1,opt,name=machine_id,json=machineId,proto3" json:"machine_id,omitempty"`
-	Name          string                 `protobuf:"bytes,2,opt,name=name,proto3" json:"name,omitempty"`
-	State         string                 `protobuf:"bytes,3,opt,name=state,proto3" json:"state,omitempty"`
+	state     protoimpl.MessageState `protogen:"open.v1"`
+	MachineId string                 `protobuf:"bytes,1,opt,name=machine_id,json=machineId,proto3" json:"machine_id,omitempty"`
+	Name      string                 `protobuf:"bytes,2,opt,name=name,proto3" json:"name,omitempty"`
+	State     string                 `protobuf:"bytes,3,opt,name=state,proto3" json:"state,omitempty"`
+	// Connection IDs approved for fetch-only checkout access on this machine.
+	// Empty for the configured upstream or a paired machine without checkout access.
+	ConnectionIds []string `protobuf:"bytes,4,rep,name=connection_ids,json=connectionIds,proto3" json:"connection_ids,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -325,6 +328,13 @@ func (x *Machine) GetState() string {
 		return x.State
 	}
 	return ""
+}
+
+func (x *Machine) GetConnectionIds() []string {
+	if x != nil {
+		return x.ConnectionIds
+	}
+	return nil
 }
 
 // RetryMachineEnrollmentRequest identifies a waiting, expired or offline machine.
@@ -725,12 +735,13 @@ const file_forge_chat_v1_machines_proto_rawDesc = "" +
 	"expires_at\x18\x03 \x01(\v2\x1a.google.protobuf.TimestampR\texpiresAt\"\x15\n" +
 	"\x13ListMachinesRequest\"J\n" +
 	"\x14ListMachinesResponse\x122\n" +
-	"\bmachines\x18\x01 \x03(\v2\x16.forge.chat.v1.MachineR\bmachines\"R\n" +
+	"\bmachines\x18\x01 \x03(\v2\x16.forge.chat.v1.MachineR\bmachines\"y\n" +
 	"\aMachine\x12\x1d\n" +
 	"\n" +
 	"machine_id\x18\x01 \x01(\tR\tmachineId\x12\x12\n" +
 	"\x04name\x18\x02 \x01(\tR\x04name\x12\x14\n" +
-	"\x05state\x18\x03 \x01(\tR\x05state\">\n" +
+	"\x05state\x18\x03 \x01(\tR\x05state\x12%\n" +
+	"\x0econnection_ids\x18\x04 \x03(\tR\rconnectionIds\">\n" +
 	"\x1dRetryMachineEnrollmentRequest\x12\x1d\n" +
 	"\n" +
 	"machine_id\x18\x01 \x01(\tR\tmachineId\"b\n" +

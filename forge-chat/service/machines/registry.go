@@ -192,10 +192,12 @@ func rowError(err, missing error) error {
 func (r *Registry) List(ctx context.Context) ([]*pb.Machine, error) {
 	r.mu.Lock()
 	defer r.mu.Unlock()
-	rows, err := r.db.QueryContext(ctx, `SELECT id, name, CASE
-		WHEN digest IS NULL THEN 'revoked' WHEN expires IS NULL THEN 'offline'
-		WHEN expires <= unixepoch() THEN 'expired' ELSE 'waiting' END
-		FROM machines ORDER BY rowid`)
+	rows, err := r.db.QueryContext(ctx, `SELECT machines.id, machines.name, CASE
+		WHEN machines.digest IS NULL THEN 'revoked' WHEN machines.expires IS NULL THEN 'offline'
+		WHEN machines.expires <= unixepoch() THEN 'expired' ELSE 'waiting' END,
+		COALESCE(checkout_scopes.connections, '[]')
+		FROM machines LEFT JOIN checkout_scopes ON machines.id = checkout_scopes.machine_id
+		ORDER BY machines.rowid`)
 	if err != nil {
 		return nil, ErrStorage
 	}
@@ -203,7 +205,11 @@ func (r *Registry) List(ctx context.Context) ([]*pb.Machine, error) {
 	var machines []*pb.Machine
 	for rows.Next() {
 		var machine pb.Machine
-		if err := rows.Scan(&machine.MachineId, &machine.Name, &machine.State); err != nil {
+		var scope string
+		if err := rows.Scan(&machine.MachineId, &machine.Name, &machine.State, &scope); err != nil {
+			return nil, ErrStorage
+		}
+		if json.Unmarshal([]byte(scope), &machine.ConnectionIds) != nil {
 			return nil, ErrStorage
 		}
 		if r.active[machine.MachineId] != nil {

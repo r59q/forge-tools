@@ -137,13 +137,19 @@ A chat token grants shared chat access. Credential changes require the
 operator token.
 
 For centrally managed API billing, set `ANTHROPIC_API_KEY`, `OPENAI_API_KEY`
-or `GEMINI_API_KEY` in the deployment's `.env` and recreate Agents.
+or `GEMINI_API_KEY` in the deployment's `.env` and recreate Agents. Both
+`agy` and `gemini` read `GEMINI_API_KEY` for deployment billing while keeping
+separate saved keys, source selections and private homes. Production enables
+all four clients via `FORGE_AGENTS_CLIENTS` (defaulting to
+`claude,codex,gemini,agy`); override it in `.env` and recreate Agents to
+offer a subset.
 Use **Use deployment API key** to make it the shared default after a
 saved key was selected. Each chat retains the billing method selected at
 creation and uses the current credential for that method.
 
 | Pinned client | Setup and billing |
 | --- | --- |
+| Antigravity CLI 1.5.31 | Use a Gemini Developer API key from Google AI Studio (saved in setup or `GEMINI_API_KEY`). Allow Agents outbound HTTPS to `generativelanguage.googleapis.com`. Direct API-key mode exposes only the Gemini Developer API model catalog; subscription-only Cloud Code models are unavailable. Google/Gemini subscription sign-in has no OAuth device-code flow, its browser callback targets container-local loopback and `--no-browser` needs interactive stdin, so it is unavailable here (`canSignIn: false`, HTTP 501 for native sign-in and account-bound chats). [Antigravity setup](../../forge-agents/service/README.md#antigravity-setup) · [Pinned verification](../../forge-agents/service/agy-auth-verification.md) |
 | Codex 0.169.0 | OpenAI API keys need Models read and turn access. For ChatGPT account billing, connect a Forge subscriber, choose **Start provider sign-in**, and follow the device prompt. Enable device code login in ChatGPT security settings or ask the workspace admin. Pending flows end on restart. Set `FORGE_AGENTS_CODEX_DEVICE_AUTH=false` to disable account setup. [Headless verification](../../forge-agents/service/codex-auth-verification.md) |
 | Claude Code 2.1.326 | Anthropic API keys need Models read and Messages access. The pin's subscription flow needs a private Claude terminal to complete browser authorization. Both Compose deployments default to key setup. An installation offering a private subscriber terminal can enable the assisted flow. [Assisted operator procedure](../../forge-agents/service/README.md#claude-setup) · [Pinned verification](../../forge-agents/service/claude-auth-verification.md) |
 | Gemini CLI 0.68.0 | Use a Gemini Developer API key from Google AI Studio. Allow Agents outbound HTTPS to `generativelanguage.googleapis.com`. Google sign-in is unavailable here. The callback targets the browser's loopback and the manual flow requires an interactive CLI. [Pinned verification](../../forge-agents/service/gemini-auth-verification.md) |

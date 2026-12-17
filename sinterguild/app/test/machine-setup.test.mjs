@@ -26,6 +26,7 @@ test("the public origin and expiry come from the deployment and enrollment", () 
   assert.deepEqual(proof, enrollment);
   assert.equal(instructions.sinterGuildUrl, origin);
   assert.match(instructions.compose, new RegExp(origin, "u"));
+  assert.match(instructions.compose, /FORGE_AGENTS_CLIENTS:\s*claude,codex,gemini,agy/);
   for (const secret of [enrollment.enrollmentCode, ...Object.values(extra), "untrusted upstream text"]) {
     assert.ok(!JSON.stringify(instructions).includes(secret));
   }
@@ -90,6 +91,7 @@ function assertServiceWiring({ services, name }) {
   assert.equal(checkouts.environment.FORGE_CHECKOUTS_DATA_DIR, "/data");
   assert.equal(agents.environment.FORGE_AGENTS_CHECKOUTS_ADDR, "checkouts:9090");
   assert.equal(agents.environment.FORGE_AGENTS_CHECKOUTS_TOKEN_FILE, checkouts.environment.FORGE_CHECKOUTS_TOKEN_FILE);
+  assert.equal(agents.environment.FORGE_AGENTS_CLIENTS, "claude,codex,gemini,agy");
   assert.equal(agents.environment.FORGE_AGENTS_CODEX_DEVICE_AUTH, "true");
   assert.deepEqual(mount(agents, "/data"), mount(checkouts, "/data"));
   assert.equal(mount(agents, "/agents-data").source, "agents-data");

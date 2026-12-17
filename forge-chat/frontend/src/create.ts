@@ -83,7 +83,7 @@ export function createForm(
 }
 
 function clientField(initial: ChatOptions["clients"]) {
-  const control = select([["claude", "Claude Code"], ["codex", "Codex"], ["gemini", "Gemini"]]);
+  const control = select([["claude", "Claude Code"], ["codex", "Codex"], ["gemini", "Gemini"], ["agy", "Antigravity"]]);
   let choices = initial;
   function setChoices(clients: NonNullable<ChatOptions["clients"]>) {
     choices = clients;

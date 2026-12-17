@@ -147,6 +147,7 @@ test("bootstraps production with shared proxy access and checks the loopback rou
   assert.equal(model.networks.proxy.external, true)
   assert.deepEqual(model.services.proxy.networks.proxy.aliases, ["forge-connector-machine-proxy"])
   assert.equal(model.services.chat.environment.FORGE_CHAT_CHECKOUT_MANAGEMENT_URL, "http://management:8080")
+  assert.equal(model.services.agents.environment.FORGE_AGENTS_CLIENTS, "claude,codex,gemini,agy")
   const loopbackPorts = new Map([["sinterguild", "7385"], ["reactor", "7395"]])
   for (const [name, service] of Object.entries(model.services)) {
     const published = loopbackPorts.get(name)
@@ -193,6 +194,7 @@ test("preserves existing runtime values and uses Vault hostnames on redeploy", t
     "OTHER='multiline\nFORGE_CHAT_TOKEN=not-an-assignment'",
     "export FORGE_BROKER_KEY = 'stored-key'",
     "FORGE_CHAT_SUBSCRIBERS_JSON='{\"subscriber\":\"synthetic-digest\"}'",
+    "FORGE_AGENTS_CLIENTS=claude,codex",
     "FORGE_MANAGEMENT_MACHINE_CHECKOUT_PROXY_URL=https://checkout.example.org",
   ].join("\n")
   writeFileSync(envPath, seeded)
@@ -209,6 +211,7 @@ test("preserves existing runtime values and uses Vault hostnames on redeploy", t
   assert.match(model.services.chat.environment.FORGE_CHAT_TOKEN, /^[0-9a-f]{64}$/)
   assert.equal(model.services.sinterguild.hostname, prod.sinter_hostname_primary)
   assert.equal(model.services.sinterguild.environment.SINTERGUILD_PUBLIC_URL, `https://${prod.sinter_hostname_primary}`)
+  assert.equal(model.services.agents.environment.FORGE_AGENTS_CLIENTS, "claude,codex")
   assert.equal(model.services.management.environment.FORGE_MANAGEMENT_MACHINE_CHECKOUT_PROXY_URL, "https://checkout.example.org")
   assert.equal(model.services.reactor.environment.FORGE_REACTOR_PUBLIC_URL, "https://reactor.example.org")
 })

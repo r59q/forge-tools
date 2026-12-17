@@ -74,6 +74,8 @@ async function accountState(machine, want) {
   if (!listing?.clients) return false;
   const codex = listing.clients.find(client => client.client === "codex");
   assert(codex?.source === "account" && codex.canSignIn, "Worker exposes Codex account setup");
+  const agy = listing.clients.find(client => client.client === "agy");
+  assert(agy?.canSaveKey && !agy.canSignIn, "Worker exposes Antigravity key setup");
   return codex.state === want;
 }
 

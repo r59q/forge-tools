@@ -28,6 +28,7 @@ services:
       FORGE_AGENTS_CHECKOUTS_INSECURE: "true"
       FORGE_AGENTS_CHECKOUTS_TOKEN_FILE: /machine-auth/checkouts-token
       FORGE_AGENTS_CHECKOUTS_DATA_DIR: /data
+      FORGE_AGENTS_CLIENTS: claude,codex,gemini,agy
       FORGE_AGENTS_CODEX_DEVICE_AUTH: "true"
     volumes:
       - agents-data:/agents-data

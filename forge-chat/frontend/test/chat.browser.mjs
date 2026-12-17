@@ -88,6 +88,19 @@ test("create scratch and default branch worktree chats", { timeout: 15_000 }, as
     client: "codex", model: "test-model", effort: "high",
     workspace: { kind: "checkout", repository: { source: "test-source", path: "owner/repo" } },
   });
+
+  await page.locator("details.create-chat:not([open])").waitFor();
+  await page.getByText("New chat", { exact: true }).click();
+  await page.getByLabel("Client", { exact: true }).selectOption("agy");
+  assert.ok(await page.getByLabel("Ask for tool permission").isHidden());
+  const effort = page.getByLabel("Effort", { exact: true });
+  assert.deepEqual(await effort.locator("option").allTextContents(), ["Client default", "none", "low", "medium", "high", "xhigh", "max"]);
+  await page.getByLabel("Model", { exact: true }).fill("gemini-4-neon");
+  await effort.selectOption("max");
+  await page.getByLabel("Workspace", { exact: true }).selectOption("scratch");
+  await page.getByRole("button", { name: "Create chat" }).click();
+  await page.getByRole("heading", { name: "agy · new-3" }).waitFor();
+  assert.deepEqual(server.creates[2], { client: "agy", model: "gemini-4-neon", effort: "max" });
 });
 
 test("touch host starts and streams chats for selected repositories with the same path", { timeout: 15_000 }, async t => {

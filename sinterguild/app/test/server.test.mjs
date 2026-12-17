@@ -125,6 +125,7 @@ test("the public gateway enforces the route and method allowlists before forward
   assert.equal(management.requests.length, 0);
 });
 
+const subscribers = "/v1/subscribers";
 const invites = "/v1/subscriber-invites";
 const redeem = `${invites}/redeem`;
 const inviteCode = "fixture-invite-code";
@@ -137,6 +138,7 @@ const identityAssertions = {
   "X-Forge-Subscriber": createBody.subscriberId,
   "Grpc-Metadata-X-Forge-Operator": "true",
   "Grpc-Metadata-X-Forge-Subscriber": createBody.subscriberId,
+  Cookie: "irrelevant=value",
 };
 
 function enrollmentFixture() {
@@ -145,17 +147,23 @@ function enrollmentFixture() {
     const body = await text(req);
     calls.push({ method: req.method, path: req.url, body, headers: req.headers });
     const { authorization, origin, host, "sec-fetch-site": site } = req.headers;
-    const tokens = req.url === invites ? [operatorToken] : [operatorToken, chatToken];
+    const operatorOnly = req.url === invites || req.url === subscribers;
+    const tokens = operatorOnly ? [operatorToken] : [operatorToken, chatToken];
     if (!tokens.some(token => authorization === `Bearer ${token}`)) return res.writeHead(401).end();
     if (origin !== `http://${host}` || site === "cross-site") return res.writeHead(403).end();
-    if (body === JSON.stringify({ inviteCode: redirectCode })) {
-      return res.writeHead(307, { Location: `${redeem}?inviteCode=${redirectCode}` }).end();
+    if (body === JSON.stringify({ inviteCode: redirectCode }) || body === JSON.stringify({ subscriberId: redirectCode })) {
+      return res.writeHead(307, { Location: `${req.url}?redirect=${redirectCode}` }).end();
     }
-    const result = req.url === invites ? { inviteCode } : { subscriberToken };
+    const result = enrollmentReply(req.url);
     res.writeHead(200, { "Content-Type": "application/json", "Cache-Control": "public, max-age=60" });
     res.end(JSON.stringify(result));
   });
   return { calls, server };
+}
+
+function enrollmentReply(path) {
+  if (path === subscribers) return { subscriberId: createBody.subscriberId, subscriberToken };
+  return path === invites ? { inviteCode } : { subscriberToken };
 }
 
 function enroll(url, path, body, token, headers = {}) {
@@ -184,7 +192,10 @@ function expectNoEnrollmentLogs(t) {
 test("enrollment forwards the exact POST paths, JSON bodies, and caller bearers", async t => {
   const { url, chat, management } = await startFixture(t, enrollmentFixture());
   expectNoEnrollmentLogs(t);
+  const provisioned = { subscriberId: createBody.subscriberId, subscriberToken };
   const cases = [
+    ["setup", subscribers, {}, operatorToken, provisioned],
+    ["setup", subscribers, createBody, operatorToken, provisioned],
     ["setup", invites, createBody, operatorToken, { inviteCode }],
     ["setup", redeem, redeemBody, operatorToken, { subscriberToken }],
     ["chat", redeem, redeemBody, chatToken, { subscriberToken }],
@@ -205,6 +216,7 @@ test("enrollment forwards the exact POST paths, JSON bodies, and caller bearers"
     assert.equal(headers.host, new URL(url).host);
     assert.equal(headers.origin, url);
     assert.equal(headers["sec-fetch-site"], "same-origin");
+    assert.equal(headers["content-type"], "application/json");
     for (const name of Object.keys(identityAssertions)) assert.equal(headers[name.toLowerCase()], undefined);
   }
   assert.equal(management.requests.length, 0);
@@ -214,6 +226,11 @@ test("enrollment leaves authorization and same-origin checks to chat and suppres
   const { url, chat } = await startFixture(t, enrollmentFixture());
   expectNoEnrollmentLogs(t);
   const cases = [
+    [subscribers, {}, chatToken, { Authorization: "" }, 401],
+    [subscribers, {}, chatToken, {}, 401],
+    [subscribers, {}, operatorToken, { Origin: "https://other.example" }, 403],
+    [subscribers, {}, operatorToken, { "Sec-Fetch-Site": "cross-site" }, 403],
+    [subscribers, { subscriberId: redirectCode }, operatorToken, {}, 502],
     [invites, createBody, chatToken, { Authorization: "" }, 401],
     [invites, createBody, chatToken, {}, 401],
     [redeem, redeemBody, operatorToken, { Origin: "https://other.example" }, 403],
@@ -235,23 +252,20 @@ test("enrollment leaves authorization and same-origin checks to chat and suppres
 
 test("enrollment rejects methods, path variants, sibling routes, and query strings", async t => {
   const { url, chat, management } = await startFixture(t, enrollmentFixture());
+  const setupSubscribers = `/api/setup${subscribers}`;
   const setupInvite = `/api/setup${invites}`;
   const setupRedeem = `/api/setup${redeem}`;
   const chatRedeem = `/api/chat${redeem}`;
   const cases = [
-    ["GET", setupInvite],
-    ["PUT", setupRedeem],
-    ["DELETE", chatRedeem],
-    ["POST", `/api/chat${invites}`],
-    ["POST", `${setupInvite}/`],
-    ["POST", `${setupInvite}-extra`],
-    ["POST", `${setupInvite}/revoke`],
-    ["POST", `${chatRedeem}/extra`],
-    ["POST", `${setupInvite}/%72edeem`],
-    ["POST", `${setupInvite}/./redeem`],
-    ["POST", `${setupInvite}?subscriberId=fixture-subscriber`],
-    ["POST", `${setupRedeem}?`],
-    ["POST", `${chatRedeem}?inviteCode=${inviteCode}`],
+    ["GET", setupSubscribers], ["PUT", setupSubscribers], ["DELETE", setupSubscribers],
+    ["POST", `/api/chat${subscribers}`], ["POST", `${setupSubscribers}/`], ["POST", `${setupSubscribers}-extra`],
+    ["POST", `${setupSubscribers}/revoke`], ["POST", "/api/setup/v1/%73ubscribers"], ["POST", "/api/setup/v1/./subscribers"],
+    ["POST", `${setupSubscribers}?`], ["POST", `${setupSubscribers}?subscriberId=fixture-subscriber`],
+    ["GET", setupInvite], ["PUT", setupRedeem], ["DELETE", chatRedeem],
+    ["POST", `/api/chat${invites}`], ["POST", `${setupInvite}/`], ["POST", `${setupInvite}-extra`],
+    ["POST", `${setupInvite}/revoke`], ["POST", `${chatRedeem}/extra`], ["POST", `${setupInvite}/%72edeem`],
+    ["POST", `${setupInvite}/./redeem`], ["POST", `${setupInvite}?subscriberId=fixture-subscriber`],
+    ["POST", `${setupRedeem}?`], ["POST", `${chatRedeem}?inviteCode=${inviteCode}`],
   ];
   for (const [method, path] of cases) {
     // Send the raw path so the client preserves dot segments and empty queries.
@@ -307,7 +321,6 @@ test("agy setup routes forward with access controls, no-store, and safe upstream
     "Sec-Fetch-Site": "same-origin",
     "X-Forge-Subscriber-Token": subscriberToken,
     ...identityAssertions,
-    Cookie: "irrelevant=value",
   };
   for (const [path, extra, expected] of [
     ["/api/setup/v1/clients", { Authorization: `Bearer ${chatToken}` }, 200],
@@ -340,7 +353,7 @@ test("agy setup routes forward with access controls, no-store, and safe upstream
       await reply.json();
       const last = fixture.calls.at(-1);
       assert.equal(last.path, `${scope}${suffix}`);
-      for (const name of [...Object.keys(identityAssertions), "cookie"]) assert.equal(last.headers[name.toLowerCase()], undefined);
+      for (const name of Object.keys(identityAssertions)) assert.equal(last.headers[name.toLowerCase()], undefined);
     }
   }
   fixture.setMode("not_implemented");

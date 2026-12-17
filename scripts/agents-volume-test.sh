@@ -69,7 +69,7 @@ prepare_fixtures() {
   printf 'FORGE_CHAT_SUBSCRIBERS_JSON={"alice":"%s","bob":"%s"}\n' \
     "$(digest "$alice")" "$(digest "$bob")" >> "$work/env"
   # Use only the synthetic registry, even when invoked from an operator shell.
-  unset FORGE_CHAT_SUBSCRIBERS_JSON FORGE_AGENTS_CODEX_DEVICE_AUTH FORGE_AGENTS_CLAUDE_ASSISTED_LOGIN
+  unset FORGE_CHAT_SUBSCRIBERS_JSON FORGE_AGENTS_CLIENTS FORGE_AGENTS_CODEX_DEVICE_AUTH FORGE_AGENTS_CLAUDE_ASSISTED_LOGIN
 
   mkdir -m 755 "$work/cli" "$work/tls"
   install -m 755 "$repo/forge-agents/service/cmd/forge-agents-service/testdata/codex-credential.sh" "$work/cli/"
@@ -202,6 +202,7 @@ port=${port##*:}
 url="https://$host:$port"
 wait_for_setup
 assert_json 'any(.clients[]; .client == "codex" and .state == "needs_setup" and .canSignIn and .canSaveKey)
+  and any(.clients[]; .client == "agy" and .state == "needs_setup" and .canSaveKey and (.canSignIn | not))
   and any(.clients[]; .client == "claude" and .canSaveKey and (.canSignIn | not))
   and any(.clients[]; .client == "gemini" and .canSaveKey and (.canSignIn | not))'
 assert_private_volume

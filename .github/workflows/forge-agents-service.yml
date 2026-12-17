@@ -23,7 +23,12 @@ on:
       - sinterguild/app/**
       - sinterguild/connection/**
       - deploy/prod/compose.yaml
+      - examples/fullstack/compose.yaml
+      - examples/fullstack/init-env.sh
+      - scripts/agents-integration-test.sh
       - scripts/agents-volume-test.sh
+      - scripts/chat-integration-test.sh
+      - scripts/integration-test.sh
       - scripts/testdata/agents-deployment/**
       - .dockerignore
       - .github/workflows/forge-agents-service.yml
@@ -51,7 +56,12 @@ on:
       - sinterguild/app/**
       - sinterguild/connection/**
       - deploy/prod/compose.yaml
+      - examples/fullstack/compose.yaml
+      - examples/fullstack/init-env.sh
+      - scripts/agents-integration-test.sh
       - scripts/agents-volume-test.sh
+      - scripts/chat-integration-test.sh
+      - scripts/integration-test.sh
       - scripts/testdata/agents-deployment/**
       - .dockerignore
       - .github/workflows/forge-agents-service.yml
@@ -115,9 +125,76 @@ jobs:
             forge-agents-volume-test forge-chat-volume-test sinterguild-volume-test \
             forge-checkouts-volume-test forge-broker-volume-test forge-proxy-volume-test forge-management-volume-test
 
+  fullstack-setup:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    defaults:
+      run:
+        working-directory: examples/fullstack
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Start Agents, Chat and SinterGuild without provider credentials
+        run: |
+          ./init-env.sh
+          docker compose config --quiet
+          docker compose up --build -d agents chat sinterguild
+      - name: Confirm packaged Antigravity CLI version
+        run: |
+          version=$(docker compose exec -T agents agy --version | tr -d '\r\n')
+          echo "agy --version: $version"
+          [ "$version" = "1.5.31" ]
+      - name: Verify direct Agents and SinterGuild setup listings
+        run: |
+          set -eu
+          agents_token=$(sed -n 's/^FORGE_AGENTS_TOKEN=//p' .env)
+          chat_token=$(sed -n 's/^FORGE_CHAT_TOKEN=//p' .env)
+          operator_token=$(sed -n 's/^FORGE_MANAGEMENT_TOKEN=//p' .env)
+
+          FORGE_AGENTS_TEST_TOKEN=$agents_token sh ../../scripts/agents-integration-test.sh
+          FORGE_CHAT_TEST_TOKEN=$chat_token FORGE_CHAT_TEST_AGENTS_TOKEN=$agents_token \
+            sh ../../scripts/chat-integration-test.sh
+
+          sinterguild_url=http://127.0.0.1:8098
+          curl --retry 20 --retry-delay 1 --retry-all-errors -fsS "$sinterguild_url/" |
+            grep -q '<title>SinterGuild</title>'
+
+          setup_clients="$sinterguild_url/api/setup/v1/clients"
+          direct_clients=$(curl -fsS -H "Authorization: Bearer $agents_token" "http://127.0.0.1:8096/v1/clients")
+          proxied_clients=$(curl -fsS -H "Authorization: Bearer $operator_token" "$setup_clients")
+          chat_clients=$(curl -fsS -H "Authorization: Bearer $chat_token" "$setup_clients")
+
+          printf '%s\n' "$proxied_clients" |
+            jq -e 'any(.clients[]; .client == "agy" and .source == "environment" and .state == "needs_setup"
+                and (.deploymentKey | not) and .canSaveKey and (.canSignIn | not))
+              and any(.clients[]; .client == "codex" and .canSaveKey and .canSignIn)
+              and any(.clients[]; .client == "claude" and .canSaveKey and (.canSignIn | not))
+              and any(.clients[]; .client == "gemini" and .canSaveKey and (.canSignIn | not))' >/dev/null
+          jq -ne --argjson direct "$direct_clients" --argjson proxied "$proxied_clients" \
+            --argjson chat "$chat_clients" \
+            '($direct.clients | sort_by(.client)) == ($proxied.clients | sort_by(.client))
+              and ($direct.clients | sort_by(.client)) == ($chat.clients | sort_by(.client))' >/dev/null
+
+          for client_name in agy claude codex gemini; do
+            [ "$(curl -sS -o /dev/null -w '%{http_code}' -H "Authorization: Bearer $chat_token" \
+              -H "Origin: $sinterguild_url" -X PUT -d '{}' "$setup_clients/$client_name/key")" = 401 ]
+            [ "$(curl -sS -o /dev/null -w '%{http_code}' -H "Authorization: Bearer $chat_token" \
+              -H "Origin: $sinterguild_url" -X PUT -d '{"source":"environment"}' "$setup_clients/$client_name/source")" = 401 ]
+            [ "$(curl -sS -o /dev/null -w '%{http_code}' -H "Authorization: Bearer $chat_token" \
+              -H "Origin: $sinterguild_url" -X POST "$setup_clients/$client_name/sign-in/start")" = 401 ]
+          done
+          echo "ok: full-stack built-image agy setup checks"
+      - name: Show logs
+        if: failure()
+        run: docker compose logs agents chat sinterguild
+      - name: Clean up
+        if: always()
+        run: docker compose down -v
+
   deploy:
     if: github.event_name != 'pull_request' && github.ref == 'refs/heads/master'
-    needs: [test, image-volumes]
+    needs: [test, image-volumes, fullstack-setup]
     permissions:
       contents: read
       packages: write

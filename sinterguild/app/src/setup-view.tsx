@@ -5,7 +5,7 @@ import { clientLabels, readinessLabel } from "./client-status.js";
 import type { Client, ClientStatus } from "./client-status.js";
 import type { KeyAction, ProviderAction, SharedSource, SignInProgress } from "./setup-api.js";
 import { clientMethods, clientSummaries, subscriptionGuidance } from "./setup-stepper.js";
-import type { AuthMethod, ClientSummary, MethodOption } from "./setup-stepper.js";
+import type { AuthMethod, ClientSummary, MethodOption, SubscriberAccess } from "./setup-stepper.js";
 import { parseSignInInstruction } from "./sign-in-instruction.js";
 
 /** Props for step 1 client selection. */
@@ -63,16 +63,17 @@ export interface MethodSelectionProps {
   client: Client;
   shared?: ClientStatus;
   account?: ClientStatus;
-  subscriberVerified: boolean;
+  subscriber: SubscriberAccess;
+  busy?: boolean;
   onSelectMethod: (method: AuthMethod) => void;
   onBack: () => void;
 }
 
 /** Render step 2: choose API key or subscription for the selected client. */
 export function MethodSelectionStep({
-  headingRef, client, shared, account, subscriberVerified, onSelectMethod, onBack,
+  headingRef, client, shared, account, subscriber, busy = false, onSelectMethod, onBack,
 }: MethodSelectionProps) {
-  const methods = clientMethods(client, shared, account, subscriberVerified);
+  const methods = clientMethods(client, shared, account, subscriber);
   const deploymentKey = (shared ?? account)?.deploymentKey ? "configured" : "not configured";
   return (
     <section className="setup-step-section" aria-labelledby="setup-step-2-heading">
@@ -81,12 +82,17 @@ export function MethodSelectionStep({
       </h2>
       <div className="setup-client-summary">
         <p>Shared · {readinessLabel(shared)}</p>
-        {subscriberVerified && account?.canSignIn && <p>Account · {readinessLabel(account)}</p>}
+        {subscriber === "verified" && account?.canSignIn && <p>Account · {readinessLabel(account)}</p>}
         <p>Deployment API key {deploymentKey}</p>
       </div>
       <div className="setup-methods">
-        <MethodCard option={methods.apiKey} actionLabel="Use API key" onSelect={() => onSelectMethod("api_key")} />
-        <MethodCard option={methods.subscription} actionLabel="Use subscription" onSelect={() => onSelectMethod("subscription")} />
+        <MethodCard option={methods.apiKey} actionLabel="Use API key" busy={busy} onSelect={() => onSelectMethod("api_key")} />
+        <MethodCard
+          option={methods.subscription}
+          actionLabel="Use subscription"
+          busy={busy}
+          onSelect={() => onSelectMethod("subscription")}
+        />
       </div>
       <div className="client-controls">
         <Button variant="secondary" onClick={onBack}>Back to clients</Button>
@@ -95,7 +101,9 @@ export function MethodSelectionStep({
   );
 }
 
-function MethodCard({ option, actionLabel, onSelect }: { option: MethodOption; actionLabel: string; onSelect: () => void }) {
+function MethodCard({
+  option, actionLabel, busy, onSelect,
+}: { option: MethodOption; actionLabel: string; busy: boolean; onSelect: () => void }) {
   const title = useId();
   return (
     <section className="client-card" aria-labelledby={title}>
@@ -105,7 +113,12 @@ function MethodCard({ option, actionLabel, onSelect }: { option: MethodOption; a
       </div>
       <p>{option.reason ?? option.description}</p>
       <div className="client-controls">
-        <Button variant={option.available ? "primary" : "secondary"} disabled={!option.available} onClick={onSelect}>
+        <Button
+          variant={option.available ? "primary" : "secondary"}
+          disabled={!option.available}
+          aria-disabled={busy}
+          onClick={() => { if (!busy) onSelect(); }}
+        >
           {actionLabel}
         </Button>
       </div>
@@ -120,6 +133,9 @@ export interface CompleteSetupProps {
   method: AuthMethod;
   shared?: ClientStatus;
   account?: ClientStatus;
+  hasSubscriber: boolean;
+  subscriberVerified: boolean;
+  provisionedToken?: string;
   progress?: SignInProgress;
   canEdit: boolean;
   busy: boolean;
@@ -127,6 +143,7 @@ export interface CompleteSetupProps {
   changeKey: (action: KeyAction, key?: string) => void;
   changeSource: (source: SharedSource) => void;
   signIn: (action?: ProviderAction) => void;
+  retrySubscriber: () => void;
   onBack: () => void;
   onReset: () => void;
 }
@@ -199,25 +216,64 @@ function KeyForm({ client, busy, canEdit, changeKey }: Pick<CompleteSetupProps, 
   );
 }
 
-function SubscriptionControls({ client, account, progress, canEdit, busy, signIn }: CompleteSetupProps) {
+function SubscriptionControls({
+  client, account, hasSubscriber, subscriberVerified, provisionedToken, progress, canEdit, busy, signIn, retrySubscriber,
+}: CompleteSetupProps) {
   const pending = progress?.phase === "pending";
-  const { action, label } = providerAction(account, progress);
+  const readyToSignIn = hasSubscriber && subscriberVerified;
   return (
     <div className="client-provider">
-      <p>Account · {readinessLabel(account)}</p>
+      {subscriberVerified && <p>Account · {readinessLabel(account)}</p>}
       {account?.state !== "ready" && <p className="setup-hint">{subscriptionGuidance(client)}</p>}
       {pending && progress.instruction && <PendingSignInGuide instruction={progress.instruction} />}
       <div className="client-controls">
-        <Button
-          variant={pending ? "secondary" : "primary"}
-          disabled={!canEdit && !pending}
-          aria-disabled={busy}
-          onClick={() => signIn(action)}
-        >
-          {label}
-        </Button>
-        {pending && <Button variant="secondary" aria-disabled={busy} onClick={() => signIn("cancel")}>Cancel sign-in</Button>}
+        {readyToSignIn ? (
+          <ProviderSignInActions account={account} progress={progress} canEdit={canEdit} busy={busy} signIn={signIn} />
+        ) : (
+          <SubscriberRetryAction hasSubscriber={hasSubscriber} busy={busy} retrySubscriber={retrySubscriber} />
+        )}
       </div>
+      {provisionedToken && <ProvisionedTokenNotice token={provisionedToken} />}
+    </div>
+  );
+}
+
+function ProviderSignInActions({
+  account, progress, canEdit, busy, signIn,
+}: Pick<CompleteSetupProps, "account" | "progress" | "canEdit" | "busy" | "signIn">) {
+  const pending = progress?.phase === "pending";
+  const { action, label } = providerAction(account, progress);
+  return (
+    <>
+      <Button
+        variant={pending ? "secondary" : "primary"}
+        disabled={!canEdit && !pending}
+        aria-disabled={busy}
+        onClick={() => signIn(action)}
+      >
+        {label}
+      </Button>
+      {pending && <Button variant="secondary" aria-disabled={busy} onClick={() => signIn("cancel")}>Cancel sign-in</Button>}
+    </>
+  );
+}
+
+function SubscriberRetryAction({
+  hasSubscriber, busy, retrySubscriber,
+}: Pick<CompleteSetupProps, "hasSubscriber" | "busy" | "retrySubscriber">) {
+  if (busy) return null;
+  const label = hasSubscriber ? "Retry subscriber check" : "Retry subscriber setup";
+  return <Button onClick={retrySubscriber}>{label}</Button>;
+}
+
+function ProvisionedTokenNotice({ token }: { token: string }) {
+  return (
+    <div className="provisioned-subscriber">
+      <p className="setup-hint">
+        A Forge subscriber was created for this session. Save this token privately to reconnect after reloading or in
+        chats. It is cleared when you leave setup.
+      </p>
+      <CopyField label="Forge subscriber token" value={token} copyLabel="Copy subscriber token" />
     </div>
   );
 }

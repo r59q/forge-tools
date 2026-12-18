@@ -33,6 +33,7 @@ secret_probe() {
     FORGE_REVIEW_TOKEN FORGE_REVIEW_CONNECTOR_TOKEN \
     FORGE_PIPEPRINT_TOKEN FORGE_EXPLORER_TOKEN FORGE_SYMBOLS_TOKEN FORGE_SEARCH_TOKEN \
     FORGE_AGENTS_TOKEN FORGE_CHAT_TOKEN FORGE_AGENTS_DELEGATION_TOKEN FORGE_CHAT_SUBSCRIBERS_JSON \
+    FORGE_USERS_TOKEN FORGE_MANAGEMENT_GATEWAY_TOKEN FORGE_CHAT_GATEWAY_TOKEN \
     FORGE_REACTOR_TOKEN FORGE_REACTOR_CONNECTOR_TOKEN FORGE_REACTOR_RABBITMQ_PASSWORD; do
     printf "      %s: \"\${%s+set}\"\n" "$name" "$name"
   done
@@ -79,6 +80,17 @@ home_page() {
   [[ ${response##*$'\n'} == 200 && $response == *'<title>SinterGuild</title>'* ]]
 }
 
+auth_status() {
+  local response body status
+  response=$(http_get 5 --header "Host: $sinter_hostname_primary" --write-out '\n%{http_code}' \
+    http://127.0.0.1:7385/api/auth/status) || return 1
+  status=${response##*$'\n'}
+  body=${response%$'\n'*}
+  [[ $status == 200 ]] &&
+    jq -e '(.authenticated | type) == "boolean" and (.bootstrapRequired | type) == "boolean" and (.providers | type) == "array"' \
+      <<< "$body" >/dev/null
+}
+
 gateway_status() {
   local status
   # Pass the bearer header on stdin to keep it out of curl's arguments.
@@ -97,6 +109,7 @@ reactor_status() {
 
 probe_routes() {
   home_page || return 16
+  auth_status || return 27
   gateway_status /api/management/v1/connections "$1" || return 17
   gateway_status /api/chat/v1/chat-metadata "$2" || return 18
   # Agents can spend ten seconds checking provider readiness before replying.

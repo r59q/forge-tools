@@ -31,7 +31,8 @@ The SSH account needs write access to its home and the deployment directory,
 plus Docker Compose v2, Bash, `flock`, `jq`, `curl`, and OpenSSL on `anchor`.
 The deployment uses the `forge-tools-prod` Compose project and keeps
 `.env` and the named volumes on the host. Back up the broker volume and
-`FORGE_BROKER_KEY` together.
+`FORGE_BROKER_KEY` together, and keep private backups of `users-data`
+(`forge-tools-prod_users-data`).
 For interactive Compose commands, use `--project-name forge-tools-prod` and
 export `SINTER_HOSTNAME_PRIMARY` and `SINTER_HOSTNAME_REACTOR` from Vault.
 
@@ -44,15 +45,18 @@ The shared Docker network `proxy` must already exist on `anchor` before
 deployment. Attach the external nginx to `proxy` and configure it to terminate
 TLS for the two Vault hostnames. Proxy `/` to `http://sinterguild:8080` and
 `http://reactor:8080` for their respective hostnames. For SinterGuild, pass
-`Host` with `proxy_set_header Host $http_host;` and preserve `Origin` and
-`Sec-Fetch-Site` so Forge Chat can check browser requests. Use
-`proxy_pass` without a URI suffix to preserve `/api/setup/v1/clients` and
-other request paths. Set `proxy_buffering off;` for chat streams. Reactor
+`Host` with `proxy_set_header Host $http_host;` and preserve `Origin`,
+`Sec-Fetch-Site`, `Cookie`, and `Set-Cookie` headers so Forge Chat and
+`forge-users` can check browser requests and maintain `HttpOnly` sessions. Use
+`proxy_pass` without a URI suffix to preserve `/api/setup/v1/clients`,
+`/api/auth/...`, `/auth/callback/...`, and other request paths, and set
+`proxy_redirect off;` so OAuth `Location` redirects are preserved untouched.
+Set `proxy_buffering off;` for chat streams. Reactor
 advertises webhook URLs as `https://<reactor-hostname>/webhooks/<source-id>`.
 
-The rollout uses `127.0.0.1:7385` to check the SinterGuild home page and
-the management, chat and setup routes. It uses `127.0.0.1:7395` for Reactor's
-unauthenticated subscriptions response.
+The rollout uses `127.0.0.1:7385` to check the SinterGuild home page,
+`/api/auth/status`, and the management, chat and setup routes. It uses
+`127.0.0.1:7395` for Reactor's unauthenticated subscriptions response.
 
 The deployment streams `prod.wg_config` through `sudo` into a root-owned
 temporary directory under `/etc/wireguard`, where Ubuntu's AppArmor profile
@@ -122,6 +126,64 @@ location / {
 Keep the management API and broker on the internal network. The same
 ingress serves every paired machine. Each grant limits fetches to the
 connections the operator selects during pairing.
+
+## Users and browser sign-in
+
+`users` (`ghcr.io/r59q/forge-users-service:latest`) runs on the internal
+`default` network only with no published host ports. SinterGuild connects to it
+at `http://users:8080` using the generated `FORGE_USERS_TOKEN` and forwards
+verified user identities to management and chat with dedicated
+`FORGE_MANAGEMENT_GATEWAY_TOKEN` and `FORGE_CHAT_GATEWAY_TOKEN` secrets. All
+three secrets are generated automatically in `.env` on rollout.
+
+All OIDC and GitHub OAuth variables default to empty so rollouts start cleanly
+without external credentials. Existing bearer-token access
+(`FORGE_MANAGEMENT_TOKEN`, `FORGE_CHAT_TOKEN`) stays intact alongside browser
+sessions.
+
+### OIDC and GitHub OAuth setup
+
+Register the production callback URL on `https://<sinter_hostname_primary>` in
+each identity provider (`forge-users` builds `<FORGE_USERS_PUBLIC_URL>/auth/callback/<provider-id>`,
+and SinterGuild proxies both `/auth/callback/<provider-id>` and `/api/auth/callback/<provider-id>`):
+
+- **Standard OIDC** (Keycloak, Authentik, Pocket ID, Forgejo, GitLab, Google):
+  - Redirect URI: `https://<sinter_hostname_primary>/auth/callback/oidc`
+    (or `/auth/callback/<FORGE_USERS_OIDC_ID>` when customized).
+  - Set `FORGE_USERS_OIDC_ISSUER`, `FORGE_USERS_OIDC_CLIENT_ID`, and optionally
+    `FORGE_USERS_OIDC_CLIENT_SECRET`, `FORGE_USERS_OIDC_ID`,
+    `FORGE_USERS_OIDC_DISPLAY_NAME`, `FORGE_USERS_OIDC_SCOPES`, and
+    `FORGE_USERS_OIDC_CLIENT_AUTH_METHOD` in `.env`.
+- **GitHub OAuth App**:
+  - Authorization callback URL:
+    `https://<sinter_hostname_primary>/auth/callback/github`.
+  - Set `FORGE_USERS_GITHUB_CLIENT_ID` and `FORGE_USERS_GITHUB_CLIENT_SECRET`
+    (and optionally `FORGE_USERS_GITHUB_ID` and
+    `FORGE_USERS_GITHUB_DISPLAY_NAME`) in `.env`.
+
+Recreate `users` (`compose up -d --no-deps users`) after updating `.env`.
+Ensure the external nginx for `sinter_hostname_primary` forwards `/` to
+`http://sinterguild:8080` without a URI suffix, sets `proxy_redirect off;`,
+and does not strip `Cookie`, `Set-Cookie`, `Origin`, or `Sec-Fetch-Site`.
+
+### First-admin bootstrap and backups
+
+When `users-data` has zero users:
+
+1. **Pre-configured code (recommended):** set `FORGE_USERS_BOOTSTRAP_CODE` in
+   `.env` before starting `users`; the service hashes it and never logs it.
+   Remove the line from `.env` after claiming admin.
+2. **Startup-logged one-time code:** leave `FORGE_USERS_BOOTSTRAP_CODE` unset
+   and inspect `compose logs users` once to copy the generated one-time code.
+3. Open `https://<sinter_hostname_primary>/`, enter the bootstrap code, and
+   sign in with a configured provider to create the initial `admin` account.
+   Bootstrap then closes permanently and new users require an admin invite or
+   allowlist entry.
+
+Keep and back up the `forge-tools-prod_users-data` volume privately (owned by
+UID/GID `65532:65532`, mode `0700`); it holds the SQLite database of user
+accounts, linked identities, sessions, invites, and allowlist entries.
+SinterGuild remains stateless and has no database volume.
 
 ## Set up agent clients
 

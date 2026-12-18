@@ -191,11 +191,15 @@ services:
       FORGE_CHAT_AGENTS_URL: http://agents:8080
       FORGE_CHAT_AGENTS_TOKEN: ${FORGE_AGENTS_TOKEN:?set in .env}
       FORGE_CHAT_OPERATOR_TOKEN_FILE: /run/secrets/setup-operator
+      FORGE_CHAT_GATEWAY_TOKEN_FILE: /run/secrets/chat-gateway
       FORGE_CHAT_CHECKOUT_MANAGEMENT_URL: http://management:8080
       FORGE_CHAT_DELEGATION_TOKEN_FILE: /run/secrets/agents-delegation
       FORGE_CHAT_SUBSCRIBERS_FILE: /run/secrets/agent-subscribers
     secrets:
       - source: setup-operator
+        gid: "65532"
+        mode: 0440
+      - source: chat-gateway
         gid: "65532"
         mode: 0440
       - source: agents-delegation
@@ -210,6 +214,35 @@ services:
       - "127.0.0.1:8097:8080"
       - "127.0.0.1:9107:9090"
 
+  # Manages user accounts, OIDC/GitHub OAuth2 login, sessions, invites and allowlists.
+  users:
+    build:
+      context: ../..
+      dockerfile: forge-users/service/Dockerfile
+    restart: unless-stopped
+    environment:
+      FORGE_USERS_TOKEN: ${FORGE_USERS_TOKEN:?set in .env}
+      FORGE_USERS_PUBLIC_URL: ${FORGE_USERS_PUBLIC_URL:-http://127.0.0.1:8098}
+      FORGE_USERS_BOOTSTRAP_CODE: ${FORGE_USERS_BOOTSTRAP_CODE:-}
+      # Optional OIDC provider; leave unset to start without external credentials.
+      FORGE_USERS_OIDC_ID: ${FORGE_USERS_OIDC_ID:-}
+      FORGE_USERS_OIDC_DISPLAY_NAME: ${FORGE_USERS_OIDC_DISPLAY_NAME:-}
+      FORGE_USERS_OIDC_ISSUER: ${FORGE_USERS_OIDC_ISSUER:-}
+      FORGE_USERS_OIDC_CLIENT_ID: ${FORGE_USERS_OIDC_CLIENT_ID:-}
+      FORGE_USERS_OIDC_CLIENT_SECRET: ${FORGE_USERS_OIDC_CLIENT_SECRET:-}
+      FORGE_USERS_OIDC_SCOPES: ${FORGE_USERS_OIDC_SCOPES:-}
+      FORGE_USERS_OIDC_CLIENT_AUTH_METHOD: ${FORGE_USERS_OIDC_CLIENT_AUTH_METHOD:-}
+      # Optional GitHub OAuth App; leave unset to start without external credentials.
+      FORGE_USERS_GITHUB_ID: ${FORGE_USERS_GITHUB_ID:-}
+      FORGE_USERS_GITHUB_DISPLAY_NAME: ${FORGE_USERS_GITHUB_DISPLAY_NAME:-}
+      FORGE_USERS_GITHUB_CLIENT_ID: ${FORGE_USERS_GITHUB_CLIENT_ID:-}
+      FORGE_USERS_GITHUB_CLIENT_SECRET: ${FORGE_USERS_GITHUB_CLIENT_SECRET:-}
+    volumes:
+      - users-data:/data
+    ports:
+      - "127.0.0.1:8100:8080"
+      - "127.0.0.1:9110:9090"
+
   sinterguild:
     build:
       context: ../..
@@ -218,6 +251,20 @@ services:
     environment:
       SINTERGUILD_MANAGEMENT_URL: http://management:8080
       SINTERGUILD_CHAT_URL: http://chat:8080
+      SINTERGUILD_USERS_URL: http://users:8080
+      SINTERGUILD_USERS_TOKEN_FILE: /run/secrets/users-service
+      SINTERGUILD_MANAGEMENT_GATEWAY_TOKEN_FILE: /run/secrets/management-gateway
+      SINTERGUILD_CHAT_GATEWAY_TOKEN_FILE: /run/secrets/chat-gateway
+    secrets:
+      - source: users-service
+        gid: "1000"
+        mode: 0440
+      - source: management-gateway
+        gid: "1000"
+        mode: 0440
+      - source: chat-gateway
+        gid: "1000"
+        mode: 0440
     ports:
       - "127.0.0.1:8098:8080"
 
@@ -295,6 +342,7 @@ services:
     restart: unless-stopped
     environment:
       FORGE_MANAGEMENT_TOKEN: ${FORGE_MANAGEMENT_TOKEN:?set in .env}
+      FORGE_MANAGEMENT_GATEWAY_TOKEN_FILE: /run/secrets/management-gateway
       FORGE_MANAGEMENT_CONNECTOR_ADDRESS: broker:9090
       FORGE_MANAGEMENT_CONNECTOR_INSECURE: "true"
       FORGE_MANAGEMENT_CONNECTOR_ADMIN_TOKEN: ${FORGE_BROKER_ADMIN_TOKEN:?set in .env}
@@ -320,6 +368,10 @@ services:
       FORGE_MANAGEMENT_REACTOR_INSECURE: "true"
       FORGE_MANAGEMENT_REACTOR_TOKEN: ${FORGE_REACTOR_TOKEN:?set in .env}
       FORGE_MANAGEMENT_ENVIRONMENTS_CONNECTOR_TOKEN: ${FORGE_ENVIRONMENTS_CONNECTOR_TOKEN:?set in .env}
+    secrets:
+      - source: management-gateway
+        gid: "65532"
+        mode: 0440
     ports:
       - "127.0.0.1:8083:8080"
       - "127.0.0.1:9093:9090"
@@ -327,6 +379,12 @@ services:
 secrets:
   setup-operator:
     environment: FORGE_MANAGEMENT_TOKEN
+  users-service:
+    environment: FORGE_USERS_TOKEN
+  management-gateway:
+    environment: FORGE_MANAGEMENT_GATEWAY_TOKEN
+  chat-gateway:
+    environment: FORGE_CHAT_GATEWAY_TOKEN
   agents-delegation:
     environment: FORGE_AGENTS_DELEGATION_TOKEN
   agent-subscribers:
@@ -339,6 +397,7 @@ volumes:
   search-data:
   agents-data:
   chat-data:
+  users-data:
   environments-data:
   checkouts-data:
     name: ${FORGE_CHECKOUTS_DATA_VOLUME:-${COMPOSE_PROJECT_NAME}_checkouts-data}

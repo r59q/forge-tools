@@ -11,6 +11,7 @@ Runs the whole stack with Docker Compose: the
 [symbols service](../../forge-symbols/service/), the
 [search service](../../forge-search/service/), the
 [agents service](../../forge-agents/service/), the [chat service](../../forge-chat/service/), the
+[users service](../../forge-users/service/), the
 [environments service](../../forge-environments/service/), the
 [reactor service](../../forge-reactor/service/) with RabbitMQ and the
 [management interface](../../forge-tools-management/). The
@@ -73,6 +74,9 @@ updating this example. It never changes existing values.
 | `FORGE_AGENTS_TOKEN`                 | Authenticates agents REST/gRPC callers.                          |
 | `FORGE_AGENTS_DELEGATION_TOKEN`      | Lets Forge Chat assert verified operator and subscriber access to Agents. |
 | `FORGE_CHAT_TOKEN`                   | Grants shared chat access. Account chats also require the subscriber credential. |
+| `FORGE_USERS_TOKEN`                  | Authenticates `forge-users` REST/gRPC callers, including SinterGuild session resolution. |
+| `FORGE_MANAGEMENT_GATEWAY_TOKEN`     | Lets SinterGuild assert verified user identity to management.    |
+| `FORGE_CHAT_GATEWAY_TOKEN`           | Lets SinterGuild assert verified user identity to chat.          |
 | `FORGE_ENVIRONMENTS_CONNECTOR_TOKEN` | Lets environments access native forge environments through the proxy. |
 | `FORGE_ENVIRONMENTS_TOKEN`           | Authenticates environments REST/gRPC callers.                    |
 | `FORGE_REACTOR_TOKEN`                | Authenticates reactor REST/gRPC callers and management.          |
@@ -85,9 +89,11 @@ tokens in the broker. To rotate any secret except `FORGE_BROKER_KEY` and
 `FORGE_REACTOR_RABBITMQ_PASSWORD`, change it in `.env` and run
 `docker compose up -d` again. The RabbitMQ password is set only when its volume
 is created; see [Forge events](#forge-events).
-For file-backed setup credentials, recreate Chat after rotating the
-management token and recreate Chat and Agents together after rotating
-the delegation token.
+For file-backed setup and gateway credentials, recreate Chat after rotating the
+management token, recreate Chat and Agents together after rotating the
+delegation token, and recreate SinterGuild with the matching service after
+rotating `FORGE_USERS_TOKEN`, `FORGE_MANAGEMENT_GATEWAY_TOKEN`, or
+`FORGE_CHAT_GATEWAY_TOKEN`.
 
 ## Connect a forge
 
@@ -120,7 +126,7 @@ To skip the manual steps, set `GITHUB_TOKEN` or `FORGEJO_TOKEN` before
 
 ## Notes
 
-- Management, checkouts, actions, explorer, pipeprint, symbols, search, agents, environments, the reactor and RabbitMQ are reachable from the host, on `127.0.0.1`. The other
+- Management, checkouts, actions, explorer, pipeprint, symbols, search, agents, users, environments, the reactor and RabbitMQ are reachable from the host, on `127.0.0.1`. The other
   services talk over the Compose network in plaintext; use TLS endpoints
   for remote access.
 - All operators see what the connected accounts can see. Management grants
@@ -163,7 +169,7 @@ in `.env`; see the [upgrade instructions](../../forge-checkouts/service/README.m
 
 ## Clean up
 
-`down -v` deletes the broker tokens, `environments-data` and all checkout files,
+`down -v` deletes the broker tokens, `users-data`, `environments-data` and all checkout files,
 including retained checkouts and uncommitted work. Remove checkouts and any live
 rented environments through their APIs first so cleanup protections apply and
 vendor rentals are released:
@@ -338,6 +344,53 @@ workspace or enter a connection ID and repository path to start in a new
 worktree of the default branch. The chat service forwards operations to
 agents and keeps its archive flags, links, and positions in `chat-data`.
 Its metadata gRPC API listens on `127.0.0.1:9107`.
+
+## Users and browser sign-in
+
+The users API listens on `127.0.0.1:8100` (REST) and `127.0.0.1:9110` (gRPC),
+authenticated with `FORGE_USERS_TOKEN`, and stores its SQLite database in the
+private `users-data` volume (mounted at `/data`). SinterGuild connects to it
+over `http://users:8080` and forwards browser auth routes and verified user
+identities (`X-Forge-User-Id`, `X-Forge-User-Role`) to management and chat
+using the dedicated gateway tokens.
+
+All OIDC and GitHub OAuth settings default to empty so the stack starts cleanly
+without external credentials. Existing bearer-token workflows (`FORGE_MANAGEMENT_TOKEN`
+and `FORGE_CHAT_TOKEN`) continue to work unchanged alongside browser sessions.
+
+### Configure OIDC or GitHub OAuth
+
+Set `FORGE_USERS_PUBLIC_URL` (defaults to `http://127.0.0.1:8098`) and add one
+or both providers in `.env`, then run `docker compose up -d users`:
+
+- **Standard OIDC** (Keycloak, Authentik, Pocket ID, Forgejo, GitLab, Google):
+  - Register redirect URI `http://127.0.0.1:8098/auth/callback/oidc` (or
+    `<FORGE_USERS_PUBLIC_URL>/auth/callback/<FORGE_USERS_OIDC_ID>`).
+  - Set `FORGE_USERS_OIDC_ISSUER`, `FORGE_USERS_OIDC_CLIENT_ID`, and optionally
+    `FORGE_USERS_OIDC_CLIENT_SECRET`, `FORGE_USERS_OIDC_ID`,
+    `FORGE_USERS_OIDC_DISPLAY_NAME`, `FORGE_USERS_OIDC_SCOPES`, and
+    `FORGE_USERS_OIDC_CLIENT_AUTH_METHOD`.
+- **GitHub OAuth App**:
+  - Register authorization callback URL
+    `http://127.0.0.1:8098/auth/callback/github`.
+  - Set `FORGE_USERS_GITHUB_CLIENT_ID` and `FORGE_USERS_GITHUB_CLIENT_SECRET`
+    (and optionally `FORGE_USERS_GITHUB_ID` and
+    `FORGE_USERS_GITHUB_DISPLAY_NAME`).
+
+### First-admin bootstrap
+
+When zero users exist in `users-data`:
+
+1. To pre-configure the bootstrap code, set `FORGE_USERS_BOOTSTRAP_CODE` in
+   `.env` before starting `users`; the service hashes it and never logs it.
+2. Otherwise, `users` generates a one-time bootstrap code at startup and logs it
+   once to stderr. Read it with `docker compose logs users`.
+3. Open `http://127.0.0.1:8098/`, submit the bootstrap code, and complete sign-in
+   with a configured provider to create the first `admin` account. Bootstrap
+   then closes permanently and registration stays invite/allowlist-only.
+
+See the [forge-users service README](../../forge-users/service/README.md) for
+the full API and configuration reference.
 
 ## Forge events
 

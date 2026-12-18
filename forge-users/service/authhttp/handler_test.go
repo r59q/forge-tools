@@ -623,3 +623,95 @@ func TestEndToEndBrowserOAuthCookiesCSRFRolesAndAdmin(t *testing.T) {
 		t.Fatalf("expected 401 after logout, got %d", r.Code)
 	}
 }
+
+func doReqWithAccept(
+	h http.Handler,
+	method, target, accept string,
+	cookies ...*http.Cookie,
+) *httptest.ResponseRecorder {
+	req := httptest.NewRequest(method, target, nil)
+	if accept != "" {
+		req.Header.Set("Accept", accept)
+	}
+	for _, c := range cookies {
+		if c != nil {
+			req.AddCookie(c)
+		}
+	}
+	rec := httptest.NewRecorder()
+	h.ServeHTTP(rec, req)
+	return rec
+}
+
+func TestBrowserCallbackErrorsRedirectWithAuthError(t *testing.T) {
+	e := setupEnv(t, "https://app.example.com", authhttp.CookieSecureAuto)
+	browserAccept := "text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8"
+
+	// Bootstrap an initial admin so subsequent unrecognized logins hit closed registration.
+	bootBody, _ := json.Marshal(map[string]any{"bootstrapCode": e.bootstrap})
+	rec := doReq(e.handler, http.MethodPost, "/auth/login/oidc", bootBody, "application/json")
+	if rec.Code != http.StatusOK {
+		t.Fatalf("start bootstrap: %d %s", rec.Code, rec.Body.String())
+	}
+	bootFlow := findCookie(rec, e.handler.FlowCookieName())
+	var startResp struct {
+		AuthURL string `json:"authUrl"`
+	}
+	_ = json.Unmarshal(rec.Body.Bytes(), &startResp)
+	bootState := e.oidc.authorize(t, startResp.AuthURL, "oidc-boot-code")
+	cbRec := doReq(e.handler, http.MethodGet, "/auth/callback/oidc?state="+url.QueryEscape(bootState)+"&code=oidc-boot-code", nil, "", bootFlow)
+	if cbRec.Code != http.StatusSeeOther {
+		t.Fatalf("complete bootstrap: %d %s", cbRec.Code, cbRec.Body.String())
+	}
+
+	// Browser navigation receiving closed registration redirects cleanly with ?authError=registration_closed.
+	rec = doReq(e.handler, http.MethodPost, "/auth/login/github", nil, "")
+	if rec.Code != http.StatusOK {
+		t.Fatalf("start github login: %d %s", rec.Code, rec.Body.String())
+	}
+	ghFlow := findCookie(rec, e.handler.FlowCookieName())
+	_ = json.Unmarshal(rec.Body.Bytes(), &startResp)
+	ghURL, _ := url.Parse(startResp.AuthURL)
+	state := ghURL.Query().Get("state")
+
+	// Missing flow cookie redirects with invalid_flow_cookie without clearing any cookie or consuming the flow.
+	csrfRec := doReqWithAccept(e.handler, http.MethodGet, "/auth/callback/github?state="+url.QueryEscape(state)+"&code=gh-closed", browserAccept)
+	if csrfRec.Code != http.StatusSeeOther || csrfRec.Header().Get("Location") != "https://app.example.com/?authError=invalid_flow_cookie" {
+		t.Fatalf("expected 303 invalid_flow_cookie redirect, got %d location=%q", csrfRec.Code, csrfRec.Header().Get("Location"))
+	}
+	if findCookie(csrfRec, e.handler.FlowCookieName()) != nil {
+		t.Fatal("invalid_flow_cookie must not clear an existing flow cookie")
+	}
+
+	// Valid flow cookie hits registration_closed, clears the flow cookie, and redirects with ?authError=registration_closed.
+	closedRec := doReqWithAccept(e.handler, http.MethodGet, "/auth/callback/github?state="+url.QueryEscape(state)+"&code=gh-closed", browserAccept, ghFlow)
+	if closedRec.Code != http.StatusSeeOther || closedRec.Header().Get("Location") != "https://app.example.com/?authError=registration_closed" {
+		t.Fatalf("expected 303 registration_closed redirect, got %d location=%q", closedRec.Code, closedRec.Header().Get("Location"))
+	}
+	if cleared := findCookie(closedRec, e.handler.FlowCookieName()); cleared == nil || cleared.MaxAge != -1 {
+		t.Fatalf("expected cleared flow cookie on registration_closed, got %+v", cleared)
+	}
+	if findCookie(closedRec, e.handler.CookieName()) != nil {
+		t.Fatal("must not set session cookie on callback failure")
+	}
+
+	// Provider-supplied ?error=... redirects with fixed provider_error without echoing error_description.
+	provRec := doReqWithAccept(e.handler, http.MethodGet, "/auth/callback/github?error=access_denied&error_description=sensitive-text", browserAccept)
+	if provRec.Code != http.StatusSeeOther || provRec.Header().Get("Location") != "https://app.example.com/?authError=provider_error" {
+		t.Fatalf("expected 303 provider_error redirect, got %d location=%q", provRec.Code, provRec.Header().Get("Location"))
+	}
+
+	// Missing state/code redirects with invalid_callback.
+	missingRec := doReqWithAccept(e.handler, http.MethodGet, "/auth/callback/github?state=only-state", browserAccept)
+	if missingRec.Code != http.StatusSeeOther || missingRec.Header().Get("Location") != "https://app.example.com/?authError=invalid_callback" {
+		t.Fatalf("expected 303 invalid_callback redirect, got %d location=%q", missingRec.Code, missingRec.Header().Get("Location"))
+	}
+
+	// Non-HTML callers (curl */*, JSON, or text/html;q=0) continue to receive JSON error responses.
+	for _, accept := range []string{"", "*/*", "application/json", "text/html;q=0", "text/html; q=0.0"} {
+		apiRec := doReqWithAccept(e.handler, http.MethodGet, "/auth/callback/github?error=access_denied", accept)
+		if apiRec.Code != http.StatusBadRequest || !strings.Contains(apiRec.Body.String(), `"provider_error"`) {
+			t.Fatalf("accept=%q: expected 400 provider_error JSON, got %d %s", accept, apiRec.Code, apiRec.Body.String())
+		}
+	}
+}

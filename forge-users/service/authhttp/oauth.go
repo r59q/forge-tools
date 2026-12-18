@@ -90,14 +90,14 @@ func (h *Handler) handleCallback(w http.ResponseWriter, r *http.Request) {
 	providerID := r.PathValue("provider")
 	if !users.ValidProviderID(providerID) {
 		h.clearFlowCookie(w)
-		writeError(w, http.StatusNotFound, "not_found")
+		h.writeCallbackError(w, r, http.StatusNotFound, "not_found")
 		return
 	}
 
 	q := r.URL.Query()
 	if q.Get("error") != "" {
 		h.clearFlowCookie(w)
-		writeError(w, http.StatusBadRequest, "provider_error")
+		h.writeCallbackError(w, r, http.StatusBadRequest, "provider_error")
 		return
 	}
 
@@ -105,12 +105,12 @@ func (h *Handler) handleCallback(w http.ResponseWriter, r *http.Request) {
 	code := q.Get("code")
 	if state == "" || code == "" {
 		h.clearFlowCookie(w)
-		writeError(w, http.StatusBadRequest, "invalid_callback")
+		h.writeCallbackError(w, r, http.StatusBadRequest, "invalid_callback")
 		return
 	}
 
 	if !h.verifyFlowCookie(r, providerID, state) {
-		writeError(w, http.StatusForbidden, "invalid_flow_cookie")
+		h.writeCallbackError(w, r, http.StatusForbidden, "invalid_flow_cookie")
 		return
 	}
 
@@ -121,7 +121,8 @@ func (h *Handler) handleCallback(w http.ResponseWriter, r *http.Request) {
 		Code:  code,
 	})
 	if err != nil {
-		writeStoreError(w, err)
+		status, errCode := mapStoreError(err)
+		h.writeCallbackError(w, r, status, errCode)
 		return
 	}
 
@@ -305,4 +306,46 @@ func sanitizeRedirectTarget(raw string) string {
 		}
 	}
 	return raw
+}
+
+func (h *Handler) writeCallbackError(w http.ResponseWriter, r *http.Request, status int, code string) {
+	if h.publicURL != "" && acceptsHTML(r) {
+		redirectURL := h.publicURL + "/?authError=" + url.QueryEscape(code)
+		http.Redirect(w, r, redirectURL, http.StatusSeeOther)
+		return
+	}
+	writeError(w, status, code)
+}
+
+func acceptsHTML(r *http.Request) bool {
+	for _, header := range r.Header.Values("Accept") {
+		for part := range strings.SplitSeq(header, ",") {
+			mediaType, params, err := mime.ParseMediaType(part)
+			if err != nil || mediaType != "text/html" {
+				continue
+			}
+			if q, ok := params["q"]; ok && isZeroQuality(q) {
+				continue
+			}
+			return true
+		}
+	}
+	return false
+}
+
+func isZeroQuality(raw string) bool {
+	if raw == "" {
+		return false
+	}
+	hasDigit := false
+	for i := range len(raw) {
+		switch raw[i] {
+		case '0':
+			hasDigit = true
+		case '.':
+		default:
+			return false
+		}
+	}
+	return hasDigit
 }

@@ -1,6 +1,7 @@
 import { defaultMachine, isPairedMachineId, machineOffline } from "../../../forge-chat/frontend/src/index.js";
 import { clientStatuses } from "./client-status.js";
 import type { Client, ClientStatus } from "./client-status.js";
+import { requestAuth } from "./request-auth.js";
 
 /** An operator action on the saved key for a client. */
 export type KeyAction = "verify" | "save" | "remove";
@@ -28,7 +29,7 @@ export interface SignInProgress {
 export class SetupAPI {
   private readonly path: string;
 
-  constructor(private readonly token: string, private readonly signal?: AbortSignal, machineId?: string) {
+  constructor(private readonly token?: string, private readonly signal?: AbortSignal, machineId?: string) {
     if (machineId !== undefined && machineId !== defaultMachine && !isPairedMachineId(machineId)) {
       throw new Error("Invalid setup machine ID");
     }
@@ -36,10 +37,11 @@ export class SetupAPI {
     this.path = `/api/setup/v1${machine}/clients`;
   }
 
-  /** Read shared readiness or, with subscriber proof, account readiness. */
-  async listing(subscriber?: string, signal?: AbortSignal): Promise<ClientStatus[]> {
-    const proof = subscriber?.trim();
-    const path = proof ? "?source=account" : "";
+  /** Read shared readiness or, with subscriber proof or session account mode, account readiness. */
+  async listing(subscriber?: string | boolean, signal?: AbortSignal): Promise<ClientStatus[]> {
+    const proof = typeof subscriber === "string" ? subscriber.trim() : "";
+    const account = subscriber === true || Boolean(proof);
+    const path = account ? "?source=account" : "";
     const response = await this.request(path, "GET", { subscriber: proof || undefined, signal });
     return clientStatuses(await response.json());
   }
@@ -60,7 +62,7 @@ export class SetupAPI {
 
   /** Advance the provider flow or read its current progress. */
   async native(
-    client: Client, subscriber: string, action?: ProviderAction, signal?: AbortSignal,
+    client: Client, subscriber: string | undefined, action?: ProviderAction, signal?: AbortSignal,
   ): Promise<SignInProgress> {
     const suffix = action ? `/${action}` : "";
     const response = await this.request(`/${client}/sign-in${suffix}`, action ? "POST" : "GET", { subscriber, signal });
@@ -72,14 +74,13 @@ export class SetupAPI {
   }
 
   private async request(path: string, method: string, options: RequestOptions): Promise<Response> {
-    const headers = new Headers({ Authorization: `Bearer ${this.token}` });
-    if (options.subscriber) headers.set("X-Forge-Subscriber-Token", options.subscriber);
+    const { headers, credentials } = requestAuth(this.token, options.subscriber);
     if (options.body) headers.set("Content-Type", "application/json");
     // Allow time for the CLI's 20-second device prompt and the providers' 10-second readiness checks.
     const signals = [options.signal, this.signal, AbortSignal.timeout(30_000)].filter(signal => signal !== undefined);
     const response = await fetch(this.path + path, {
       method, headers, body: JSON.stringify(options.body), signal: AbortSignal.any(signals),
-      cache: "no-store", credentials: "omit", redirect: "error",
+      cache: "no-store", credentials, redirect: "error",
     });
     if (!response.ok) {
       const offline = await machineOffline(response);

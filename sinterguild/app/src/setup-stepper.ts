@@ -19,7 +19,8 @@ export interface StepperState {
 
 /** Scope identity that resets the setup stepper when changed. */
 export interface StepperScope {
-  operator: string;
+  operator?: string;
+  sessionUserId?: string;
   machineId?: string;
   subscriber?: string;
 }
@@ -85,6 +86,7 @@ export function initialStepperState(): StepperState {
 /** Return true when the active setup scope changed and the stepper should reset. */
 export function scopeChanged(previous: StepperScope, next: StepperScope): boolean {
   return previous.operator !== next.operator
+    || previous.sessionUserId !== next.sessionUserId
     || previous.machineId !== next.machineId
     || previous.subscriber !== next.subscriber;
 }

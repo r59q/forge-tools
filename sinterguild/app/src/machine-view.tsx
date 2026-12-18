@@ -8,7 +8,7 @@ import type { MachineSetupState } from "./machine-setup.js";
 
 /** Operator access and navigation for machine pairing. */
 export interface MachineOptions {
-  operator: string;
+  operator?: string;
   back: () => void;
   openSetup: (machine: Machine) => void;
 }
@@ -29,7 +29,7 @@ const pending = {
 };
 
 interface Update {
-  operator: string;
+  operator?: string;
   session: MachineSetupSession;
   state?: MachineSetupState;
 }

@@ -105,3 +105,33 @@ test("safe checkout error codes become actionable ChatRequestError messages with
     error instanceof ChatRequestError && error.status === 400 && error.code === undefined
     && error.message === "Chat request failed (400)");
 });
+
+test("cookie-session mode omits Authorization and sends same-origin credentials across requests and streams", async t => {
+  const requests = [];
+  t.mock.method(globalThis, "fetch", async (url, options) => {
+    requests.push({
+      url,
+      credentials: options.credentials,
+      authorization: options.headers.get("Authorization"),
+      subscriber: options.headers.get("X-Forge-Subscriber-Token"),
+    });
+    if (url.includes("/stream")) return new Response('{"event":{"seq":"1","kind":"message"}}\n');
+    return Response.json({});
+  });
+
+  const signal = new AbortController().signal;
+  for (const chat of [
+    httpChat({ baseURL: "/api/chat" }),
+    httpChat({ baseURL: "/api/chat", token: () => "   ", subscriberToken: () => "" }),
+  ]) {
+    await chat.metadata(signal);
+    await chat.create({ client: "codex", credentialSource: "account" }, signal);
+    await chat.send("agent", "Hello", signal);
+    for await (const event of chat.stream("agent", "0", signal)) assert.equal(event.seq, "1");
+  }
+
+  assert.equal(requests.length, 8);
+  assert.ok(requests.every(req => req.credentials === "same-origin"));
+  assert.ok(requests.every(req => req.authorization === null));
+  assert.ok(requests.every(req => req.subscriber === null));
+});

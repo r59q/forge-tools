@@ -60,7 +60,34 @@ FORGE_CHAT_TEST_TOKEN=$chat_token \
 
 # SinterGuild serves both APIs on one origin with the respective bearer token.
 sinterguild_url=http://127.0.0.1:8098
+users_url=http://127.0.0.1:8100
+users_token=$(sed -n 's/^FORGE_USERS_TOKEN=//p' "$env_file")
 curl -fsS "$sinterguild_url/" | grep -q '<title>SinterGuild</title>' || fail "SinterGuild shell"
+
+# Verify forge-users authentication and SinterGuild auth status/boundaries without creating users.
+[ "$(curl -sS -o /dev/null -w '%{http_code}' "$users_url/v1/auth/status")" = 401 ] ||
+  fail "forge-users accepted unauthenticated /v1/auth/status"
+[ "$(curl -sS -o /dev/null -w '%{http_code}' -H 'Authorization: Bearer invalid-token' "$users_url/v1/auth/status")" = 401 ] ||
+  fail "forge-users accepted invalid token on /v1/auth/status"
+curl -fsS -H "Authorization: Bearer $users_token" "$users_url/v1/auth/status" |
+  jq -e '((.bootstrapRequired // false) | type) == "boolean" and ((.providers // []) | type) == "array"' >/dev/null ||
+  fail "forge-users /v1/auth/status"
+curl -fsS "$sinterguild_url/api/auth/status" |
+  jq -e '.authenticated == false and (.bootstrapRequired | type) == "boolean" and (.providers | type) == "array"' >/dev/null ||
+  fail "SinterGuild /api/auth/status"
+[ "$(curl -sS -o /dev/null -w '%{http_code}' "$sinterguild_url/api/auth/me/identities")" = 401 ] ||
+  fail "SinterGuild accepted unauthenticated /api/auth/me/identities"
+[ "$(curl -sS -o /dev/null -w '%{http_code}' "$sinterguild_url/api/auth/admin/users")" = 401 ] ||
+  fail "SinterGuild accepted unauthenticated /api/auth/admin/users"
+[ "$(curl -sS -o /dev/null -w '%{http_code}' "$sinterguild_url/api/management/v1/connections")" = 401 ] ||
+  fail "SinterGuild accepted unauthenticated management request"
+[ "$(curl -sS -o /dev/null -w '%{http_code}' -H 'X-Forge-User-Id: forged' -H 'X-Forge-User-Role: admin' \
+  "$sinterguild_url/api/management/v1/connections")" = 401 ] ||
+  fail "SinterGuild accepted forged identity headers without gateway auth"
+[ "$(curl -sS -o /dev/null -w '%{http_code}' "$sinterguild_url/api/chat/v1/chat-metadata")" = 401 ] ||
+  fail "SinterGuild accepted unauthenticated chat request"
+echo "ok: forge-users authentication and SinterGuild auth boundaries"
+
 chat_metadata="$sinterguild_url/api/chat/v1/chat-metadata"
 curl -fsS -H "Authorization: Bearer $chat_token" "$chat_metadata" >/dev/null || fail "SinterGuild chat access"
 [ "$(curl -sS -o /dev/null -w '%{http_code}' -H "Authorization: Bearer $token" "$chat_metadata")" = 401 ] ||

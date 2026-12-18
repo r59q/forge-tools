@@ -100,6 +100,13 @@ case "$route" in
     else
       printf '<title>SinterGuild</title>\n200'
     fi ;;
+  http://127.0.0.1:7385/api/auth/status)
+    [[ " $* " == *"Host: sinter.example.org "* && " $* " != *" --header @- "* ]] || exit 1
+    if [[ \${FAIL_STAGE:-} == auth ]]; then
+      printf '{"error":"unavailable"}\n503'
+    else
+      printf '{"authenticated":false,"bootstrapRequired":true,"providers":[]}\n200'
+    fi ;;
   http://127.0.0.1:7385/api/management/v1/connections)
     token=$(jq -r '.services.management.environment.FORGE_MANAGEMENT_TOKEN' "$HOME/model.json")
     [[ \${FAIL_STAGE:-} != management && $(cat) == "Authorization: Bearer $token" ]] && echo 200 ;;
@@ -148,6 +155,14 @@ test("bootstraps production with shared proxy access and checks the loopback rou
   assert.deepEqual(model.services.proxy.networks.proxy.aliases, ["forge-connector-machine-proxy"])
   assert.equal(model.services.chat.environment.FORGE_CHAT_CHECKOUT_MANAGEMENT_URL, "http://management:8080")
   assert.equal(model.services.agents.environment.FORGE_AGENTS_CLIENTS, "claude,codex,gemini,agy")
+  assert.equal(model.services.users.image, "ghcr.io/r59q/forge-users-service:latest")
+  assert.equal(model.services.users.environment.FORGE_USERS_PUBLIC_URL, `https://${prod.sinter_hostname_primary}`)
+  assert.deepEqual(model.services.users.volumes.map(({ source, target }) => ({ source, target })), [
+    { source: "users-data", target: "/data" },
+  ])
+  assert.equal(model.volumes["users-data"].name, "forge-tools-prod_users-data")
+  assert.equal(model.services.sinterguild.environment.SINTERGUILD_USERS_URL, "http://users:8080")
+  assert.equal(model.services.sinterguild.volumes, undefined)
   const loopbackPorts = new Map([["sinterguild", "7385"], ["reactor", "7395"]])
   for (const [name, service] of Object.entries(model.services)) {
     const published = loopbackPorts.get(name)
@@ -161,21 +176,36 @@ test("bootstraps production with shared proxy access and checks the loopback rou
 
   assert.deepEqual(Object.fromEntries(Object.entries(model.secrets).map(([name, secret]) => [name, secret.environment])), {
     "setup-operator": "FORGE_MANAGEMENT_TOKEN",
+    "users-service": "FORGE_USERS_TOKEN",
+    "management-gateway": "FORGE_MANAGEMENT_GATEWAY_TOKEN",
+    "chat-gateway": "FORGE_CHAT_GATEWAY_TOKEN",
     "agents-delegation": "FORGE_AGENTS_DELEGATION_TOKEN",
     "agent-subscribers": "FORGE_CHAT_SUBSCRIBERS_JSON",
   })
   assert.deepEqual(model.services.agents.secrets.map(({ source }) => source), ["agents-delegation"])
+  assert.deepEqual(model.services.management.secrets.map(({ source }) => source), ["management-gateway"])
   assert.deepEqual(model.services.chat.secrets.map(({ source }) => source).sort(),
-    ["agent-subscribers", "agents-delegation", "setup-operator"])
-  assert.equal(model.services.sinterguild.secrets, undefined)
+    ["agent-subscribers", "agents-delegation", "chat-gateway", "setup-operator"])
+  assert.deepEqual(model.services.sinterguild.secrets.map(({ source }) => source).sort(),
+    ["chat-gateway", "management-gateway", "users-service"])
   const env = readFileSync(join(fixture.directory, ".env"), "utf8")
   assert.match(env, /^FORGE_CHAT_SUBSCRIBERS_JSON=\{\}$/m)
   const delegation = env.match(/^FORGE_AGENTS_DELEGATION_TOKEN=([0-9a-f]{64})$/m)?.[1]
   assert.ok(delegation && delegation !== model.services.agents.environment.FORGE_AGENTS_TOKEN)
+  const usersToken = env.match(/^FORGE_USERS_TOKEN=([0-9a-f]{64})$/m)?.[1]
+  const mgmtGateway = env.match(/^FORGE_MANAGEMENT_GATEWAY_TOKEN=([0-9a-f]{64})$/m)?.[1]
+  const chatGateway = env.match(/^FORGE_CHAT_GATEWAY_TOKEN=([0-9a-f]{64})$/m)?.[1]
+  assert.ok(usersToken && mgmtGateway && chatGateway)
+  assert.equal(new Set([
+    usersToken, mgmtGateway, chatGateway,
+    model.services.management.environment.FORGE_MANAGEMENT_TOKEN,
+    model.services.chat.environment.FORGE_CHAT_TOKEN,
+  ]).size, 5)
 
   const requests = readFileSync(join(fixture.home, "requests"), "utf8").trim().split("\n")
   assert.deepEqual(requests, [
     "http://127.0.0.1:7385/", "http://127.0.0.1:7385/",
+    "http://127.0.0.1:7385/api/auth/status",
     "http://127.0.0.1:7385/api/management/v1/connections",
     "http://127.0.0.1:7385/api/chat/v1/chat-metadata",
     "http://127.0.0.1:7385/api/setup/v1/clients",
@@ -222,7 +252,7 @@ test("fails on an unusable directory, Compose errors and missing probe results",
   assert.equal(fixture.run().status, 11)
   rmSync(join(fixture.home, "services"))
   for (const [stage, status] of [
-    ["pull", 13], ["up", 14], ["home", 16], ["management", 17], ["chat", 18], ["reactor", 19], ["setup", 26],
+    ["pull", 13], ["up", 14], ["home", 16], ["auth", 27], ["management", 17], ["chat", 18], ["reactor", 19], ["setup", 26],
   ]) {
     assert.equal(fixture.run(stage).status, status, stage)
   }

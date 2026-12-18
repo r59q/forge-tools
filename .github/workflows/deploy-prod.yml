@@ -21,6 +21,7 @@ on:
       - forge-search-service
       - forge-symbols-service
       - forge-tools-management-service
+      - forge-users-service
       - sinterguild-app
     types: [completed]
     branches: [master]

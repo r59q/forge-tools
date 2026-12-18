@@ -33,10 +33,11 @@ export async function machineOffline(response: Response): Promise<boolean> {
   return response.status === 503 && await errorCode(response) === "machine_offline";
 }
 
-/** Configure the service address and how to obtain the browser-facing token. */
+/** Configure the service address and optional browser-facing bearer token. */
 export interface HTTPOptions {
   baseURL?: string;
-  token: () => string;
+  /** Optional bearer token provider. Omit or return empty string to authenticate with same-origin cookies. */
+  token?: () => string;
   /** Optional subscriber proof for agent requests, including transcript streams. */
   subscriberToken?: () => string;
   /** Paired machines to include in agent and metadata listings alongside the configured upstream. */
@@ -78,15 +79,23 @@ export function httpChat(options: HTTPOptions): ChatProvider {
   };
 }
 
+function buildChatHeaders(options: HTTPOptions, path: string, hasBody: boolean): Headers {
+  const headers = new Headers();
+  const token = options.token?.().trim();
+  if (token) headers.set("Authorization", `Bearer ${token}`);
+  const subscriber = path.startsWith("/agents") && options.subscriberToken?.().trim();
+  if (subscriber) headers.set("X-Forge-Subscriber-Token", subscriber);
+  if (hasBody) headers.set("Content-Type", "application/json");
+  return headers;
+}
+
 function chatRequest(options: HTTPOptions) {
   const base = (options.baseURL ?? "").replace(/\/$/, "");
   return async (path: string, signal: AbortSignal, machineId?: string, method = "GET", body?: unknown): Promise<Response> => {
-    const headers = new Headers({ Authorization: `Bearer ${options.token()}` });
-    const subscriber = path.startsWith("/agents") && options.subscriberToken?.();
-    if (subscriber) headers.set("X-Forge-Subscriber-Token", subscriber);
-    if (body !== undefined) headers.set("Content-Type", "application/json");
+    const headers = buildChatHeaders(options, path, body !== undefined);
     const response = await fetch(base + machinePath(machineId) + path, {
-      method, headers, signal, body: JSON.stringify(body), redirect: "error", cache: "no-store",
+      method, headers, signal, body: JSON.stringify(body),
+      credentials: "same-origin", redirect: "error", cache: "no-store",
     });
     if (!response.ok) {
       const code = [400, 404, 503].includes(response.status) ? await errorCode(response) : undefined;

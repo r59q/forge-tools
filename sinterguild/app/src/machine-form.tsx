@@ -6,7 +6,7 @@ import type { CheckoutChoicesResult } from "./machine-checkouts.js";
 import type { MachineSetupSession, MachineSetupState } from "./machine-setup.js";
 
 interface FormProps {
-  operator: string;
+  operator?: string;
   session: MachineSetupSession;
   working?: MachineSetupState["working"];
 }
@@ -57,7 +57,7 @@ export function MachineForm({ operator, session, working }: FormProps) {
 }
 
 interface CheckoutProps {
-  operator: string;
+  operator?: string;
   disabled: boolean;
   selected: string[];
   clear: () => void;

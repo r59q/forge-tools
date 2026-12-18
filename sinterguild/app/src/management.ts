@@ -1,11 +1,15 @@
-/** Scope an operator bearer to the same-origin management gateway. */
-export function managementTransport(token: string, signal?: AbortSignal): typeof fetch {
+import { requestAuth } from "./request-auth.js";
+
+/** Scope an operator bearer or browser session cookie to the same-origin management gateway. */
+export function managementTransport(token?: string, signal?: AbortSignal): typeof fetch {
   return (path, options) => {
+    const auth = requestAuth(token);
     const headers = new Headers(options?.headers);
-    headers.set("Authorization", `Bearer ${token}`);
+    const bearer = auth.headers.get("Authorization");
+    if (bearer) headers.set("Authorization", bearer);
     const requestSignal = options?.signal;
     return fetch("/api/management" + path, {
-      ...options, headers, credentials: "omit", redirect: "error",
+      ...options, headers, credentials: auth.credentials, redirect: "error",
       signal: signal && requestSignal ? AbortSignal.any([signal, requestSignal]) : signal ?? requestSignal,
     });
   };

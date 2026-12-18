@@ -1,3 +1,4 @@
+import { requestAuth } from "./request-auth.js";
 import { SetupError } from "./setup-api.js";
 
 const machinesPath = "/api/setup/v1/machines";
@@ -38,7 +39,7 @@ function machinePath(id: string): string {
 
 /** Call the operator-only machine enrollment routes. */
 export class MachineAPI {
-  constructor(private readonly token: string, private readonly signal: AbortSignal) {}
+  constructor(private readonly token: string | undefined, private readonly signal: AbortSignal) {}
 
   /** Read connection states without retrieving enrollment credentials. */
   async list(signal: AbortSignal): Promise<Machine[]> {
@@ -74,11 +75,11 @@ export class MachineAPI {
   private async request(
     path: string, method: string, signal: AbortSignal, body?: { name: string; connectionIds?: string[] },
   ): Promise<Response> {
-    const headers = new Headers({ Authorization: `Bearer ${this.token}` });
+    const { headers, credentials } = requestAuth(this.token);
     if (body) headers.set("Content-Type", "application/json");
     const response = await fetch(path, {
       method, headers, body: JSON.stringify(body), signal: AbortSignal.any([signal, AbortSignal.timeout(10_000)]),
-      cache: "no-store", credentials: "omit", redirect: "error",
+      cache: "no-store", credentials, redirect: "error",
     });
     if (!response.ok) {
       await response.body?.cancel();

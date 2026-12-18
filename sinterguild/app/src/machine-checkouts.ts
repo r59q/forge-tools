@@ -19,7 +19,7 @@ export interface CheckoutChoicesResult {
 }
 
 /** Read the available Connector choices and retain their IDs for checkout grants. */
-export async function listCheckoutChoices(operator: string, signal: AbortSignal): Promise<CheckoutChoicesResult> {
+export async function listCheckoutChoices(operator: string | undefined, signal: AbortSignal): Promise<CheckoutChoicesResult> {
   const listing = await listConnectionListing(managementTransport(operator), signal);
   if (!listing) throw new Error("Management access denied");
   const choices = listing.connections.filter(isAvailable).map(({ id, name }) => ({

@@ -1,3 +1,5 @@
+import { requestAuth } from "./request-auth.js";
+
 const subscribers = "/v1/subscribers";
 const invites = "/v1/subscriber-invites";
 
@@ -17,7 +19,7 @@ export class SubscriberProvisionError extends Error {
 type ProvisionPayload = Partial<Record<"subscriberId" | "subscriberToken", unknown>> | null | undefined;
 
 /** Enroll a new active subscriber in one step for the authenticated management operator. */
-export async function provisionSubscriber(bearer: string, signal: AbortSignal): Promise<ProvisionedSubscriber> {
+export async function provisionSubscriber(bearer: string | undefined, signal: AbortSignal): Promise<ProvisionedSubscriber> {
   const response = await postEnrollment(`/api/setup${subscribers}`, bearer, {}, signal);
   if (!response.ok) {
     await response.body?.cancel();
@@ -33,19 +35,19 @@ export async function provisionSubscriber(bearer: string, signal: AbortSignal): 
 }
 
 /** Reserve a stable subscriber ID and return its single-use invite code. */
-export function createSubscriberInvite(bearer: string, subscriberId: string, signal: AbortSignal): Promise<string> {
+export function createSubscriberInvite(bearer: string | undefined, subscriberId: string, signal: AbortSignal): Promise<string> {
   return postInvite(`/api/setup${invites}`, bearer, { subscriberId }, "inviteCode", signal);
 }
 
 /** Redeem an invite with the bearer for the screen where enrollment started. */
 export function redeemSubscriberInvite(
-  bearer: string, origin: "chat" | "setup", inviteCode: string, signal: AbortSignal,
+  bearer: string | undefined, origin: "chat" | "setup", inviteCode: string, signal: AbortSignal,
 ): Promise<string> {
   return postInvite(`/api/${origin}${invites}/redeem`, bearer, { inviteCode }, "subscriberToken", signal);
 }
 
 async function postInvite(
-  path: string, bearer: string, body: { subscriberId: string } | { inviteCode: string },
+  path: string, bearer: string | undefined, body: { subscriberId: string } | { inviteCode: string },
   field: "inviteCode" | "subscriberToken", signal: AbortSignal,
 ): Promise<string> {
   const response = await postEnrollment(path, bearer, body, signal);
@@ -60,15 +62,17 @@ async function postInvite(
 }
 
 function postEnrollment(
-  path: string, bearer: string, body: Record<string, string>, signal: AbortSignal,
+  path: string, bearer: string | undefined, body: Record<string, string>, signal: AbortSignal,
 ): Promise<Response> {
+  const { headers, credentials } = requestAuth(bearer);
+  headers.set("Content-Type", "application/json");
   return fetch(path, {
     method: "POST",
-    headers: { Authorization: `Bearer ${bearer}`, "Content-Type": "application/json" },
+    headers,
     body: JSON.stringify(body),
     signal: AbortSignal.any([signal, AbortSignal.timeout(10_000)]),
     cache: "no-store",
-    credentials: "omit",
+    credentials,
     redirect: "error",
   });
 }

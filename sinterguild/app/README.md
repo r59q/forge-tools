@@ -3,7 +3,45 @@
 Connect a forge, pick repositories, and start a chat in a worktree from a
 single mobile-friendly page.
 
-## Run with Docker Compose
+## Browser sign-in, bootstrap, and roles
+
+When the gateway is configured with `SINTERGUILD_USERS_URL`, SinterGuild checks
+`/api/auth/status` on startup and authenticates users with `HttpOnly` browser
+session cookies through `forge-users` instead of prompting for manual
+management, chat, or Forge subscriber tokens:
+
+1. **First-admin bootstrap:** Before any user exists, SinterGuild displays
+   **Claim administrator account**. Enter the one-time bootstrap code from the
+   `forge-users` deployment and continue with a configured OIDC or GitHub
+   provider to create the initial `admin` user. The code field clears
+   immediately on submit and bootstrap permanently closes once claimed.
+2. **Sign-in:** After bootstrap, signed-out users see configured OIDC and/or
+   GitHub sign-in buttons plus an optional **Have an invite code?** field for
+   single-use invites. Unknown accounts without an invite or allowlist match
+   are rejected with a safe closed-registration notice.
+3. **Administrator (`admin`) workspace:** Admins navigate seamlessly across
+   **Repositories** (forge connections and repository selection), **Set up
+   agent clients** (API keys, paired machines, and provider account sign-in
+   such as Codex device auth backed automatically by their `user_id`),
+   **Chats**, and **Users & access** (listing users with linked providers,
+   changing roles with last-admin protection, enabling/disabling accounts,
+   revoking active sessions, creating/copying/revoking single-use invites, and
+   managing allowlist entries).
+4. **Member (`member`) workspace:** Members land directly in **Chats** with
+   automatic `user_id`-backed account readiness and account chats. Admin-only
+   management, client setup, machine pairing, and user administration controls
+   are hidden and blocked at the gateway.
+5. **Account & sign out:** Both roles can open **Account** in the session bar
+   to inspect their user ID and linked sign-in providers, link an additional
+   configured OIDC or GitHub provider, unlink secondary providers, or choose
+   **Sign out** (`POST /api/auth/logout`). Session cookies persist across page
+   reloads while keeping `localStorage` limited to non-secret repository
+   selections.
+
+When `SINTERGUILD_USERS_URL` is not set, `/api/auth/status` returns `404` and
+SinterGuild falls back to the manual bearer-token flow below.
+
+## Run with Docker Compose (token-only mode)
 
 Follow the [full-stack setup](../../examples/fullstack/README.md#start) and
 open `http://127.0.0.1:8098/`. Sign in with the management operator token,

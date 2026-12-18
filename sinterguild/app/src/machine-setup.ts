@@ -31,7 +31,7 @@ export class MachineSetupSession {
   private timer?: ReturnType<typeof setTimeout>;
   private expiry?: ReturnType<typeof setTimeout>;
 
-  constructor(operator: string, private readonly publish: (state: MachineSetupState) => void) {
+  constructor(operator: string | undefined, private readonly publish: (state: MachineSetupState) => void) {
     this.api = new MachineAPI(operator, this.scope.signal);
   }
 

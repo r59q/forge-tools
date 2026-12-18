@@ -19,16 +19,17 @@ import { ClientSelectionStep, CompleteSetupStep, MethodSelectionStep } from "./s
 
 /** Access and navigation handoffs for the default or selected machine's client setup. */
 export interface SetupOptions {
-  operator: string;
+  operator?: string;
+  sessionUserId?: string;
   subscriber?: string;
   onboarding: boolean;
   machine?: Machine;
   openMachines: () => void;
-  createInvite: () => void;
-  connectSubscriber: () => void;
-  bindSubscriber: (token: string) => void;
-  disconnectSubscriber: () => void;
-  changeOperator: () => void;
+  createInvite?: () => void;
+  connectSubscriber?: () => void;
+  bindSubscriber?: (token: string) => void;
+  disconnectSubscriber?: () => void;
+  changeOperator?: () => void;
   back: () => void;
 }
 
@@ -59,9 +60,11 @@ export function ClientSetup({ options }: { options: SetupOptions }) {
   const [scopedStepper, setScopedStepper] = useState<ScopedStepper>();
 
   useEffect(() => {
-    const { operator, subscriber, machine, bindSubscriber } = options;
-    const effectScope: StepperScope = { operator, machineId: machine?.machineId, subscriber };
-    const session = new ClientSetupSession({ operator, subscriber, machineId: machine?.machineId, bindSubscriber }, state => {
+    const { operator, sessionUserId, subscriber, machine, bindSubscriber } = options;
+    const effectScope: StepperScope = { operator, sessionUserId, machineId: machine?.machineId, subscriber };
+    const session = new ClientSetupSession(
+      { operator, sessionUserId, subscriber, machineId: machine?.machineId, bindSubscriber },
+      state => {
       setUpdate({ options, session, state });
       if (state.shared) {
         setScopedStepper(prev => reconcileScopedStepper(prev, options, effectScope, state));
@@ -74,7 +77,12 @@ export function ClientSetup({ options }: { options: SetupOptions }) {
   }, [options]);
 
   const current = update?.options === options ? update : undefined;
-  const scope: StepperScope = { operator: options.operator, machineId: options.machine?.machineId, subscriber: options.subscriber };
+  const scope: StepperScope = {
+    operator: options.operator,
+    sessionUserId: options.sessionUserId,
+    machineId: options.machine?.machineId,
+    subscriber: options.subscriber,
+  };
   const stepper = resolveStepper(scopedStepper, options, scope, current?.state);
 
   useEffect(() => {
@@ -244,24 +252,17 @@ function ActiveStep({ current, stepper, headingRef, onSelectClient, onSelectMeth
 }
 
 function SetupActions({ options, current }: { options: SetupOptions; current?: SetupUpdate }) {
-  const { machine, onboarding, back, openMachines, subscriber, disconnectSubscriber, connectSubscriber, createInvite, changeOperator } =
-    options;
+  const { machine, onboarding, sessionUserId, back, openMachines, subscriber } = options;
   const { state, session } = current ?? {};
-  const ready = state && readyClients(state.shared ?? [], state.account).length > 0;
+  const ready = Boolean(state && readyClients(state.shared ?? [], state.account).length > 0);
   const busy = !state || Boolean(state.working);
   const pending = state?.active?.progress.phase === "pending";
   const hasSubscriber = state?.hasSubscriber ?? Boolean(subscriber);
-  const subscriberActions = [
-    hasSubscriber
-      ? { id: "disconnect", label: "Disconnect Forge subscriber", onSelect: disconnectSubscriber }
-      : { id: "connect", label: "Connect Forge subscriber", onSelect: connectSubscriber },
-    { id: "invite", label: "Create subscriber invite", onSelect: createInvite },
-  ];
   return (
     <div className="setup-actions">
       {!machine && (
         <Button disabled={onboarding && (!ready || busy)} onClick={back}>
-          {onboarding ? "Continue to chat sign-in" : "Back to chats"}
+          {setupBackLabel(onboarding, Boolean(sessionUserId))}
         </Button>
       )}
       <Button variant="secondary" onClick={openMachines}>{machine ? "Back to machines" : "Add a machine"}</Button>
@@ -270,10 +271,47 @@ function SetupActions({ options, current }: { options: SetupOptions; current?: S
       >
         Refresh readiness
       </Button>
-      <Menu label="Subscriber access" actions={subscriberActions} />
-      <Button variant="secondary" onClick={changeOperator}>Change operator token</Button>
+      {!sessionUserId && <LegacySetupControls options={options} hasSubscriber={hasSubscriber} />}
     </div>
   );
+}
+
+function LegacySetupControls({ options, hasSubscriber }: { options: SetupOptions; hasSubscriber: boolean }) {
+  const subscriberActions = subscriberMenuActions(
+    hasSubscriber,
+    options.disconnectSubscriber,
+    options.connectSubscriber,
+    options.createInvite,
+  );
+  return (
+    <>
+      {subscriberActions.length > 0 && <Menu label="Subscriber access" actions={subscriberActions} />}
+      {options.changeOperator && (
+        <Button variant="secondary" onClick={options.changeOperator}>Change operator token</Button>
+      )}
+    </>
+  );
+}
+
+function setupBackLabel(onboarding: boolean, sessionMode: boolean): string {
+  if (!onboarding) return "Back to chats";
+  return sessionMode ? "Continue to chats" : "Continue to chat sign-in";
+}
+
+function subscriberMenuActions(
+  hasSubscriber: boolean,
+  disconnectSubscriber?: () => void,
+  connectSubscriber?: () => void,
+  createInvite?: () => void,
+) {
+  const actions = [];
+  if (hasSubscriber && disconnectSubscriber) {
+    actions.push({ id: "disconnect", label: "Disconnect Forge subscriber", onSelect: disconnectSubscriber });
+  } else if (!hasSubscriber && connectSubscriber) {
+    actions.push({ id: "connect", label: "Connect Forge subscriber", onSelect: connectSubscriber });
+  }
+  if (createInvite) actions.push({ id: "invite", label: "Create subscriber invite", onSelect: createInvite });
+  return actions;
 }
 
 function SetupFeedback({ state }: { state?: SetupState }) {

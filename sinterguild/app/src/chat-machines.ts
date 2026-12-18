@@ -1,6 +1,7 @@
 import { ChatRequestError, defaultMachine, isPairedMachineId } from "../../../forge-chat/frontend/src/index.js";
 import type { ChatMachine, ChatProvider, ChatReadiness, NewAgent } from "../../../forge-chat/frontend/src/index.js";
 import { readyClients } from "./client-status.js";
+import { requestAuth } from "./request-auth.js";
 import { SetupAPI, SetupError, setupDenied } from "./setup-api.js";
 
 const configured = { id: defaultMachine, label: "Configured Agents" };
@@ -9,11 +10,12 @@ const noCheckoutAccess =
   "This machine has no checkout access configured. Pair a machine with forge connection access to create repository chats.";
 
 /** Read the chat-visible directory, with support for older configured-upstream services. */
-export async function chatMachines(token: string, signal?: AbortSignal): Promise<ChatMachine[]> {
+export async function chatMachines(token?: string, signal?: AbortSignal): Promise<ChatMachine[]> {
   const timeout = AbortSignal.timeout(10_000);
   const scope = signal ? AbortSignal.any([signal, timeout]) : timeout;
+  const { headers, credentials } = requestAuth(token);
   const response = await fetch("/api/chat/v1/chat-machines", {
-    headers: { Authorization: `Bearer ${token}` }, signal: scope, cache: "no-store", credentials: "omit", redirect: "error",
+    headers, signal: scope, cache: "no-store", credentials, redirect: "error",
   });
   if (!response.ok) {
     await response.body?.cancel();
@@ -55,11 +57,14 @@ export function checkoutAccessProblem(machine: ChatMachine | undefined, sourceId
   return undefined;
 }
 
-/** Read shared and subscriber billing choices for the selected machine. */
-export async function chatReadiness(token: string, machineId: string, signal: AbortSignal, subscriber?: string): Promise<ChatReadiness> {
+/** Read shared and subscriber or session-user billing choices for the selected machine. */
+export async function chatReadiness(
+  token: string | undefined, machineId: string, signal: AbortSignal, subscriber?: string,
+): Promise<ChatReadiness> {
   const api = new SetupAPI(token, signal, machineId);
-  const proof = subscriber?.trim();
-  const [shared, account] = await Promise.allSettled([api.listing(), proof ? api.listing(proof) : []]);
+  const sessionMode = !token?.trim();
+  const accountProof: string | boolean | undefined = sessionMode ? true : subscriber?.trim() || undefined;
+  const [shared, account] = await Promise.allSettled([api.listing(), accountProof ? api.listing(accountProof) : []]);
   const clients = readyClients(shared.status === "fulfilled" ? shared.value : [], account.status === "fulfilled" ? account.value : []);
   const failed = [shared, account].filter(result => result.status === "rejected");
   if (failed.some(({ reason }) => reason instanceof SetupError && reason.offline)) {
@@ -92,16 +97,19 @@ export async function acceptChatSubscriber(
 
 /** Recheck the chosen billing method on the same machine before creating the session. */
 export function checkedCreate(
-  provider: ChatProvider, token: string, subscriber?: string, machines?: readonly ChatMachine[],
+  provider: ChatProvider, token?: string, subscriber?: string, machines?: readonly ChatMachine[],
 ): ChatProvider["create"] {
   return async (spec, signal) => {
+    const sessionMode = !token?.trim();
     const account = spec.credentialSource === "account";
-    if (account && !subscriber) throw new Error(stale);
+    if (account && !sessionMode && !subscriber) throw new Error(stale);
     const problem = knownCheckoutProblem(spec, machines);
     if (problem) throw new Error(problem);
     const api = new SetupAPI(token, signal, spec.machineId);
     try {
-      const statuses = await api.listing(account ? subscriber : undefined);
+      let accountArg: string | boolean | undefined;
+      if (account) accountArg = sessionMode ? true : subscriber;
+      const statuses = await api.listing(accountArg);
       const choices = account ? readyClients([], statuses) : readyClients(statuses, []);
       if (!choices.some(({ client, credentialSource }) => client === spec.client && credentialSource === spec.credentialSource)) {
         throw new Error(stale);

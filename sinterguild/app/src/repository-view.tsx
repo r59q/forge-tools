@@ -8,7 +8,7 @@ import { deploymentId } from "./main.js";
 import { managementTransport } from "./management.js";
 
 interface RepositoryViewProps {
-  operator: string;
+  operator?: string;
   connected?: boolean;
   onConfirm: (repositories: readonly RepositoryIdentity[]) => void;
   onAdd: () => void;

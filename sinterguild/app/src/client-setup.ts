@@ -6,7 +6,8 @@ import type { KeyAction, ProviderAction, SharedSource, SignInProgress } from "./
 import type { SubscriberAccess } from "./setup-stepper.js";
 
 interface SetupScope {
-  operator: string;
+  operator?: string;
+  sessionUserId?: string;
   subscriber?: string;
   machineId?: string;
   bindSubscriber?: (token: string) => void;
@@ -63,11 +64,12 @@ export class ClientSetupSession {
   private poll?: AbortController;
 
   constructor(private readonly options: SetupScope, private readonly publish: (state: SetupState) => void) {
-    this.api = new SetupAPI(options.operator, this.scope.signal, options.machineId);
-    this.subscriber = options.subscriber;
+    const sessionAccount = Boolean(options.sessionUserId);
+    this.api = new SetupAPI(sessionAccount ? undefined : options.operator, this.scope.signal, options.machineId);
+    this.subscriber = sessionAccount ? undefined : options.subscriber;
     this.state = {
       account: [],
-      hasSubscriber: Boolean(options.subscriber),
+      hasSubscriber: Boolean(options.sessionUserId || options.subscriber),
       subscriberVerified: false,
       subscriberDenied: false,
     };
@@ -135,6 +137,11 @@ export class ClientSetupSession {
   /** Provision and bind a subscriber when none is connected, then load account readiness. */
   async ensureSubscriber(client: Client): Promise<void> {
     if (this.pending || this.state.working || this.scope.signal.aborted) return;
+    if (this.options.sessionUserId) {
+      if (this.state.subscriberVerified) return;
+      await this.run("Checking account readiness…", signal => this.load(signal), client);
+      return;
+    }
     if (this.subscriber && (this.state.subscriberVerified || this.state.subscriberDenied)) return;
     const working = this.subscriber ? "Checking Forge subscriber…" : "Setting up Forge subscriber…";
     await this.run(working, async signal => {
@@ -150,10 +157,11 @@ export class ClientSetupSession {
     }, client);
   }
 
-  /** Advance the provider flow for the verified subscriber or check its progress. */
+  /** Advance the provider flow for the verified subscriber or signed-in user. */
   async native(client: Client, action?: ProviderAction): Promise<void> {
-    const subscriber = this.subscriber;
-    if (!subscriber || !this.state.subscriberVerified || this.state.working || this.scope.signal.aborted) return;
+    const sessionAccount = Boolean(this.options.sessionUserId);
+    const subscriber = sessionAccount ? undefined : this.subscriber;
+    if ((!sessionAccount && !subscriber) || !this.state.subscriberVerified || this.state.working || this.scope.signal.aborted) return;
     if (this.pending && (this.state.active?.client !== client || action && action !== "cancel")) return;
     this.stopPolling();
     await this.run(action ? providerWork[action] : "Checking provider sign-in…", async signal => {
@@ -172,18 +180,20 @@ export class ClientSetupSession {
   }
 
   private async load(signal?: AbortSignal): Promise<void> {
-    const subscriber = this.subscriber;
+    const sessionAccount = Boolean(this.options.sessionUserId);
+    const subscriber = sessionAccount ? undefined : this.subscriber;
+    const accountArg: string | boolean | undefined = sessionAccount ? true : subscriber;
     let shared: ClientStatus[] | undefined;
     try {
       shared = await this.api.listing(undefined, signal);
       this.scope.signal.throwIfAborted();
       signal?.throwIfAborted();
-      const account = subscriber ? await this.api.listing(subscriber, signal) : [];
+      const account = accountArg ? await this.api.listing(accountArg, signal) : [];
       if (signal?.aborted) return;
-      this.update({ shared, account, subscriberVerified: Boolean(subscriber), subscriberDenied: false });
+      this.update({ shared, account, subscriberVerified: Boolean(accountArg), subscriberDenied: false });
     } catch (error) {
       if (signal?.aborted) return;
-      const denied = Boolean(subscriber && shared && setupDenied(error));
+      const denied = Boolean(accountArg && shared && setupDenied(error));
       this.update({ shared: shared ?? [], account: [], subscriberVerified: false, subscriberDenied: denied });
       throw error;
     }
@@ -209,7 +219,7 @@ export class ClientSetupSession {
     this.publish(this.state);
   }
 
-  private acceptProgress(client: Client, subscriber: string, progress: SignInProgress, action?: ProviderAction): void {
+  private acceptProgress(client: Client, subscriber: string | undefined, progress: SignInProgress, action?: ProviderAction): void {
     const status = action === "sign-out" && progress.phase === "cancelled"
       ? { title: "Provider account signed out.", tone: "success" } as const
       : phases[progress.phase];
@@ -222,7 +232,7 @@ export class ClientSetupSession {
     }
   }
 
-  private async pollProgress(client: Client, subscriber: string): Promise<void> {
+  private async pollProgress(client: Client, subscriber: string | undefined): Promise<void> {
     const request = this.poll = new AbortController();
     try {
       const progress = await this.api.native(client, subscriber, undefined, request.signal);

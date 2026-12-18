@@ -5,7 +5,7 @@ import { addConnection } from "../../connection/src/management.js";
 import { managementTransport } from "./management.js";
 
 interface ConnectionViewProps {
-  operator: string;
+  operator?: string;
   onConnected: () => void;
   onBack?: () => void;
 }

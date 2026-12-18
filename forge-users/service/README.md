@@ -152,7 +152,10 @@ state-changing requests.
   completes provider verification and access checks, clears the flow cookie,
   sets the session cookie (`HttpOnly`, `SameSite=Lax`, and `Secure` enabled by
   default except loopback `http://` in `auto` mode), and redirects (`303`) to
-  `<public-url>/<redirectTo>`.
+  `<public-url>/<redirectTo>`. When the caller accepts `text/html` (browser
+  navigation) and `--public-url` is set, callback failures redirect (`303`) to
+  `<public-url>/?authError=<code>`; non-HTML callers receive a JSON error
+  response.
 - `POST /auth/logout`: revokes the current session and expires the session
   cookie (`Max-Age=0`).
 - Self-service (authenticated session cookie required; `401` otherwise):

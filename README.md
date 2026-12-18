@@ -29,6 +29,7 @@ useful on its own.
 | [forge-connector](forge-connector/)               | Forge connections and authentication for every tool.                   |
 | [forge-repositories](forge-repositories/)         | Repositories, branches and tags across forges.                         |
 | [forge-tools-management](forge-tools-management/) | Web interface to connect forges and inspect forge-tools.               |
+| [forge-users](forge-users/)                       | User accounts, OIDC and GitHub OAuth2 login, sessions, invites and allowlists. |
 
 ## Structure
 

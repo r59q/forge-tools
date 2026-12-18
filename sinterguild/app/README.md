@@ -164,6 +164,11 @@ first to free that port, or choose another local port.
 | `SINTERGUILD_MANAGEMENT_URL` | `http://127.0.0.1:8083` |
 | `SINTERGUILD_CHAT_URL` | `http://127.0.0.1:8097` |
 | `SINTERGUILD_PUBLIC_URL` | HTTPS origin from the request Host, or HTTP on loopback. Set explicitly behind ingress that changes Host. |
+| `SINTERGUILD_USERS_URL` | none (disables browser session auth and `/api/auth/` forwarding) |
+| `SINTERGUILD_USERS_TOKEN` / `SINTERGUILD_USERS_TOKEN_FILE` | none (service bearer for `forge-users` `ResolveSession`) |
+| `SINTERGUILD_USERS_COOKIE_NAME` | `forge_users_session` |
+| `SINTERGUILD_MANAGEMENT_GATEWAY_TOKEN` / `SINTERGUILD_MANAGEMENT_GATEWAY_TOKEN_FILE` | none (dedicated gateway bearer for `forge-tools-management`) |
+| `SINTERGUILD_CHAT_GATEWAY_TOKEN` / `SINTERGUILD_CHAT_GATEWAY_TOKEN_FILE` | none (dedicated gateway bearer for `forge-chat`) |
 
 Build the container from the repository root with
 `docker build -f sinterguild/app/Dockerfile -t sinterguild-app .`.
@@ -234,5 +239,20 @@ own authorization on every request, including chat streams. The gateway
 has no broker or agent credentials. Serve the app over HTTPS beyond
 loopback, preserving the public Host and browser origin headers.
 
-See [management](../../forge-tools-management/service/README.md#api) and
-[chat](../../forge-chat/service/README.md#api) for the upstream API contracts.
+When `SINTERGUILD_USERS_URL` is set, the gateway also proxies allowlisted
+browser authentication routes under `/api/auth/` (and OAuth callbacks at
+`/auth/callback/{provider}`) to `forge-users/service`, preserving `Cookie` and
+`Set-Cookie` headers and allowing safe 3xx redirects only on OAuth login and
+callback routes. On `/api/management/`, `/api/chat/`, and `/api/setup/`,
+requests without an `Authorization` header that carry the session cookie are
+verified via `forge-users` `ResolveSession` and forwarded with the service's
+dedicated gateway bearer plus `X-Forge-User-Id` and `X-Forge-User-Role`
+(`admin` or `member`), without forwarding cookies. Member sessions receive
+`403` on management and operator-only setup routes. Explicit
+`Authorization: Bearer` requests and `/api/worker/` routes stay independent of
+browser sessions.
+
+See [management](../../forge-tools-management/service/README.md#api),
+[chat](../../forge-chat/service/README.md#api), and
+[users](../../forge-users/service/README.md#browser-auth-http-api-auth) for the
+upstream API contracts.

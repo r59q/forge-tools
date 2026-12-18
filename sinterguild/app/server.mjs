@@ -1,3 +1,4 @@
+import { createAuthGateway, safeRedirectLocation } from "./auth-gateway.mjs";
 import { contentPolicy, loadProduct } from "./product.mjs";
 import { createServer, request as httpRequest } from "node:http";
 import { request as httpsRequest } from "node:https";
@@ -27,23 +28,26 @@ const exchange = "/v1/machine-enrollments/exchange";
 const subscribers = "/v1/subscribers";
 const invites = "/v1/subscriber-invites";
 const redeemInvite = `${invites}/redeem`;
+const sharedHeaders = ["content-type", "content-length", "accept", "host", "origin", "sec-fetch-site"];
 const chatPrefixes = [
   ["/api/chat/", chatRoutes, [redeemInvite]],
   ["/api/setup/", setupRoutes, [subscribers, invites, redeemInvite]],
 ];
 
-/** Serve SinterGuild and forward its API calls to the two configured services. */
-export function createSinterGuild({ managementURL, chatURL, publicURL, devHandler }) {
+/** Serve SinterGuild and forward its API calls to the configured services. */
+export function createSinterGuild(options) {
+  const { managementURL, chatURL, publicURL, devHandler } = options;
   const product = devHandler ?? loadProduct();
   const management = new URL(managementURL);
   const chat = new URL(chatURL);
   const origin = publicURL ? publicOrigin(publicURL) : undefined;
+  const auth = createAuthGateway(options);
   const server = createServer((req, res) => {
     res.setHeader("Cache-Control", "no-store");
     res.setHeader("X-Content-Type-Options", "nosniff");
     res.setHeader("Referrer-Policy", "no-referrer");
     res.setHeader("Content-Security-Policy", contentPolicy());
-    void dispatch(req, res, { management, chat, origin, product }).catch(() => {
+    void dispatch(req, res, { management, chat, origin, product, auth }).catch(() => {
       if (res.headersSent) res.destroy();
       else res.writeHead(502).end("Service unavailable");
     });
@@ -56,25 +60,31 @@ export function createSinterGuild({ managementURL, chatURL, publicURL, devHandle
   return server;
 }
 
-async function dispatch(req, res, { management, chat, origin, product }) {
+async function dispatch(req, res, { management, chat, origin, product, auth }) {
   const [pathname] = req.url.split("?", 1);
   const search = req.url.slice(pathname.length);
   const { method } = req;
+  const authRoute = auth?.matchRoute(pathname, search, method);
+  if (authRoute) return forward(req, res, authRoute.target, { authProxy: { allowRedirect: authRoute.allowRedirect } });
   if (managementRoute(pathname, method)) {
     const path = pathname.slice("/api/management".length);
-    return forward(req, res, new URL(path + search, management));
+    return forwardAuthorized(req, res, new URL(path + search, management), { auth, service: "management", adminOnly: true });
   }
   const machineAPI = machineEndpoint(req.url, method);
-  if (machineAPI) return forwardMachine(req, res, new URL(machineAPI, chat), origin);
+  if (machineAPI) return forwardMachine(req, res, new URL(machineAPI, chat), origin, auth);
   for (const [prefix, routes, enrollment] of chatPrefixes) {
     if (!pathname.startsWith(prefix)) continue;
     const path = pathname.slice(prefix.length - 1);
     if (!search && localChatRoute(method, path, enrollment)) {
-      return forward(req, res, new URL(path, chat));
+      const adminOnly = path === subscribers || path === invites;
+      return forwardAuthorized(req, res, new URL(path, chat), { auth, service: "chat", adminOnly });
     }
     const operation = path.replace(machinePrefix, "/v1");
     if (Object.hasOwn(routes, method) && routes[method].test(operation)) {
-      return forward(req, res, new URL(path + search, chat), { subscriber: !operation.startsWith("/v1/chat-metadata") });
+      const adminOnly = prefix === "/api/setup/" && !(method === "GET" && operation === "/v1/clients");
+      return forwardAuthorized(req, res, new URL(path + search, chat), {
+        auth, service: "chat", adminOnly, subscriber: !operation.startsWith("/v1/chat-metadata"),
+      });
     }
   }
 
@@ -103,12 +113,26 @@ function managementRoute(path, method) {
   return path === "/api/management/v1/repositories" && method === "GET";
 }
 
-function forwardMachine(req, res, target, configuredOrigin) {
+function forwardMachine(req, res, target, configuredOrigin, auth) {
   const path = target.pathname;
-  if (req.method !== "POST" || path === exchange) return forward(req, res, target);
-  const origin = pairingOrigin(req.headers.host, configuredOrigin);
-  const expected = path.endsWith("/retry") ? path.split("/").at(-2) : undefined;
-  return forward(req, res, target, { enrollment: { origin, expected } });
+  if (path === exchange) return forward(req, res, target);
+  let enrollment;
+  if (req.method === "POST") {
+    const origin = pairingOrigin(req.headers.host, configuredOrigin);
+    const expected = path.endsWith("/retry") ? path.split("/").at(-2) : undefined;
+    enrollment = { origin, expected };
+  }
+  return forwardAuthorized(req, res, target, { auth, service: "chat", adminOnly: true, enrollment });
+}
+
+async function forwardAuthorized(req, res, target, { auth, service, adminOnly, subscriber, enrollment }) {
+  if (!auth) return forward(req, res, target, { subscriber, enrollment });
+  const result = await auth.authorize(req, res, service, { adminOnly });
+  if (result.mode === "reject") {
+    res.writeHead(result.status).end(result.status >= 500 ? "Service unavailable" : "");
+    return;
+  }
+  return forward(req, res, target, { subscriber, enrollment, gatewayHeaders: result.headers });
 }
 
 async function replyEnrollment(reply, res, { origin, expected }) {
@@ -123,33 +147,50 @@ async function replyEnrollment(reply, res, { origin, expected }) {
   res.writeHead(200, { "Content-Type": "application/json" }).end(JSON.stringify(enrollment));
 }
 
-function forward(req, res, target, { subscriber, enrollment } = {}) {
+function buildForwardHeaders(req, target, { subscriber, gatewayHeaders, authProxy }) {
   const headers = {};
   // Keep the public Host and browser origin metadata for the services' cross-origin checks.
-  for (const name of ["content-type", "content-length", "accept", "host", "origin", "sec-fetch-site"]) {
+  for (const name of sharedHeaders) {
     if (req.headers[name]) headers[name] = req.headers[name];
   }
+  if (authProxy) {
+    if (req.headers.cookie) headers.cookie = req.headers.cookie;
+    return headers;
+  }
+  if (gatewayHeaders) return Object.assign(headers, gatewayHeaders);
   if (target.pathname !== exchange && req.headers.authorization) headers.authorization = req.headers.authorization;
   if (subscriber && req.headers["x-forge-subscriber-token"]) {
     headers["x-forge-subscriber-token"] = req.headers["x-forge-subscriber-token"];
   }
+  return headers;
+}
+
+function replyUpstream(reply, res, { enrollment, authProxy }) {
+  if (enrollment && reply.statusCode === 200) return replyEnrollment(reply, res, enrollment);
+  if (reply.statusCode >= 300 && reply.statusCode < 400) {
+    const location = reply.headers.location;
+    if (!authProxy?.allowRedirect || !safeRedirectLocation(location)) {
+      reply.destroy();
+      return Promise.reject(new Error("Unexpected upstream redirect"));
+    }
+    res.setHeader("Location", location);
+  }
+  if (authProxy && reply.headers["set-cookie"]?.length) {
+    res.setHeader("Set-Cookie", reply.headers["set-cookie"]);
+  }
+  const type = reply.headers["content-type"];
+  if (type) res.setHeader("Content-Type", type);
+  res.writeHead(reply.statusCode);
+  res.flushHeaders();
+  return pipeline(reply, res);
+}
+
+function forward(req, res, target, options = {}) {
+  const headers = buildForwardHeaders(req, target, options);
   const send = target.protocol === "https:" ? httpsRequest : httpRequest;
   return new Promise((resolve, reject) => {
     const upstream = send(target, { method: req.method, headers }, reply => {
-      if (enrollment && reply.statusCode === 200) {
-        resolve(replyEnrollment(reply, res, enrollment));
-        return;
-      }
-      if (reply.statusCode >= 300 && reply.statusCode < 400) {
-        reply.destroy();
-        reject(new Error("Unexpected upstream redirect"));
-        return;
-      }
-      const type = reply.headers["content-type"];
-      if (type) res.setHeader("Content-Type", type);
-      res.writeHead(reply.statusCode);
-      res.flushHeaders();
-      resolve(pipeline(reply, res));
+      replyUpstream(reply, res, options).then(resolve, reject);
     });
     upstream.once("error", reject);
     // Relay records as they arrive, and stop the upstream stream on disconnect.
@@ -179,6 +220,14 @@ if (import.meta.main) {
     managementURL: process.env.SINTERGUILD_MANAGEMENT_URL ?? "http://127.0.0.1:8083",
     chatURL: process.env.SINTERGUILD_CHAT_URL ?? "http://127.0.0.1:8097",
     publicURL: process.env.SINTERGUILD_PUBLIC_URL,
+    usersURL: process.env.SINTERGUILD_USERS_URL,
+    usersToken: process.env.SINTERGUILD_USERS_TOKEN,
+    usersTokenFile: process.env.SINTERGUILD_USERS_TOKEN_FILE,
+    usersCookieName: process.env.SINTERGUILD_USERS_COOKIE_NAME,
+    managementGatewayToken: process.env.SINTERGUILD_MANAGEMENT_GATEWAY_TOKEN,
+    managementGatewayTokenFile: process.env.SINTERGUILD_MANAGEMENT_GATEWAY_TOKEN_FILE,
+    chatGatewayToken: process.env.SINTERGUILD_CHAT_GATEWAY_TOKEN,
+    chatGatewayTokenFile: process.env.SINTERGUILD_CHAT_GATEWAY_TOKEN_FILE,
   });
   server.listen(port, host, () => {
     console.log(`SinterGuild listening on ${host}:${server.address().port}`);

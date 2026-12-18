@@ -4,6 +4,16 @@ import { SetupError, setupDenied } from "./setup-api.js";
 
 type Action = "create" | "retry" | "revoke";
 
+/** Non-secret pairing progress feedback shown after an enrollment code is redeemed. */
+export interface PairingNotice {
+  machineId: string;
+  name: string;
+  state: "connecting" | "connected";
+}
+
+/** Display status for a machine row, distinguishing initial startup from disconnects. */
+export type MachineDisplayState = Machine["state"] | "connecting" | "unknown";
+
 /** Machine directory and any enrollment material held for this visit. */
 export interface MachineSetupState {
   machines: Machine[];
@@ -12,6 +22,8 @@ export interface MachineSetupState {
   working?: Action;
   error?: string;
   enrollment?: { material: MachineEnrollment; name: string };
+  connectingIds: readonly string[];
+  notice?: PairingNotice;
 }
 
 const accessDenied = "Access denied. Check your management operator token.";
@@ -26,7 +38,7 @@ const failures = {
 export class MachineSetupSession {
   private readonly scope = new AbortController();
   private readonly api: MachineAPI;
-  private state: MachineSetupState = { machines: [], checked: false };
+  private state: MachineSetupState = { machines: [], checked: false, connectingIds: [] };
   private poll?: AbortController;
   private timer?: ReturnType<typeof setTimeout>;
   private expiry?: ReturnType<typeof setTimeout>;
@@ -40,6 +52,7 @@ export class MachineSetupSession {
     this.scope.abort();
     this.stopPolling();
     this.clearEnrollment();
+    this.state = { ...this.state, connectingIds: [], notice: undefined };
   }
 
   /** Read the machine directory and keep it current while the screen is open. */
@@ -83,7 +96,10 @@ export class MachineSetupSession {
   revoke(id: string): Promise<boolean> {
     const machine = this.findMachine(id);
     if (!machine || machine.state === "revoked") return Promise.resolve(false);
-    return this.mutate("revoke", () => this.api.revoke(id), id);
+    return this.mutate("revoke", async () => {
+      await this.api.revoke(id);
+      this.removeConnecting(id);
+    }, id);
   }
 
   /** Resolve the selected machine only while its connection is confirmed. */
@@ -98,17 +114,20 @@ export class MachineSetupSession {
   }
 
   private acceptListing(machines: Machine[]): void {
-    const id = this.state.enrollment?.material.machineId;
-    const enrolled = machines.find(({ machineId }) => machineId === id);
+    const enrolledId = this.state.enrollment?.material.machineId;
+    const enrolled = enrolledId ? machines.find(({ machineId }) => machineId === enrolledId) : undefined;
     if (enrolled && enrolled.state !== "waiting") this.clearEnrollment();
-    this.update({ machines, checked: true, listError: undefined });
+    const connectingIds = nextConnecting(machines, this.state.machines, this.state.connectingIds, enrolledId);
+    const notice = nextNotice(machines, connectingIds, enrolledId, this.state.notice);
+    this.update({ machines, checked: true, listError: undefined, connectingIds, notice });
   }
 
   private async mutate(action: Action, run: () => Promise<void>, id?: string, withCheckouts = false): Promise<boolean> {
     if (this.state.working || this.scope.signal.aborted) return false;
     this.stopPolling();
     if (id && this.state.enrollment?.material.machineId === id) this.clearEnrollment();
-    this.update({ working: action, error: undefined });
+    const clearNotice = !id || this.state.notice?.machineId === id;
+    this.update({ working: action, error: undefined, ...(clearNotice ? { notice: undefined } : {}) });
     try {
       await run();
       return !this.scope.signal.aborted;
@@ -130,11 +149,12 @@ export class MachineSetupSession {
   private showEnrollment(material: MachineEnrollment, name: string): void {
     if (this.scope.signal.aborted) return;
     this.clearEnrollment();
+    this.removeConnecting(material.machineId);
     if (material.expiresAt <= Date.now()) {
-      this.update({ error: expired });
+      this.update({ error: expired, notice: undefined });
       return;
     }
-    this.update({ enrollment: { material, name } });
+    this.update({ enrollment: { material, name }, notice: undefined });
     this.scheduleExpiry(material.expiresAt);
   }
 
@@ -155,6 +175,12 @@ export class MachineSetupSession {
     }
   }
 
+  private removeConnecting(id: string): void {
+    if (this.state.connectingIds.includes(id)) {
+      this.state = { ...this.state, connectingIds: this.state.connectingIds.filter(item => item !== id) };
+    }
+  }
+
   private update(patch: Partial<MachineSetupState>): void {
     if (this.scope.signal.aborted) return;
     this.state = { ...this.state, ...patch };
@@ -165,6 +191,54 @@ export class MachineSetupSession {
 /** Whether the current status permits replacing a machine's pairing. */
 export function canRetry({ state }: Machine): boolean {
   return state === "waiting" || state === "expired" || state === "offline";
+}
+
+/** Derive the operator-facing status for one machine from the current session state. */
+export function machineDisplayState(
+  machine: Machine,
+  state: Pick<MachineSetupState, "checked" | "connectingIds">,
+): MachineDisplayState {
+  if (!state.checked) return "unknown";
+  if (machine.state === "offline" && state.connectingIds.includes(machine.machineId)) return "connecting";
+  return machine.state;
+}
+
+function nextConnecting(
+  machines: readonly Machine[],
+  previous: readonly Machine[],
+  connectingIds: readonly string[],
+  enrolledId?: string,
+): string[] {
+  const waiting = new Set(previous.filter(({ state }) => state === "waiting").map(({ machineId }) => machineId));
+  const connecting = new Set(connectingIds);
+  return machines
+    .filter(({ machineId, state }) => state === "offline"
+      && (connecting.has(machineId) || waiting.has(machineId) || machineId === enrolledId))
+    .map(({ machineId }) => machineId);
+}
+
+function nextNotice(
+  machines: readonly Machine[],
+  connectingIds: readonly string[],
+  enrolledId: string | undefined,
+  current?: PairingNotice,
+): PairingNotice | undefined {
+  const enrolled = enrolledId ? machines.find(({ machineId }) => machineId === enrolledId) : undefined;
+  if (enrolled && enrolled.state !== "waiting") return enrolledNotice(enrolled);
+  if (!current) return undefined;
+  const target = machines.find(({ machineId }) => machineId === current.machineId);
+  if (!target) return undefined;
+  if (target.state === "connected") return { machineId: target.machineId, name: target.name, state: "connected" };
+  if (current.state === "connecting" && target.state === "offline" && connectingIds.includes(target.machineId)) {
+    return { machineId: target.machineId, name: target.name, state: "connecting" };
+  }
+  return undefined;
+}
+
+function enrolledNotice(machine: Machine): PairingNotice | undefined {
+  if (machine.state === "offline") return { machineId: machine.machineId, name: machine.name, state: "connecting" };
+  if (machine.state === "connected") return { machineId: machine.machineId, name: machine.name, state: "connected" };
+  return undefined;
 }
 
 function mutateError(action: Action, error: unknown, withCheckouts: boolean): string {

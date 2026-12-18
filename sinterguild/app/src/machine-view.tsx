@@ -3,8 +3,8 @@ import { useEffect, useRef, useState } from "react";
 import type { Machine } from "./machine-api.js";
 import { MachineForm } from "./machine-form.js";
 import { MachineInstructions } from "./machine-instructions.js";
-import { canRetry, MachineSetupSession } from "./machine-setup.js";
-import type { MachineSetupState } from "./machine-setup.js";
+import { canRetry, machineDisplayState, MachineSetupSession } from "./machine-setup.js";
+import type { MachineDisplayState, MachineSetupState, PairingNotice } from "./machine-setup.js";
 
 /** Operator access and navigation for machine pairing. */
 export interface MachineOptions {
@@ -15,6 +15,7 @@ export interface MachineOptions {
 
 const connection = {
   waiting: ["pending", "Waiting for machine", "Start the worker and wait for it to authenticate."],
+  connecting: ["pending", "Connecting", "Enrollment succeeded. Waiting for the machine to finish starting up and connect."],
   expired: ["error", "Pairing expired", "Retry to generate a fresh enrollment code."],
   offline: ["error", "Disconnected", "Check the worker service and network, or retry to pair it again."],
   connected: ["success", "Connected", "Check client readiness in this machine’s client setup."],
@@ -64,10 +65,30 @@ export function MachineSetup({ options }: { options: MachineOptions }) {
           {state?.working && <Alert tone="pending" title={pending[state.working]} />}
           {state?.error && <Alert tone="error" title={state.error} />}
           {result && <MachineInstructions key={result.material.machineId} {...result} />}
+          {!result && state?.notice && <PairingFeedback notice={state.notice} />}
         </div>
         <MachineDirectory state={state} session={session} openSetup={options.openSetup} />
       </div>
     </main>
+  );
+}
+
+function PairingFeedback({ notice }: { notice: PairingNotice }) {
+  if (notice.state === "connected") {
+    return (
+      <Alert tone="success" title={`${notice.name} connected`}>
+        <p>Pairing is complete. Choose Open client setup in Machine connections to configure agent clients.</p>
+      </Alert>
+    );
+  }
+  return (
+    <Alert tone="pending" title={`Enrollment succeeded for ${notice.name}`}>
+      <p>
+        The enrollment code was accepted and cleared from this page. Waiting for the machine to finish starting up
+        (for example, pulling container images) and connect.
+      </p>
+      <p>Keep this page open until it connects, or use Retry pairing if setup failed on the machine.</p>
+    </Alert>
   );
 }
 
@@ -86,6 +107,7 @@ function MachineDirectory({ state, session, openSetup }: DirectoryProps) {
         <MachineRow
           key={machine.machineId}
           machine={machine}
+          displayState={machineDisplayState(machine, state)}
           checked={state.checked}
           busy={Boolean(state.working)}
           session={session}
@@ -105,16 +127,17 @@ function DirectoryFeedback({ state }: { state?: MachineSetupState }) {
 
 interface RowProps {
   machine: Machine;
+  displayState: MachineDisplayState;
   checked: boolean;
   busy: boolean;
   session: MachineSetupSession;
   openSetup: MachineOptions["openSetup"];
 }
 
-function MachineRow({ machine, checked, busy, session, openSetup }: RowProps) {
+function MachineRow({ machine, displayState, checked, busy, session, openSetup }: RowProps) {
   const heading = useRef<HTMLHeadingElement>(null);
   const { machineId, name, state, connectionIds } = machine;
-  const [tone, label, detail] = connection[checked ? state : "unknown"];
+  const [tone, label, detail] = connection[displayState];
   return (
     <section className="machine-row client-card" aria-labelledby={`machine-${machineId}`}>
       <header>

@@ -62,6 +62,11 @@ test("operators can copy enrollment instructions, retry an expired pairing and r
     await assertCopy(page, "Enrollment code", "Copy enrollment code", replacement);
     await page.getByText("Waiting for machine", { exact: true }).waitFor();
     worker.state = "offline";
+    await page.getByText("Connecting", { exact: true }).waitFor();
+    assert.equal(await page.getByLabel("Enrollment code").count(), 0);
+    worker.state = "connected";
+    await page.getByText("Connected", { exact: true }).waitFor();
+    worker.state = "offline";
     await page.getByText("Disconnected", { exact: true }).waitFor();
     const revoke = action(page, "Revoke pairing");
     await revoke.press("Enter");

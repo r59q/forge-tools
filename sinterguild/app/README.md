@@ -136,13 +136,15 @@ subscriber proof, including when the subscriber redeemed an invite from chat.
    The machine needs outbound HTTPS to GHCR, SinterGuild, the Connector
    proxy for private checkouts, and any providers you use. The central
    deployment needs the [one-time ingress setup](../../deploy/prod/README.md#paired-worker-ingress).
-3. Keep the page open until **Waiting for machine** changes to
-   **Connected**. If the code expires, use **Retry pairing**. If the machine
-   is disconnected, check its worker service and network. Retrying replaces
-   its existing enrollment or offline credential. Run the new commands
-   from the same directory to preserve local data. **Revoke pairing**
-   withdraws Connector access, retires the identity and disconnects its
-   session.
+3. Keep the page open after entering the code. Once enrollment succeeds, the
+   one-time code is cleared and the status moves from **Waiting for machine**
+   to **Connecting** while the machine pulls images and starts up, then to
+   **Connected**. If the code expires or setup fails on the machine, use
+   **Retry pairing**. If a previously connected machine disconnects, check its
+   worker service and network. Retrying replaces its existing enrollment or
+   offline credential. Run the new commands from the same directory to preserve
+   local data. **Revoke pairing** withdraws Connector access, retires the
+   identity and disconnects its session.
 4. Choose **Open client setup** for the connected machine. Its client
    readiness is checked separately. Select a client and billing method to
    complete setup; any connected or automatically provisioned Forge subscriber

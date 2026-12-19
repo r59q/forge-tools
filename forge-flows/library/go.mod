@@ -4,6 +4,7 @@ go 1.27
 
 require (
 	github.com/r59q/forge-tools/forge-actions/library v0.0.0
+	github.com/r59q/forge-tools/forge-agents/library v0.0.0
 	github.com/r59q/forge-tools/forge-checkouts/library v0.0.0
 	github.com/r59q/forge-tools/forge-connector/library v0.0.0
 	github.com/r59q/forge-tools/forge-core/forgeapi v0.0.0
@@ -15,6 +16,7 @@ require (
 
 replace (
 	github.com/r59q/forge-tools/forge-actions/library => ../../forge-actions/library
+	github.com/r59q/forge-tools/forge-agents/library => ../../forge-agents/library
 	github.com/r59q/forge-tools/forge-checkouts/library => ../../forge-checkouts/library
 	github.com/r59q/forge-tools/forge-connector/library => ../../forge-connector/library
 	github.com/r59q/forge-tools/forge-core/forgeapi => ../../forge-core/forgeapi

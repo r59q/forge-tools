@@ -78,6 +78,24 @@ same command-line tools installed.
 node --test deploy/prod/*.test.mjs deploy/vault/*.test.mjs
 ```
 
+## Wipe and start over
+
+To wipe the production installation on `anchor` and leave it stopped for a
+clean reinstall, open **Actions → wipe-prod** in `r59q/forge-tools`, choose the
+`master` branch, type `wipe-prod` in the confirmation field, and select
+**Run workflow**.
+
+The workflow shares the `deploy-prod` concurrency group and host lock so it
+cannot overlap with a rollout. It stops and removes all containers, named
+volumes, and project networks labeled `com.docker.compose.project=forge-tools-prod`,
+leaving the external `proxy` network and `explorer-content/` untouched.
+
+By default, `.env` is kept so manual settings (such as OIDC/GitHub OAuth
+credentials, API keys, and `FORGE_MANAGEMENT_MACHINE_CHECKOUT_PROXY_URL`)
+survive the wipe. Check **wipe_env** to also delete `.env` on `anchor`; the
+next run of **Actions → deploy-prod** will regenerate all required runtime
+secrets from scratch.
+
 ## Paired worker ingress
 
 Apply this once to the external nginx for the primary SinterGuild hostname.

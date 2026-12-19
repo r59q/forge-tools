@@ -1,0 +1,56 @@
+name: wipe-prod
+
+# Manually wipes the forge-tools-prod containers, project networks, and named
+# volumes on anchor (optionally removing .env) so the next deploy-prod run
+# starts fresh. See deploy/prod/README.md.
+on:
+  workflow_dispatch:
+    inputs:
+      confirm:
+        description: Type "wipe-prod" to confirm wiping production containers and volumes
+        required: true
+        type: string
+      wipe_env:
+        description: Also delete .env on anchor (removes OIDC/OAuth, API keys and generated secrets)
+        required: false
+        default: false
+        type: boolean
+
+permissions: {}
+
+jobs:
+  wipe:
+    if: github.repository == 'r59q/forge-tools' && github.ref == 'refs/heads/master'
+    concurrency:
+      group: deploy-prod
+      cancel-in-progress: false
+    permissions:
+      contents: read
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      # Actions expression string comparisons ignore case.
+      - name: Require exact production ref
+        run: test "$GITHUB_REF" = refs/heads/master
+      - name: Require wipe confirmation
+        env:
+          CONFIRM: ${{ inputs.confirm }}
+        run: |
+          if [ "$CONFIRM" != "wipe-prod" ]; then
+            echo "::error::Confirmation input must be exactly 'wipe-prod'."
+            exit 1
+          fi
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Install WireGuard
+        run: |
+          sudo apt-get update -q
+          sudo apt-get install -y -q wireguard-tools resolvconf
+      - name: Wipe production installation on anchor
+        env:
+          VAULT_ADDR: ${{ secrets.VAULT_ADDR }}
+          VAULT_USERNAME: ${{ secrets.VAULT_USERNAME }}
+          VAULT_PASSWORD: ${{ secrets.VAULT_PASSWORD }}
+          WIPE_ENV: ${{ inputs.wipe_env }}
+        run: node deploy/prod/deploy.mjs --wipe

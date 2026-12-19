@@ -6,19 +6,31 @@ import { pathToFileURL } from "node:url"
 
 import { readProductionFields, VerificationError } from "../vault/verify.mjs"
 
-const fields = [
+const connectionFields = [
   "wg_config", "hostname", "ssh_username", "ssh_private_key", "deployment_dir",
-  "sinter_hostname_primary", "sinter_hostname_reactor",
 ]
+const hostnameFields = ["sinter_hostname_primary", "sinter_hostname_reactor"]
+const fields = [...connectionFields, ...hostnameFields]
 const hostnameLabel = /^[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?$/i
+
+function validateDeploymentDir(config) {
+  if (config.deployment_dir.includes("\0")) {
+    throw new VerificationError("Vault field prod.deployment_dir must be a valid path.")
+  }
+}
+
+/** Read and validate the Vault connection fields before wiping anchor. */
+export async function readWipeConfig(vault, request = fetch) {
+  const config = await readProductionFields(vault, connectionFields, request)
+  validateDeploymentDir(config)
+  return config
+}
 
 /** Read and validate the Vault configuration before connecting to anchor. */
 export async function readDeploymentConfig(vault, request = fetch) {
   const config = await readProductionFields(vault, fields, request)
-  if (config.deployment_dir.includes("\0")) {
-    throw new VerificationError("Vault field prod.deployment_dir must be a valid path.")
-  }
-  for (const field of ["sinter_hostname_primary", "sinter_hostname_reactor"]) {
+  validateDeploymentDir(config)
+  for (const field of hostnameFields) {
     const name = config[field]
     if (name !== name.trim() || name.length > 253 || !name.split(".").every(label => hostnameLabel.test(label))) {
       throw new VerificationError(`Vault field prod.${field} must be a DNS hostname.`)
@@ -39,6 +51,22 @@ export function deploymentScript(config) {
     shellAssignment("sinter_hostname_primary", config.sinter_hostname_primary) +
     shellAssignment("sinter_hostname_reactor", config.sinter_hostname_reactor) +
     shellAssignment("compose_yaml", compose) + script
+}
+
+/** Prepare the wipe script sent to the deployment host over SSH stdin. */
+export function wipeScript(config, { wipeEnv = false } = {}) {
+  const script = readFileSync(new URL("./wipe.sh", import.meta.url), "utf8")
+  return shellAssignment("deployment_dir", config.deployment_dir) +
+    shellAssignment("wipe_env", wipeEnv ? "true" : "false") + script
+}
+
+const wipeFailures = {
+  10: "Could not acquire the production deployment lock.",
+  31: "Could not stop or remove production containers on anchor.",
+  32: "Could not remove production volumes on anchor.",
+  33: "Could not remove production networks on anchor.",
+  34: "Could not remove the runtime .env file on anchor.",
+  35: "Invalid wipe configuration sent to anchor.",
 }
 
 const remoteFailures = {
@@ -149,23 +177,36 @@ function withWireGuard(config, action) {
   }
 }
 
-function deployOverSSH(config, key, knownHosts) {
+function runOverSSH(config, key, knownHosts, script, failures, fallbackMessage) {
   const status = run("ssh", [
     "-F", "/dev/null", "-i", key,
     "-o", "BatchMode=yes", "-o", "IdentitiesOnly=yes", "-o", "PreferredAuthentications=publickey",
     "-o", "StrictHostKeyChecking=accept-new", "-o", `UserKnownHostsFile=${knownHosts}`,
     "-o", "ConnectTimeout=30", "-o", "ServerAliveInterval=15", "-o", "ServerAliveCountMax=3",
     "-l", config.ssh_username, "--", config.hostname, "bash -s",
-  ], deploymentScript(config))
+  ], script)
   if (status !== 0) {
-    throw new VerificationError(remoteFailures[status] ?? "SSH deployment to anchor failed.")
+    throw new VerificationError(failures[status] ?? fallbackMessage)
   }
 }
 
-function deploy(config, directory) {
+function executeRemote(config, directory, script, failures, fallbackMessage) {
   const key = join(directory, "ssh_key")
   writeFileSync(key, config.ssh_private_key + "\n", { mode: 0o600 })
-  withWireGuard(config.wg_config, () => deployOverSSH(config, key, join(directory, "known_hosts")))
+  withWireGuard(config.wg_config, () =>
+    runOverSSH(config, key, join(directory, "known_hosts"), script, failures, fallbackMessage))
+}
+
+function parseMode(argv) {
+  if (argv.length === 0) return { wipe: false }
+  if (argv.length === 1 && argv[0] === "--wipe") {
+    const raw = process.env.WIPE_ENV ?? ""
+    delete process.env.WIPE_ENV
+    if (raw === "" || raw === "false") return { wipe: true, wipeEnv: false }
+    if (raw === "true") return { wipe: true, wipeEnv: true }
+    throw new VerificationError("WIPE_ENV must be true or false.")
+  }
+  throw new VerificationError("Unsupported deployment arguments.")
 }
 
 async function main() {
@@ -178,11 +219,21 @@ async function main() {
   delete process.env.VAULT_USERNAME
   delete process.env.VAULT_PASSWORD
 
-  const config = await readDeploymentConfig(vault)
+  const mode = parseMode(process.argv.slice(2))
+  const config = mode.wipe ? await readWipeConfig(vault) : await readDeploymentConfig(vault)
   const directory = mkdtempSync(join(tmpdir(), "forge-tools-prod-"))
   try {
-    deploy(config, directory)
-    console.log("Production stack deployed and smoke checks passed.")
+    if (mode.wipe) {
+      executeRemote(config, directory, wipeScript(config, { wipeEnv: mode.wipeEnv }),
+        wipeFailures, "SSH wipe on anchor failed.")
+      console.log(mode.wipeEnv
+        ? "Production containers, networks, volumes, and .env wiped on anchor."
+        : "Production containers, networks, and volumes wiped on anchor (.env preserved).")
+    } else {
+      executeRemote(config, directory, deploymentScript(config),
+        remoteFailures, "SSH deployment to anchor failed.")
+      console.log("Production stack deployed and smoke checks passed.")
+    }
   } finally {
     rmSync(directory, { recursive: true, force: true })
   }

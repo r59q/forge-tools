@@ -531,16 +531,15 @@ func TestEvaluateRejectsNonMatchesWithoutLogsOrWork(t *testing.T) {
 			}
 			if res.Matched {
 				scheduled++
-				t.Fatalf("expected nonmatch, got matched result: %+v", res)
+			}
+			if scheduled != 0 {
+				t.Fatalf("expected nonmatch without scheduled work, got matched result: %+v", res)
 			}
 			if res.Reason != tc.wantReason {
 				t.Errorf("reason = %q, want %q (detail=%q)", res.Reason, tc.wantReason, res.Detail)
 			}
 			if res.Context != nil {
 				t.Errorf("nonmatch must not return TriggerContext")
-			}
-			if scheduled != 0 {
-				t.Errorf("nonmatch must not schedule work")
 			}
 
 			repos, pipes, _, _, jobs, logs := ff.counts()
@@ -1061,14 +1060,14 @@ func TestEvaluatorConcurrentRaceSafety(t *testing.T) {
 			ev := mustPipelineEvent(t, fmt.Sprintf("evt-race-%d", idx), "pub", "gh-prod", "acme/app", reactor.OriginPublished, trigger.PipelineEventData{PipelineID: "9001"})
 			res, err := eval.Evaluate(t.Context(), cfg, ev)
 			if err != nil || !res.Matched {
-				errs <- fmt.Errorf("evaluate %d: matched=%v err=%v", idx, res.Matched, err)
+				errs <- fmt.Errorf("evaluate %d: matched=%v err=%w", idx, res.Matched, err)
 			}
 		}(i)
 		go func(idx int) {
 			defer wg.Done()
 			list, err := eval.Discover(t.Context(), cfg, trigger.DiscoveryTarget{Connection: "gh-prod", Repository: "acme/app"})
 			if err != nil || len(list) != 1 {
-				errs <- fmt.Errorf("discover %d: len=%d err=%v", idx, len(list), err)
+				errs <- fmt.Errorf("discover %d: len=%d err=%w", idx, len(list), err)
 			}
 		}(i)
 	}

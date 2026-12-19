@@ -6,12 +6,22 @@ on:
     branches: [master]
     paths:
       - forge-flows/library/**
+      - forge-actions/library/**
+      - forge-connector/library/**
+      - forge-reactor/library/**
+      - forge-repositories/library/**
+      - forge-core/forgeapi/**
       - .github/workflows/forge-flows-library.yml
       - .github/workflows/reusable-go.yml
       - .golangci.yml
   pull_request:
     paths:
       - forge-flows/library/**
+      - forge-actions/library/**
+      - forge-connector/library/**
+      - forge-reactor/library/**
+      - forge-repositories/library/**
+      - forge-core/forgeapi/**
       - .github/workflows/forge-flows-library.yml
       - .github/workflows/reusable-go.yml
       - .golangci.yml

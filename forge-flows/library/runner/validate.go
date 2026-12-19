@@ -2,11 +2,10 @@ package runner
 
 import (
 	"fmt"
-	"path"
 	"slices"
-	"strings"
 
 	"github.com/r59q/forge-tools/forge-flows/library/blueprint"
+	"github.com/r59q/forge-tools/forge-flows/library/internal/glob"
 	"github.com/r59q/forge-tools/forge-flows/library/stage"
 )
 
@@ -221,13 +220,13 @@ func MatchEvent(cfg blueprint.TriggerConfig, event stage.TriggerContext) bool {
 	}
 
 	f := cfg.Filter
-	if !matchGlobs(f.Repositories, event.Repository, true) {
+	if !glob.MatchAny(f.Repositories, event.Repository, true) {
 		return false
 	}
 	if f.DefaultBranchOnly && !event.DefaultBranch {
 		return false
 	}
-	if !matchGlobs(f.Branches, event.Branch, false) {
+	if !glob.MatchAny(f.Branches, event.Branch, false) {
 		return false
 	}
 	if !matchExact(f.Origins, event.Origin) {
@@ -259,94 +258,17 @@ func matchExact(allowed []string, value string) bool {
 	return slices.Contains(allowed, value)
 }
 
-func matchGlobs(patterns []string, value string, foldCase bool) bool {
-	if len(patterns) == 0 {
-		return true
-	}
-	if value == "" {
-		return false
-	}
-
-	for _, pat := range patterns {
-		if matchGlob(pat, value, foldCase) {
-			return true
-		}
-	}
-
-	return false
-}
-
 func validateFilterGlobs(nodeID string, f blueprint.EventFilter) error {
 	for _, pat := range f.Repositories {
-		if err := validateGlob(pat); err != nil {
+		if err := glob.Validate(pat); err != nil {
 			return fmt.Errorf("%w: node %q invalid repository glob %q: %w", ErrInvalid, nodeID, pat, err)
 		}
 	}
 	for _, pat := range f.Branches {
-		if err := validateGlob(pat); err != nil {
+		if err := glob.Validate(pat); err != nil {
 			return fmt.Errorf("%w: node %q invalid branch glob %q: %w", ErrInvalid, nodeID, pat, err)
 		}
 	}
 
 	return nil
-}
-
-func validateGlob(pattern string) error {
-	for _, seg := range strings.Split(pattern, "/") {
-		if seg == "**" {
-			continue
-		}
-		if _, err := path.Match(seg, ""); err != nil {
-			return err
-		}
-	}
-
-	return nil
-}
-
-func matchGlob(pattern, value string, foldCase bool) bool {
-	if foldCase {
-		pattern = strings.ToLower(pattern)
-		value = strings.ToLower(value)
-	}
-	if !strings.Contains(pattern, "**") {
-		ok, err := path.Match(pattern, value)
-		return err == nil && ok
-	}
-
-	return matchDoublestar(strings.Split(pattern, "/"), strings.Split(value, "/"))
-}
-
-func matchDoublestar(pSegs, vSegs []string) bool {
-	pLen, vLen := len(pSegs), len(vSegs)
-	prev := make([]bool, vLen+1)
-	prev[0] = true
-
-	for i := 1; i <= pLen; i++ {
-		cur := make([]bool, vLen+1)
-		seg := pSegs[i-1]
-		trailing := seg == "**" && i == pLen && pLen > 1
-
-		for j := 0; j <= vLen; j++ {
-			cur[j] = matchSegmentCell(seg, trailing, vSegs, j, prev, cur)
-		}
-		prev = cur
-	}
-
-	return prev[vLen]
-}
-
-func matchSegmentCell(seg string, trailing bool, vSegs []string, j int, prev, cur []bool) bool {
-	if seg == "**" {
-		if trailing {
-			return j > 0 && (prev[j-1] || cur[j-1])
-		}
-		return prev[j] || (j > 0 && cur[j-1])
-	}
-	if j == 0 || !prev[j-1] {
-		return false
-	}
-
-	ok, err := path.Match(seg, vSegs[j-1])
-	return err == nil && ok
 }

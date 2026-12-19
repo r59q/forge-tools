@@ -9,14 +9,17 @@ import (
 
 	"github.com/r59q/forge-tools/forge-environments/library/environments"
 	"github.com/r59q/forge-tools/forge-flows/library/blueprint"
+	"github.com/r59q/forge-tools/forge-flows/library/internal/gitref"
 	"github.com/r59q/forge-tools/forge-flows/library/stage"
 )
 
-const (
-	sha1HexLen   = 40
-	sha256HexLen = 64
-	maxSlugLen   = 32
-)
+func normalizeCommitSHA(s string) (string, bool) {
+	return gitref.NormalizeCommitSHA(s)
+}
+
+func sanitizeSlug(s string) string {
+	return gitref.SanitizeSlug(s, "run")
+}
 
 type validatedRequest struct {
 	vendor     string
@@ -180,22 +183,6 @@ func validateTriggerTarget(trig stage.TriggerContext, requireCommit bool) (repo,
 	return repo, branch, commit, nil
 }
 
-func normalizeCommitSHA(s string) (string, bool) {
-	if len(s) != sha1HexLen && len(s) != sha256HexLen {
-		return "", false
-	}
-	lower := strings.ToLower(s)
-	for i := range len(lower) {
-		c := lower[i]
-		isHex := (c >= '0' && c <= '9') || (c >= 'a' && c <= 'f')
-		if !isHex {
-			return "", false
-		}
-	}
-
-	return lower, true
-}
-
 func isSafeRepoPath(s string) bool {
 	if s == "" || strings.Contains(s, "://") || strings.ContainsRune(s, '@') || strings.ContainsAny(s, " \t\r\n\x00\\") {
 		return false
@@ -247,26 +234,4 @@ func isValidToken(s string) bool {
 
 func isPrintable(s string) bool {
 	return !strings.ContainsFunc(s, func(r rune) bool { return !unicode.IsPrint(r) })
-}
-
-func sanitizeSlug(s string) string {
-	var b strings.Builder
-	b.Grow(min(len(s), maxSlugLen))
-	for _, r := range strings.ToLower(s) {
-		if b.Len() >= maxSlugLen {
-			break
-		}
-		if (r >= 'a' && r <= 'z') || (r >= '0' && r <= '9') || r == '-' || r == '_' {
-			b.WriteRune(r)
-			continue
-		}
-		b.WriteByte('-')
-	}
-
-	slug := strings.Trim(b.String(), "-_")
-	if slug == "" {
-		return "run"
-	}
-
-	return slug
 }

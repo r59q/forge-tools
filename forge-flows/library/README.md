@@ -5,7 +5,8 @@ Go module: `github.com/r59q/forge-tools/forge-flows/library`.
 Defines reusable, credential-free workflow blueprints, the minimal stage
 contracts shared between stage implementations and a runner, an event-driven
 in-memory scheduler (`runner`), a connector-backed failed-pipeline event
-trigger (`trigger`) and an isolated compute sandbox stage (`sandbox`).
+trigger (`trigger`), an isolated compute sandbox stage (`sandbox`) and a
+`forge-agents`-backed prompt stage (`prompt`).
 
 `blueprint`, `stage` and `runner` never contact a forge or import other
 forge-tools. `trigger` combines `forge-reactor` events, `forge-repositories`
@@ -14,6 +15,10 @@ default-branch lookups, `forge-actions` pipeline/job/log reads and
 `sandbox` coordinates `forge-environments` compute sandboxes with
 credential-free Git staging through `forge-checkouts` and `forge-connector`,
 keeping vendor provider implementations and credentials outside `forge-flows`.
+`prompt` runs prepared instructions through `forge-agents` in a supplied
+sandbox workspace, waits for the full agent tree to settle, and verifies the
+resulting fix while keeping agent execution, credentials, permissions and
+delegation in `forge-agents` and pull request creation separate in `create_pr`.
 
 ## Packages
 
@@ -24,6 +29,7 @@ keeping vendor provider implementations and credentials outside `forge-flows`.
 | `runner`    | Event-driven blueprint matching, scheduling, context inheritance and run state.         |
 | `trigger`   | Failed-pipeline event matching, discovery, default-branch verification and log bounds.  |
 | `sandbox`   | Process-isolated workspace provisioning, readiness checks, revision verification and release. |
+| `prompt`    | Prepared prompt execution through `forge-agents`, full-tree waiting and fix verification. |
 
 ## Blueprints and capabilities
 
@@ -362,6 +368,106 @@ using `fakeprovider` and a disposable local repository.
   no longer reachable from the branch fail with `ErrRevisionMismatch`.
   `forge-checkouts` keeps bare caches across staging removals and does not
   fetch submodules or Git LFS objects automatically.
+
+## Prepared prompt execution and full-tree waiting (`prompt`)
+
+`prompt.Stage` implements `stage.PromptStage` (`Execute`) and also provides
+non-blocking `Start` / `Execution` (`Poll`, `Wait`, `Cancel`) so callers can
+drive a prompt stage either synchronously, asynchronously with `runner.Pending`
+and `CompleteStage`/`FailStage`, or standalone with a supplied `stage.SandboxRef`
+and fake `forge-agents` sessions independently of `runner.Runner`.
+
+### `forge-agents` integration and untrusted evidence
+
+- **Ownership**: `forge-agents` owns client CLI invocation, credentials,
+  transcripts, permission enforcement (`read_only`, `edit`, `full`), `ask_user`
+  input waits and MCP child delegation (`spawn_agent`, `wait_agents`,
+  `stop_agent`). `prompt` never spawns CLIs directly, never stores credentials
+  and never opens pull requests.
+- **Trusted configuration only**: `agent.Spec` (`Client`, `Model`, `Effort`,
+  `Policy`, `AllowedModels`, `Workspace`) is resolved strictly from
+  `blueprint.PromptConfig`, `prompt.Options` and the supplied `stage.SandboxRef`
+  (or `SandboxBinder`). Trigger metadata, job summaries, logs and inherited
+  evidence cannot alter permissions, model selection or workspace boundaries.
+- **Untrusted evidence framing**: `prompt.RenderPrompt` places trusted workspace
+  context and the authored prompt ahead of an explicit
+  `BEGIN/END UNTRUSTED TRIGGER AND EVIDENCE DATA` block. ANSI escape sequences,
+  control characters and Unicode bidirectional overrides are stripped, single-line
+  metadata fields collapse line breaks, and every evidence summary line is
+  prefixed with `| ` so untrusted text cannot forge closing delimiters. Rendered
+  prompts are bounded by `Options.MaxPromptBytes` (default `192 KiB`, below
+  `agent.DefaultMaxEventBytes`).
+
+### Whole-tree completion and duplicate safety
+
+`prompt.Execution` decides completion from the full agent tree (`Get`, `List` by
+root and root `Transcript`), not from partial messages or a bare `idle` state:
+
+- **Pending phases**: stays `StatePending` while the root is `created`,
+  `running`, `waiting_input` or `waiting_children`, while any awaited descendant
+  is `running`, `waiting_input` or `waiting_children`, and during automatic
+  parent continuation turns.
+- **Idle-with-error and non-success results**: an `idle` root with
+  `ResultStatus` of `error`, `limit` or empty fails with `prompt.ErrAgentFailed`;
+  `timeout` or tree time-budget exhaustion fails with `prompt.ErrTimeout`;
+  `cancelled`, `stopped`, root deletion or a cancelled parent continuation
+  (`waiting_children` → `idle` without a new turn, or child work finishing after
+  the root's last `result` event) settles with `prompt.ErrCancelled` /
+  `prompt.ErrAgentFailed` and stops remaining descendants.
+- **Timeouts and cancellation**: stage timeouts (`TimeoutMinutes` /
+  `Options.DefaultTimeout`) and caller context cancellation call
+  `AgentManager.Stop` on the root agent (which cascades to all descendants)
+  before returning `ErrTimeout` or `ErrCancelled` (wrapping `context.Canceled`
+  so `runner.Runner` marks the run `RunCancelled` and skips `create_pr`).
+- **Idempotent settlement**: concurrent or repeated `Poll` notifications execute
+  `FixInspector.Inspect` at most once and return the cached terminal `Status`
+  with `Duplicate == true`.
+
+### Required workspace capabilities and fix verification
+
+To execute a prompt stage inside a provisioned sandbox:
+
+1. **Workspace binding (`SandboxBinder` or `Options.Agents`)**:
+   - The `forge-agents` `workspace.Provider` must accept `workspace.KindPath`
+     for `stage.SandboxRef.WorkDir` (an absolute directory path inside the
+     sandbox). For `workspace.Local`, `WorkDir` must fall under `Local.Roots`.
+   - The sandbox must contain the configured agent CLI binary, write permissions
+     for `edit`/`full` modes, a writable `RunDir` for per-turn MCP/settings
+     files, and loopback connectivity to `forge-agents`'s scoped MCP server.
+   - Child delegation workspace modes map onto the sandbox workspace: `shared`
+     reuses `SandboxRef.WorkDir`, `none` requires scratch-directory support on
+     `workspace.Provider`, and `checkout` requires `workspace.Checkouts`
+     configured against the sandbox repository.
+2. **Fix inspection (`FixInspector`)**:
+   - After the agent tree succeeds, `prompt` verifies that the sandbox workspace
+     remains descended from `SandboxRef.BaseCommit` and produced a usable fix
+     tied to `SandboxRef.ID` and `SandboxRef.WorkDir` (`ErrFixInvalid` when
+     unmodified or on an unrelated revision).
+   - `prompt.NewLocalGitInspector` inspects host-accessible Git sandboxes
+     directly with hooks and global Git config disabled;
+     `prompt.NewWorkloadGitInspector(broker, prefix)` runs the same Git check
+     inside remote `forge-environments` sandboxes via `Broker.RunWorkload`.
+   - Because `forge-agents` never commits or pushes and `policy_mode: edit`
+     forbids shell commands, both built-in inspectors capture uncommitted edits
+     or detached-`HEAD` / base-branch commits onto a local fix branch (never
+     pushing or accessing remotes) and emit a `stage.EvidenceWorkspace` entry
+     referencing `HeadCommit` and `WorkDir`.
+
+See [prompt/example_test.go](prompt/example_test.go) for a standalone example
+using simulated agent sessions with no model account.
+
+### Current `forge-agents` integration limits
+
+- **Per-agent sub-agent limits**: `forge-agents` currently enforces
+  `MaxChildren`, `MaxTreeAgents` and `MaxDepth` on `agent.Bounds`
+  (manager-wide) rather than `agent.Limits` (per-agent). Hosts enforcing
+  blueprint `PromptConfig.MaxSubagents` configure those bounds per sandbox
+  through `SandboxBinder`.
+- **Remote sandbox execution bridge**: `forge-agents/library/executor.Local` and
+  `workspace.Local` execute processes on the local host. Driving CLIs inside
+  remote `forge-environments` containers or VMs requires a sandbox-scoped
+  `executor.Executor` and `workspace.Provider` (or a sandbox-hosted
+  `forge-agents` manager) supplied via `SandboxBinder`.
 
 ## Build and test
 

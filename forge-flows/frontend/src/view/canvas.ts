@@ -343,7 +343,15 @@ export class CanvasView {
   private handlePortClick(clicked: SelectedPort): void {
     const pending = this.store.getPendingPort();
     if (pending && pending.direction !== clicked.direction) {
-      this.attemptConnect(pending, clicked);
+      const result = this.store.connectPorts(pending, clicked);
+      if (result.ok) {
+        this.onStatus(
+          `Connected ${result.connection.from.nodeId}.${result.connection.from.portName} -> ${result.connection.to.nodeId}.${result.connection.to.portName}`,
+        );
+        return;
+      }
+      this.store.selectPort(clicked);
+      this.onStatus(result.reason);
       return;
     }
     this.store.selectPort(clicked);

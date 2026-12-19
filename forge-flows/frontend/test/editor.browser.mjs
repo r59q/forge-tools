@@ -125,3 +125,48 @@ test("full editing sequence: add, arrange, connect, edit settings, disconnect, r
   assert.equal(await page.locator(".ff-node").count(), 1);
   assert.equal(await page.locator(".ff-brand-title").textContent(), "Replaced workflow");
 });
+
+test("save, reopen, rejected import, and validation feedback in the editor UI", { timeout: 30_000 }, async t => {
+  const server = await startStaticServer();
+  t.after(() => server.close());
+  const browser = await launchBrowser();
+  t.after(() => browser.close());
+
+  const page = await browser.newPage({ viewport: { width: 1440, height: 900 } });
+  page.setDefaultTimeout(5_000);
+  await page.goto(server.url);
+
+  // Edit trigger filters and prompt on the default canonical example.
+  await page.locator('.ff-node[data-node-id="deploy-failure"] .ff-node-header').click();
+  await page.getByLabel("Pipelines (comma-separated)").fill("deploy-prod");
+  await page.locator('.ff-node[data-node-id="investigate-and-fix"] .ff-node-header').click();
+  const updatedPrompt = "Fix the deploy-prod failure and verify with unit tests.";
+  await page.getByLabel("Prompt", { exact: true }).fill(updatedPrompt);
+
+  // Export runnable blueprint JSON via the editor API.
+  const exported = await page.evaluate(() => window.forgeFlowsEditor.exportBlueprint());
+  assert.equal(exported.ok, true);
+
+  // Switch away, then reopen the exported blueprint and verify edits persisted.
+  await page.getByLabel("Example").selectOption("empty");
+  assert.equal(await page.locator(".ff-node").count(), 0);
+  const reopened = await page.evaluate(raw => window.forgeFlowsEditor.importBlueprint(raw), exported.json);
+  assert.equal(reopened.ok, true);
+  assert.equal(await page.locator(".ff-node").count(), 4);
+  await page.locator('.ff-node[data-node-id="investigate-and-fix"] .ff-node-header').click();
+  assert.equal(await page.getByLabel("Prompt", { exact: true }).inputValue(), updatedPrompt);
+
+  // Malformed import shows an alert banner and preserves the current graph.
+  const badImport = await page.evaluate(() => window.forgeFlowsEditor.importBlueprint("{not json"));
+  assert.equal(badImport.ok, false);
+  await page.getByRole("alert").waitFor();
+  assert.match(await page.getByRole("alert").textContent(), /Import rejected/);
+  assert.equal(await page.locator(".ff-node").count(), 4);
+
+  // Disconnecting a required input flags invalid wiring and blocks export.
+  await page.locator('.ff-wire-group[data-from="fix-sandbox:sandbox"][data-to="investigate-and-fix:sandbox"] path.ff-wire-hit').click({ force: true });
+  await page.getByRole("button", { name: "Disconnect" }).click();
+  await page.getByRole("button", { name: "Export JSON" }).click();
+  await page.getByRole("alert").waitFor();
+  assert.match(await page.getByRole("alert").textContent(), /required input port is not connected/);
+});

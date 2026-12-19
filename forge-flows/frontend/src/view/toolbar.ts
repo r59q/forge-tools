@@ -15,18 +15,43 @@ export interface ToolbarCallbacks {
   onLoadExample: (exampleId: string) => void;
   onAddNode: (kind: NodeKind) => void;
   onDeleteSelection: () => void;
+  onImportFile: (file: File) => void;
+  onExport: () => void;
+  onValidate: () => void;
 }
 
-/** Top toolbar with example switcher, node creation buttons, and delete action. */
+/** Top toolbar with example switcher, file actions, node creation buttons, and delete action. */
 export class ToolbarView {
   readonly root: HTMLElement;
   private readonly titleEl: HTMLElement;
   private readonly exampleSelect: HTMLSelectElement;
   private readonly deleteButton: HTMLButtonElement;
+  private readonly fileInput: HTMLInputElement;
 
   constructor(private readonly store: FlowGraphStore, callbacks: ToolbarCallbacks) {
     this.titleEl = el("span", { class: "ff-brand-title" });
     this.exampleSelect = this.buildExampleSelect(callbacks.onLoadExample);
+    this.fileInput = el("input", {
+      type: "file",
+      class: "ff-file-input",
+      accept: ".json,.blueprint.json,application/json",
+      "aria-label": "Blueprint file",
+    });
+    this.fileInput.addEventListener("change", () => {
+      const file = this.fileInput.files?.[0];
+      this.fileInput.value = "";
+      if (file) callbacks.onImportFile(file);
+    });
+
+    const importButton = el("button", { type: "button", class: "ff-btn" }, "Import JSON");
+    importButton.addEventListener("click", () => this.fileInput.click());
+
+    const exportButton = el("button", { type: "button", class: "ff-btn" }, "Export JSON");
+    exportButton.addEventListener("click", () => callbacks.onExport());
+
+    const validateButton = el("button", { type: "button", class: "ff-btn" }, "Validate");
+    validateButton.addEventListener("click", () => callbacks.onValidate());
+
     this.deleteButton = el(
       "button",
       { type: "button", class: "ff-btn ff-btn-danger" },
@@ -56,6 +81,8 @@ export class ToolbarView {
       { class: "ff-toolbar" },
       el("div", { class: "ff-brand" }, el("strong", {}, "forge-flows"), this.titleEl),
       el("div", { class: "ff-toolbar-group" }, exampleLabel),
+      el("div", { class: "ff-toolbar-group", role: "group", "aria-label": "Blueprint files" },
+        this.fileInput, importButton, validateButton, exportButton),
       el("div", { class: "ff-toolbar-group", role: "group", "aria-label": "Add node" }, ...addButtons),
       el("div", { class: "ff-toolbar-group" }, this.deleteButton),
     );

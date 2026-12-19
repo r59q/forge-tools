@@ -28,12 +28,38 @@ replace the in-memory graph for future import/export integrations.
     inputs of the same kind (`deploy_logs`, `test_logs`, `workspace`).
   - **Empty canvas**: start from scratch.
 
+## Save and reopen blueprints
+
+The editor reads and writes credential-free `v1` JSON blueprints compatible
+with `forge-flows/library/blueprint`:
+
+1. Load an example (or build a flow) and edit node filters, prompts, settings,
+   or canvas positions.
+2. Click **Validate** to check wiring, required inputs, and stage rules against
+   the Go blueprint schema.
+3. Click **Export JSON** to validate and download `<id>.blueprint.json`. Export
+   is blocked if validation fails, and all issues appear in the error banner.
+4. Click **Import JSON** to reopen a saved `.blueprint.json` file. Malformed,
+   YAML, unsupported-version, or unknown-field files show an error banner
+   without replacing the current graph.
+
+Saved JSON files include optional node `position` coordinates (`x`, `y`) so
+layout is preserved on reopen and accepted by the Go library (`blueprint.Parse`).
+
 ## Programmatic graph access
 
 ```ts
-import { mountFlowEditor } from "@r59q/flows";
+import {
+  exportBlueprintJSON,
+  importBlueprintJSON,
+  mountFlowEditor,
+} from "@r59q/flows";
 
 const editor = mountFlowEditor(document.getElementById("app")!);
+const exported = editor.exportBlueprint();
+if (exported.ok) {
+  const reopened = editor.importBlueprint(exported.json);
+}
 const snapshot = editor.getGraph();
 editor.replaceGraph(snapshot);
 ```

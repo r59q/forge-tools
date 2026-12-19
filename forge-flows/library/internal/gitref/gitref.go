@@ -52,3 +52,43 @@ func SanitizeSlug(s, fallback string) string {
 
 	return slug
 }
+
+// IsValidBranchPrefix reports whether s is a safe short Git branch prefix
+// compatible with Git and forge-code ref rules.
+func IsValidBranchPrefix(s string) bool {
+	if s == "" || strings.HasPrefix(s, "/") || strings.HasPrefix(s, "-") || strings.HasPrefix(s, "refs/") {
+		return false
+	}
+	if strings.Contains(s, "..") || strings.Contains(s, "//") || strings.Contains(s, "@{") || strings.Contains(s, "%") {
+		return false
+	}
+	if strings.ContainsFunc(s, isBadBranchRune) {
+		return false
+	}
+
+	trimmed := strings.TrimSuffix(s, "/")
+	if trimmed == "" {
+		return false
+	}
+	for seg := range strings.SplitSeq(trimmed, "/") {
+		if seg == "" || strings.HasPrefix(seg, ".") || strings.HasSuffix(seg, ".lock") {
+			return false
+		}
+	}
+
+	return true
+}
+
+// IsValidBranchName reports whether s is a safe short Git branch name (without
+// a "refs/heads/" prefix) accepted by Git and forge-code.
+func IsValidBranchName(s string) bool {
+	if !IsValidBranchPrefix(s) || s == "@" {
+		return false
+	}
+
+	return !strings.HasSuffix(s, "/") && !strings.HasSuffix(s, ".") && !strings.HasSuffix(s, ".lock")
+}
+
+func isBadBranchRune(r rune) bool {
+	return r <= ' ' || r == 0x7f || strings.ContainsRune("~^:?*[\\", r)
+}

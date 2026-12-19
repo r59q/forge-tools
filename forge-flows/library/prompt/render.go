@@ -6,9 +6,9 @@ import (
 	"slices"
 	"strings"
 	"time"
-	"unicode/utf8"
 
 	"github.com/r59q/forge-tools/forge-flows/library/blueprint"
+	"github.com/r59q/forge-tools/forge-flows/library/internal/textclean"
 	"github.com/r59q/forge-tools/forge-flows/library/stage"
 )
 
@@ -308,89 +308,16 @@ func writeQuotedBlock(b *strings.Builder, raw string) {
 // collapses line breaks into single spaces so untrusted metadata fields cannot
 // forge section headers or closing banners.
 func cleanInline(raw string) string {
-	cleaned := cleanMultiline(raw)
-	cleaned = strings.ReplaceAll(cleaned, "\n", " ")
-	cleaned = strings.ReplaceAll(cleaned, "\t", " ")
-	return strings.TrimSpace(cleaned)
+	return textclean.Inline(raw)
 }
 
 // cleanMultiline normalizes line endings and strips ANSI escape sequences,
 // C0/C1 control characters (keeping '\n' and '\t') and Unicode bidirectional
 // override characters.
 func cleanMultiline(raw string) string {
-	s := strings.ToValidUTF8(raw, "\uFFFD")
-	s = strings.ReplaceAll(s, "\r\n", "\n")
-	s = strings.ReplaceAll(s, "\r", "\n")
-
-	var b strings.Builder
-	b.Grow(len(s))
-
-	for i := 0; i < len(s); {
-		if s[i] == 0x1b {
-			i = consumeANSI(s, i)
-			continue
-		}
-		r, n := utf8.DecodeRuneInString(s[i:])
-		i += n
-		if keepPromptRune(r) {
-			b.WriteRune(r)
-		}
-	}
-
-	return b.String()
-}
-
-func consumeANSI(s string, pos int) int {
-	if pos+1 >= len(s) {
-		return len(s)
-	}
-	switch s[pos+1] {
-	case '[':
-		for i := pos + 2; i < len(s); i++ {
-			if s[i] >= 0x40 && s[i] <= 0x7e {
-				return i + 1
-			}
-		}
-		return len(s)
-	case ']':
-		for i := pos + 2; i < len(s); i++ {
-			if s[i] == 0x07 {
-				return i + 1
-			}
-			if s[i] == 0x1b && i+1 < len(s) && s[i+1] == '\\' {
-				return i + 2
-			}
-		}
-		return len(s)
-	default:
-		return pos + 2
-	}
-}
-
-func keepPromptRune(r rune) bool {
-	if r == '\n' || r == '\t' {
-		return true
-	}
-	if r < 0x20 || (r >= 0x7f && r <= 0x9f) {
-		return false
-	}
-	// Reject Unicode directional overrides/isolates that can disguise text.
-	if r == 0x061c || (r >= 0x200e && r <= 0x200f) || (r >= 0x202a && r <= 0x202e) || (r >= 0x2066 && r <= 0x2069) {
-		return false
-	}
-	return true
+	return textclean.Multiline(raw)
 }
 
 func truncateUTF8(s string, limit int) string {
-	if limit <= 0 || len(s) <= limit {
-		if limit <= 0 {
-			return ""
-		}
-		return s
-	}
-	end := limit
-	for end > 0 && !utf8.RuneStart(s[end]) {
-		end--
-	}
-	return s[:end]
+	return textclean.TruncateUTF8(s, limit)
 }

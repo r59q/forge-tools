@@ -8,7 +8,9 @@ on:
       - forge-flows/library/**
       - forge-actions/library/**
       - forge-agents/library/**
+      - forge-changes/library/**
       - forge-checkouts/library/**
+      - forge-code/library/**
       - forge-connector/library/**
       - forge-environments/library/**
       - forge-reactor/library/**
@@ -22,7 +24,9 @@ on:
       - forge-flows/library/**
       - forge-actions/library/**
       - forge-agents/library/**
+      - forge-changes/library/**
       - forge-checkouts/library/**
+      - forge-code/library/**
       - forge-connector/library/**
       - forge-environments/library/**
       - forge-reactor/library/**

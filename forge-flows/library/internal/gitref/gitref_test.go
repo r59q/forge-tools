@@ -36,3 +36,27 @@ func TestSanitizeSlug(t *testing.T) {
 		t.Fatalf("SanitizeSlug(long) len = %d, want 32", len(got))
 	}
 }
+
+func TestBranchValidation(t *testing.T) {
+	for _, good := range []string{"flow/deploy-fix/", "forge-flows/fix-", "fix"} {
+		if !gitref.IsValidBranchPrefix(good) {
+			t.Errorf("IsValidBranchPrefix(%q) = false, want true", good)
+		}
+	}
+	for _, bad := range []string{"", "/", "-bad", "refs/heads/main", "a..b", "a//b", "a@{0}", "a%20b", ".hidden/", "a.lock/"} {
+		if gitref.IsValidBranchPrefix(bad) {
+			t.Errorf("IsValidBranchPrefix(%q) = true, want false", bad)
+		}
+	}
+
+	for _, good := range []string{"main", "release/v1.0", "flow/deploy-fix/run-1"} {
+		if !gitref.IsValidBranchName(good) {
+			t.Errorf("IsValidBranchName(%q) = false, want true", good)
+		}
+	}
+	for _, bad := range []string{"", "@", "flow/", "main.", "main.lock", "refs/heads/main", "bad name", "a:b"} {
+		if gitref.IsValidBranchName(bad) {
+			t.Errorf("IsValidBranchName(%q) = true, want false", bad)
+		}
+	}
+}

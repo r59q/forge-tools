@@ -177,7 +177,12 @@ export class FlowGraphStore {
   updateSandboxSettings(nodeId: string, patch: Partial<SandboxSettings>): boolean {
     const node = this.graph.nodes.find(item => item.id === nodeId);
     if (!node || !node.sandbox) return false;
-    node.sandbox = { ...node.sandbox, ...patch };
+    const labels = patch.labels ? { ...patch.labels } : node.sandbox.labels;
+    node.sandbox = {
+      ...node.sandbox,
+      ...patch,
+      ...(labels ? { labels } : {}),
+    };
     this.notify();
     return true;
   }
@@ -381,12 +386,16 @@ export class FlowGraphStore {
   }
 
   private uniqueConnectionId(from: PortEndpoint, to: PortEndpoint): string {
-    const base = `${from.nodeId}:${from.portName}->${to.nodeId}:${to.portName}`;
+    const raw = `${from.nodeId}-${from.portName}-to-${to.nodeId}-${to.portName}`
+      .toLowerCase()
+      .replace(/[^a-z0-9_-]+/g, "-")
+      .replace(/^-+|-+$/g, "");
+    const base = (raw || "conn").slice(0, 56);
     const taken = new Set(this.graph.connections.map(conn => conn.id));
     if (!taken.has(base)) return base;
     let index = 2;
-    while (taken.has(`${base}#${index}`)) index += 1;
-    return `${base}#${index}`;
+    while (taken.has(`${base}-${index}`)) index += 1;
+    return `${base}-${index}`;
   }
 
   private nextNodePosition(): Point {

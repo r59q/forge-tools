@@ -93,6 +93,14 @@ type Blueprint struct {
 	Connections []Connection `yaml:"connections,omitempty" json:"connections,omitempty"`
 }
 
+// Position stores optional 2D editor canvas coordinates for a node.
+type Position struct {
+	// X is the horizontal coordinate in pixels. Must not be negative.
+	X int `yaml:"x" json:"x"`
+	// Y is the vertical coordinate in pixels. Must not be negative.
+	Y int `yaml:"y" json:"y"`
+}
+
 // Node is one stage in a blueprint graph.
 type Node struct {
 	// ID uniquely identifies the node within the blueprint.
@@ -101,6 +109,8 @@ type Node struct {
 	Name string `yaml:"name,omitempty" json:"name,omitempty"`
 	// Kind selects the stage semantics and default port contract.
 	Kind NodeKind `yaml:"kind" json:"kind"`
+	// Position stores optional editor layout coordinates for this node.
+	Position *Position `yaml:"position,omitempty" json:"position,omitempty"`
 	// Inputs declares explicit input ports. When omitted on built-in stages,
 	// the stage's canonical input ports apply.
 	Inputs []Port `yaml:"inputs,omitempty" json:"inputs,omitempty"`

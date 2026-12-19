@@ -453,6 +453,47 @@ body.forge-flows-app {
   border-top: 1px solid var(--ff-border);
 }
 
+.ff-file-input {
+  display: none;
+}
+
+.ff-issues {
+  padding: 10px 14px;
+  background: #2f1a1e;
+  border-bottom: 1px solid #7c353a;
+  color: #ffd6d6;
+  font-size: 13px;
+}
+
+.ff-issues-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+}
+
+.ff-issues-title {
+  font-size: 13px;
+}
+
+.ff-issues-list {
+  margin: 8px 0 0;
+  padding-left: 18px;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.ff-issue-item {
+  line-height: 1.4;
+}
+
+.ff-issue-path {
+  font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  font-size: 12px;
+  color: #ff9f9f;
+}
+
 .ff-status {
   min-height: 28px;
   padding: 5px 14px;

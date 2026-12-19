@@ -151,6 +151,15 @@ func (v *validator) node(path string, n Node) {
 		return
 	}
 
+	if n.Position != nil {
+		if n.Position.X < 0 {
+			v.add(path+".position.x", "must not be negative")
+		}
+		if n.Position.Y < 0 {
+			v.add(path+".position.y", "must not be negative")
+		}
+	}
+
 	v.nodeConfigs(path, n)
 	v.nodePorts(path, n)
 }

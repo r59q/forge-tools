@@ -1,0 +1,113 @@
+{
+  "version": "v1",
+  "id": "deploy-failure-autofix",
+  "name": "Default-branch deployment failure autofix",
+  "description": "Watch for failed deployment pipelines on the default branch, create an isolated sandbox, ask an agent to investigate and fix the failure using the inherited trigger context, and open a pull request with the fix.\n",
+  "nodes": [
+    {
+      "id": "deploy-failure",
+      "name": "Default-branch deployment failure",
+      "kind": "trigger",
+      "trigger": {
+        "event": "forge.pipeline.completed",
+        "filter": {
+          "default_branch_only": true,
+          "pipelines": [
+            "deploy"
+          ],
+          "results": [
+            "failure"
+          ],
+          "origins": [
+            "webhook",
+            "poll"
+          ]
+        },
+        "collect": {
+          "pipeline_logs": true,
+          "jobs_overview": true
+        }
+      }
+    },
+    {
+      "id": "fix-sandbox",
+      "name": "Provision fix sandbox",
+      "kind": "sandbox",
+      "sandbox": {
+        "vendor": "daytona",
+        "segment": "on_demand",
+        "image": "ghcr.io/r59q/forge-sandbox:latest",
+        "profile": "standard",
+        "checkout": true,
+        "ttl_minutes": 60,
+        "labels": {
+          "flow": "deploy-failure-autofix",
+          "purpose": "autofix"
+        }
+      }
+    },
+    {
+      "id": "investigate-and-fix",
+      "name": "Investigate and fix deployment failure",
+      "kind": "prompt",
+      "prompt": {
+        "prompt": "Inspect the failed default-branch deployment pipeline logs and job\noverview from the inherited trigger context. Reproduce the failure in\nthe sandbox workspace, implement a focused fix with tests, and verify\nthat checks pass before finishing.\n",
+        "client": "codex",
+        "model": "gpt-5-codex",
+        "effort": "high",
+        "policy_mode": "edit",
+        "inherit_trigger_context": true,
+        "wait_for_subagents": true,
+        "timeout_minutes": 30,
+        "max_subagents": 3
+      }
+    },
+    {
+      "id": "open-fix-pr",
+      "name": "Open pull request for fix",
+      "kind": "create_pr",
+      "create_pr": {
+        "title": "fix: resolve default-branch deployment failure",
+        "description": "Automated fix generated after a failed deployment pipeline on the default branch.\n",
+        "branch_prefix": "flow/deploy-fix/",
+        "draft": true,
+        "include_evidence": true
+      }
+    }
+  ],
+  "connections": [
+    {
+      "id": "trigger-to-sandbox",
+      "from": {
+        "node": "deploy-failure",
+        "port": "context"
+      },
+      "to": {
+        "node": "fix-sandbox",
+        "port": "trigger"
+      }
+    },
+    {
+      "id": "sandbox-to-prompt",
+      "from": {
+        "node": "fix-sandbox",
+        "port": "sandbox"
+      },
+      "to": {
+        "node": "investigate-and-fix",
+        "port": "sandbox"
+      }
+    },
+    {
+      "id": "prompt-to-pr",
+      "from": {
+        "node": "investigate-and-fix",
+        "port": "fix"
+      },
+      "to": {
+        "node": "open-fix-pr",
+        "port": "fix"
+      }
+    }
+  ]
+}

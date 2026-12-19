@@ -61,6 +61,9 @@ export class InspectorView {
   }
 
   private renderGraphOverview(graph: FlowGraph): void {
+    const idInput = el("input", { type: "text", class: "ff-input", value: graph.id });
+    idInput.addEventListener("input", () => this.store.setMetadata({ id: idInput.value }));
+
     const nameInput = el("input", { type: "text", class: "ff-input", value: graph.name });
     nameInput.addEventListener("input", () => this.store.setMetadata({ name: nameInput.value }));
 
@@ -71,6 +74,7 @@ export class InspectorView {
     this.root.append(
       el("h2", { class: "ff-inspector-title" }, "Workflow"),
       el("p", { class: "ff-meta" }, `${graph.nodes.length} nodes · ${graph.connections.length} connections`),
+      el("label", { class: "ff-field" }, el("span", { class: "ff-field-label" }, "Workflow ID"), idInput),
       el("label", { class: "ff-field" }, el("span", { class: "ff-field-label" }, "Workflow name"), nameInput),
       el("label", { class: "ff-field" }, el("span", { class: "ff-field-label" }, "Description"), descArea),
       el(

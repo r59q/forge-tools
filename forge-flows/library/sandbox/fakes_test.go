@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"net/http"
 	"net/http/cgi"
@@ -27,19 +28,18 @@ import (
 )
 
 type isolatedFakeConfig struct {
-	name            string
-	isolationClass  string
-	isolationField  string
-	omitIsolation   bool
-	creatingPolls   int
-	inspectState    environments.State
-	inspectErr      error
-	createErr       error
-	deleteErr       error
-	capabilities    *environments.Capabilities
-	overrideHead    string
-	workloadFail    bool
-	extraHostSecret string
+	name           string
+	isolationClass string
+	isolationField string
+	omitIsolation  bool
+	creatingPolls  int
+	inspectState   environments.State
+	inspectErr     error
+	createErr      error
+	deleteErr      error
+	capabilities   *environments.Capabilities
+	overrideHead   string
+	workloadFail   bool
 }
 
 // isolatedFakeEnv wraps fakeprovider.Provider with per-sandbox root directories
@@ -73,8 +73,7 @@ func newIsolatedFakeEnv(t *testing.T, cfg isolatedFakeConfig) *isolatedFakeEnv {
 		inspectCount: make(map[string]int),
 	}
 
-	var base *fakeprovider.Provider
-	base = fakeprovider.New(fakeprovider.Config{
+	base := fakeprovider.New(fakeprovider.Config{
 		Name:         cfg.name,
 		Capabilities: cfg.capabilities,
 		OnCreate: func(ctx context.Context, req environments.ProvisionRequest) (environments.Instance, error) {
@@ -225,7 +224,7 @@ func (e *isolatedFakeEnv) runWorkload(ctx context.Context, handle string, in env
 			return environments.WorkloadResult{}, ctx.Err()
 		}
 		var exitErr *exec.ExitError
-		if ok := errorAsExit(err, &exitErr); ok {
+		if errors.As(err, &exitErr) {
 			exitCode = exitErr.ExitCode()
 		} else {
 			return environments.WorkloadResult{}, err
@@ -256,20 +255,6 @@ func (e *isolatedFakeEnv) activeRoots() int {
 	e.mu.Lock()
 	defer e.mu.Unlock()
 	return len(e.roots)
-}
-
-func (e *isolatedFakeEnv) inspectionsFor(handle string) int {
-	e.mu.Lock()
-	defer e.mu.Unlock()
-	return e.inspectCount[handle]
-}
-
-func errorAsExit(err error, target **exec.ExitError) bool {
-	if ee, ok := err.(*exec.ExitError); ok {
-		*target = ee
-		return true
-	}
-	return false
 }
 
 type gitRepoFixture struct {

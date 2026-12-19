@@ -977,7 +977,7 @@ func TestRunnerIntegrationLifecycle(t *testing.T) {
 					},
 				})
 				if runErr != nil || res.ExitCode != 0 {
-					return stage.FixResult{}, fmt.Errorf("prompt workload failed: %v %s", runErr, res.Stderr)
+					return stage.FixResult{}, fmt.Errorf("prompt workload failed: %w %s", runErr, res.Stderr)
 				}
 				return stage.FixResult{
 					SandboxID:  req.Sandbox.ID,
@@ -994,7 +994,7 @@ func TestRunnerIntegrationLifecycle(t *testing.T) {
 					Command: []string{"git", "rev-parse", "--verify", req.Fix.HeadCommit},
 				})
 				if runErr != nil || res.ExitCode != 0 || strings.TrimSpace(string(res.Stdout)) != req.Fix.HeadCommit {
-					return stage.ProposalRef{}, fmt.Errorf("sandbox unavailable during PR creation: err=%v exit=%d", runErr, res.ExitCode)
+					return stage.ProposalRef{}, fmt.Errorf("sandbox unavailable during PR creation: err=%w exit=%d", runErr, res.ExitCode)
 				}
 				return stage.ProposalRef{
 					Connection: req.Trigger.Connection,

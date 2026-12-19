@@ -69,11 +69,12 @@ func (s *Stage) resolveSignatures(req stage.CreatePRRequest, ext ExtractedFix) (
 	}
 
 	committer = s.committer
-	if committer == (code.Signature{}) {
+	switch {
+	case committer == (code.Signature{}):
 		committer = author
-	} else if committer.When.IsZero() {
+	case committer.When.IsZero():
 		committer.When = author.When
-	} else {
+	default:
 		committer.When = committer.When.UTC()
 	}
 

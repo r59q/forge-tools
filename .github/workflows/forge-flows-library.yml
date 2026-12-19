@@ -7,7 +7,9 @@ on:
     paths:
       - forge-flows/library/**
       - forge-actions/library/**
+      - forge-checkouts/library/**
       - forge-connector/library/**
+      - forge-environments/library/**
       - forge-reactor/library/**
       - forge-repositories/library/**
       - forge-core/forgeapi/**
@@ -18,7 +20,9 @@ on:
     paths:
       - forge-flows/library/**
       - forge-actions/library/**
+      - forge-checkouts/library/**
       - forge-connector/library/**
+      - forge-environments/library/**
       - forge-reactor/library/**
       - forge-repositories/library/**
       - forge-core/forgeapi/**

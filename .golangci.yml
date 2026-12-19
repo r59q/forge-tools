@@ -58,9 +58,16 @@ linters:
           files:
             - "**/forge-*/**"
             - "!**/forge-environments/**"
+            - "!**/forge-flows/**"
           deny:
             - pkg: "github.com/r59q/forge-tools/forge-environments"
               desc: tools must not depend on each other
+        flows-no-environment-vendors:
+          files:
+            - "**/forge-flows/**"
+          deny:
+            - pkg: "github.com/r59q/forge-tools/forge-environments/library/daytona"
+              desc: vendor provider implementations stay outside forge-flows
         users-no-other-tools:
           list-mode: lax
           files:

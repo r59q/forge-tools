@@ -5,8 +5,9 @@ Go module: `github.com/r59q/forge-tools/forge-flows/library`.
 Defines reusable, credential-free workflow blueprints, the minimal stage
 contracts shared between stage implementations and a runner, an event-driven
 in-memory scheduler (`runner`), a connector-backed failed-pipeline event
-trigger (`trigger`), an isolated compute sandbox stage (`sandbox`) and a
-`forge-agents`-backed prompt stage (`prompt`).
+trigger (`trigger`), an isolated compute sandbox stage (`sandbox`), a
+`forge-agents`-backed prompt stage (`prompt`) and a pull request creation
+stage (`createpr`).
 
 `blueprint`, `stage` and `runner` never contact a forge or import other
 forge-tools. `trigger` combines `forge-reactor` events, `forge-repositories`
@@ -19,6 +20,10 @@ keeping vendor provider implementations and credentials outside `forge-flows`.
 sandbox workspace, waits for the full agent tree to settle, and verifies the
 resulting fix while keeping agent execution, credentials, permissions and
 delegation in `forge-agents` and pull request creation separate in `create_pr`.
+`createpr` extracts verified workspace changes without running host Git inside
+untrusted copies, publishes them onto a distinct source branch through
+`forge-code`, and opens a pull request through `forge-changes` using
+`forge-connector` access without ever merging.
 
 ## Packages
 
@@ -30,6 +35,7 @@ delegation in `forge-agents` and pull request creation separate in `create_pr`.
 | `trigger`   | Failed-pipeline event matching, discovery, default-branch verification and log bounds.  |
 | `sandbox`   | Process-isolated workspace provisioning, readiness checks, revision verification and release. |
 | `prompt`    | Prepared prompt execution through `forge-agents`, full-tree waiting and fix verification. |
+| `createpr`  | Verified fix handoff via `forge-code` branch writes and `forge-changes` PR creation.    |
 
 ## Blueprints and capabilities
 
@@ -468,6 +474,98 @@ using simulated agent sessions with no model account.
   remote `forge-environments` containers or VMs requires a sandbox-scoped
   `executor.Executor` and `workspace.Provider` (or a sandbox-hosted
   `forge-agents` manager) supplied via `SandboxBinder`.
+
+## Pull request creation and fix handoff (`createpr`)
+
+`createpr.Stage` implements `stage.CreatePRStage` (`Create`) and also provides
+`CreateFromPrompt(ctx, req, prompt.Status)` to enforce completed agent-tree
+checks directly against a `prompt` outcome before touching the forge. No merge
+is ever requested.
+
+### Trusted handoff and safety guarantees
+
+- **No host Git in untrusted copies**: `createpr` never runs host Git against a
+  sandbox or isolated checkout. `createpr.NewWorkloadExtractor(broker, ...)`
+  reads the verified `base..head` tree diff and blobs **inside** the isolated
+  `forge-environments` sandbox via `Broker.RunWorkload`, parses the output
+  strictly as data, and hands validated `[]code.FileChange` entries to
+  `forge-code` (`CreateCommit`). Callers whose commit was already transferred
+  onto the forge via another trusted path can return
+  `ExtractedFix{PublishedOnForge: true}` to publish the branch ref via
+  `forge-code` (`UpdateRefs`) after verifying ancestry and a non-empty diff.
+- **Verification before writes**: absent, empty (`HeadCommit == BaseCommit` or
+  empty diff), unfinished, failed, timed-out or cancelled fixes
+  (`ErrFixNotReady`, `ErrEmptyFix`), live unfinished agent trees
+  (`NewAgentTreeVerifier`), mismatched repositories, missing target branches,
+  missing base revisions, forged default-branch claims and mismatched
+  `ChangedFiles` or workspace evidence (`ErrMismatch`) all fail before any
+  branch write or PR call.
+- **Target branch protection**: the published source branch must be valid and
+  distinct from both the target branch and the triggering branch. All branch
+  creates use compare-and-swap with `Old: code.ZeroOID`, so existing target,
+  default or unrelated branches are never overwritten (`ErrBranchConflict`).
+- **Branch-before-PR gating**: rejected pushes (`ErrBranchRejected` /
+  `code.ErrRejected`), missing write capabilities (`ErrUnsupported`), proxy
+  push denials (`forgehttp.ErrNotFound`), branch conflicts (`ErrBranchConflict`)
+  and uncertain branch pushes (`ErrBranchUncertain`) all stop before
+  `forge-changes` is called.
+- **Idempotency and error identity**: deterministic branch names, commit
+  timestamps, and `Forge-Flows-*` commit trailers allow retries after repeated
+  delivery or uncertain push/PR failures to detect a matching already-landed
+  branch and reuse an existing open PR for `(source, target)` without blindly
+  creating duplicate proposals. Every branch or proposal failure returns a
+  `*createpr.PublishError` preserving `Connection`, `Repository`,
+  `SourceBranch`, `BranchRef`, `TargetBranch`, `BaseCommit`, `HeadCommit`,
+  `ExistingCommit`, `BranchCreated` and `BranchUncertain` so operators can
+  inspect any branch already created.
+
+See [createpr/example_test.go](createpr/example_test.go) for a runnable example
+using a local Git fixture and fake forge APIs.
+
+### Required capabilities and unsupported cases
+
+To publish fixes with `createpr`:
+
+- **`forge-connector`**: the triggering `Connection` must supply both an open
+  `Session` (for `forge-code` reads and `forge-changes` list/create) and a
+  `Git` remote (`Source.Git != nil`) with proxy `AllowGitPush` enabled; missing
+  `Source.Git` fails with `ErrUnsupported` and disabled proxy push fails with
+  `forgehttp.ErrNotFound` at the branch step.
+- **`forge-code`**: requires SHA-1 repositories (SHA-256 commits fail with
+  `ErrUnsupported`), rebuildable base directory trees on the forge, content
+  within `MaxWriteBytes` (default 64 MiB), and repositories that allow unsigned
+  branch pushes (signed-commit branch rules or hook refusals fail with
+  `ErrBranchRejected` / `code.ErrRejected`).
+- **`forge-changes`**: supports same-repository proposals on GitHub, GitLab and
+  Forgejo (`List` and `Create`). Cross-repository/fork PRs are not supported.
+- **`forge-environments` (`WorkloadExtractor`)**: the sandbox must remain
+  available until `create_pr` finishes extracting changes (guaranteed by
+  `runner.Runner`), include `git`, `sh` and `base64`, and keep individual file
+  blobs within `MaxWorkloadBlobBytes` (700 KiB per file after base64 overhead
+  under `environments.MaxWorkloadOutputBytes`).
+
+### Independent owning-tool capability gaps
+
+Observed gaps belong to their owning tools independently of `forge-flows`:
+
+- **`forge-code`**: `CreateCommit` builds one unsigned SHA-1 commit from
+  `[]FileChange`, and `UpdateRefs` only updates refs to commits already on the
+  forge. Preserving multi-commit local histories, commit signatures or SHA-256
+  repositories would require a dedicated object/pack/bundle push capability and
+  SHA-256 write support in `forge-code`.
+- **`forge-environments`**: `WorkloadResult.Stdout` is capped at
+  `environments.MaxWorkloadOutputBytes` (1 MiB) with no streaming file or
+  artifact download API on `Broker`. Extracting larger files or Git bundles
+  from remote sandboxes requires a streaming artifact read API in
+  `forge-environments`.
+- **`forge-checkouts`**: isolated copies intentionally exclude pushing and
+  forbid running host Git in the copy; its shadow reader exposes `Inspect` and
+  `ReadDiff` (capped at 8 MiB, excluding untracked files and committed tree
+  exports) rather than a trusted commit/bundle transfer into a host-owned
+  repository.
+- **`forge-changes`**: `List` filters by `State`, `Author` and `Draft`, not by
+  `SourceBranch` or `TargetBranch` server-side, so idempotent open-PR lookups
+  page through open proposals on the repository.
 
 ## Build and test
 

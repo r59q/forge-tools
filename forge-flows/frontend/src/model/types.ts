@@ -43,6 +43,7 @@ export interface SandboxSettings {
   region: string;
   checkout: boolean;
   ttlMinutes: number;
+  labels?: Record<string, string>;
 }
 
 /** Settings for an agent prompt node. */

@@ -1,6 +1,33 @@
 export { FlowEditor, mountFlowEditor } from "./editor.js";
 export type { FlowEditorOptions } from "./editor.js";
 export {
+  blueprintToGraph,
+  exportBlueprintJSON,
+  graphToBlueprint,
+  importBlueprintJSON,
+  validateFlowGraph,
+} from "./model/blueprint.js";
+export type { ExportBlueprintResult, ImportBlueprintResult } from "./model/blueprint.js";
+export { BLUEPRINT_VERSION } from "./model/blueprint-types.js";
+export type {
+  BlueprintConnection,
+  BlueprintCreatePRConfig,
+  BlueprintCustomConfig,
+  BlueprintDoc,
+  BlueprintEndpoint,
+  BlueprintEventFilter,
+  BlueprintNode,
+  BlueprintPort,
+  BlueprintPosition,
+  BlueprintPromptConfig,
+  BlueprintSandboxConfig,
+  BlueprintTriggerCollect,
+  BlueprintTriggerConfig,
+  ValidationProblem,
+} from "./model/blueprint-types.js";
+export { validateBlueprint } from "./model/validate.js";
+export { formatProblems } from "./model/validate-helpers.js";
+export {
   NODE_KIND_LABELS,
   canonicalInputs,
   canonicalOutputs,

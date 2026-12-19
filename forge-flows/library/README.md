@@ -3,10 +3,14 @@
 Go module: `github.com/r59q/forge-tools/forge-flows/library`.
 
 Defines reusable, credential-free workflow blueprints, the minimal stage
-contracts shared between stage implementations and a runner, and an
-event-driven in-memory scheduler (`runner`) that invokes caller-supplied stage
-handlers. Its only external dependency is `go.yaml.in/yaml/v3`; it never
-contacts a forge or imports other forge-tools.
+contracts shared between stage implementations and a runner, an event-driven
+in-memory scheduler (`runner`) and a connector-backed failed-pipeline event
+trigger (`trigger`).
+
+`blueprint`, `stage` and `runner` never contact a forge or import other
+forge-tools. `trigger` combines `forge-reactor` events, `forge-repositories`
+default-branch lookups, `forge-actions` pipeline/job/log reads and
+`forge-connector` sessions while keeping domain ownership in each tool.
 
 ## Packages
 
@@ -15,6 +19,7 @@ contacts a forge or imports other forge-tools.
 | `blueprint` | Acyclic flow graph model, typed input/output ports, YAML/JSON codec and validation.     |
 | `stage`     | Shared contracts for run identity, trigger context, evidence, sandboxes, fixes and PRs. |
 | `runner`    | Event-driven blueprint matching, scheduling, context inheritance and run state.         |
+| `trigger`   | Failed-pipeline event matching, discovery, default-branch verification and log bounds.  |
 
 ## Blueprints and capabilities
 
@@ -155,6 +160,103 @@ or time-based scheduling:
   without starting another run or re-invoking stages. Once a completed run is
   evicted, forgotten or lost on process restart, its deduplication record ends
   and delivering that event starts a new run.
+
+## Event trigger and evidence collection (`trigger`)
+
+`trigger.Evaluator` evaluates `blueprint.TriggerConfig` filters without
+handling forge credentials or requiring a running scheduler:
+
+- **Default-branch lookup**: delegated to `forge-repositories` (`Get`), so
+  repositories whose default branch is not `main` (for example `trunk` or
+  `production`) are verified against forge metadata.
+- **Pipeline, job and log reads**: delegated to `forge-actions`
+  (`GetPipeline`, `ListPipelines`, `ListDefinitions`, `ListJobs`, `ReadJobLog`).
+- **Forge access**: supplied through `forge-connector` sessions via
+  `trigger.FromConnector(connClient)` (or `trigger.StaticSources` for
+  pre-opened sessions and local fakes).
+
+### Supported input paths
+
+`forge-reactor` currently normalizes branch-update and pull-request-opened
+webhooks and permits published events. `trigger` supports two real input paths:
+
+1. **Published `forge-reactor` event (`Evaluate`)** with
+   `type: "forge.pipeline.completed"`, `origin: "published"` and
+   `trigger.PipelineEventData` in `data` (only `pipeline_id` is required; any
+   optional fields are cross-checked against forge data and never trusted over
+   the forge):
+
+   ```json
+   {
+     "id": "evt-deploy-fail-9001",
+     "type": "forge.pipeline.completed",
+     "origin": "published",
+     "source": "ci-publisher",
+     "connection": "gh-prod",
+     "repository": "acme/app",
+     "data": {"pipeline_id": "9001"}
+   }
+   ```
+
+2. **`forge-actions` discovery (`Discover`)** for a trusted
+   `trigger.DiscoveryTarget{Connection, Repository}`: scans recent finished
+   runs, applies the same default-branch and pipeline checks, and assigns a
+   deterministic `EventID` (`forge-actions:<conn>:<repo>:pipeline:<id>[:attempt:<n>]`)
+   so repeated scans deduplicate cleanly on redelivery.
+
+`Evaluator` also implements `stage.TriggerStage` (`Resolve`) so a `runner`
+cannot be tricked by unverified `TriggerContext` claims (such as a forged
+`DefaultBranch: true`).
+
+See [trigger/example_test.go](trigger/example_test.go) for runnable examples of
+both `Evaluate` and `Discover`.
+
+### Verification, bounded logs and untrusted data
+
+- Nonmatches (unrelated events, other branches or pipelines, successful or
+  unfinished runs, and unverifiable or conflicting identities) return
+  `Result{Matched: false, Reason: ...}` without requesting job logs or
+  scheduling work.
+- Matched runs preserve `EventID` and `Identity.DeliveryKey` for redelivery
+  handling, identify the verified repository, branch, run and tested commit,
+  and populate `stage.TriggerContext.Pipeline.Jobs` plus bounded log evidence.
+- Job logs are treated as untrusted external data: ANSI escapes, control
+  characters and Unicode bidirectional overrides are stripped, excerpts are
+  tail-bounded per job and across the run (`DefaultMaxLogJobs`,
+  `DefaultMaxJobLogBytes`, `DefaultMaxTotalLogBytes`), and every log line in
+  `stage.Evidence.Summary` is prefixed with `| ` under an explicit untrusted
+  banner.
+- `Result.Evidence` and `stage.TriggerContext.Evidence` distinguish
+  **complete** logs, **truncated** logs (`Truncated: true` for either
+  forge-actions' 1 MiB cap or local byte bounds) and **missing** data (404,
+  410 expired, proxy-blocked redirect `ErrUnsupported`, empty logs, empty job
+  lists or budget omissions). Upstream connector or forge errors (such as 5xx
+  or 429) are returned as errors.
+
+### Owning-tool capability gaps
+
+Observed gaps are scoped to their owning tools independently of `forge-flows`:
+
+- **`forge-reactor`**: Native webhook normalization currently covers only
+  `forge.branch.updated` and `forge.pull_request.opened`, and polling covers
+  Forgejo branch heads. Adding native pipeline-completion webhook normalization
+  (GitHub/Forgejo `workflow_run`, GitLab pipeline hooks) or pipeline-run
+  polling would let any consumer subscribe to completed pipeline events without
+  an external publisher or separate discovery loop.
+- **`forge-actions`**:
+  - GitHub `decodePipeline` currently populates `Pipeline.Name` from
+    `display_title` (often a commit message) ahead of workflow `name`, and
+    `ListDefinitions` is implemented only for GitHub (`ErrUnsupported` on
+    GitLab and Forgejo). Exposing workflow/definition name separately from run
+    title and adding definition listing for Forgejo/GitLab would let callers
+    match configured pipelines across forges without extra lookups.
+  - `ListJobs` and `ReadJobLog` read the latest pipeline attempt. Supporting
+    attempt-scoped job and log reads would let callers retrieve evidence for a
+    failed attempt even after a newer re-run starts.
+  - `ReadJobLog` reads from the start up to 1 MiB and reports proxy-blocked
+    external log redirects as `ErrUnsupported`. Supporting tail-bounded log
+    reads or distinguishing redirect-blocked errors would help log consumers
+    retrieve failure tails reliably.
 
 ## Build and test
 

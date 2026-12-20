@@ -159,6 +159,35 @@ test("importBlueprintJSON rejects malformed, unsupported, and unknown-field inpu
       }),
       match: /nodes\.t\.position\.x: must not be negative/,
     },
+    {
+      name: "non-string blueprint name",
+      raw: JSON.stringify({
+        version: "v1",
+        id: "bad-name",
+        name: 42,
+        nodes: [{ id: "t", kind: "trigger", trigger: { event: "forge.pipeline.completed" } }],
+      }),
+      match: /name: must be a string/,
+    },
+    {
+      name: "non-string create_pr title",
+      raw: JSON.stringify({
+        version: "v1",
+        id: "bad-pr-title",
+        nodes: [
+          { id: "t", kind: "trigger", trigger: { event: "forge.pipeline.completed" } },
+          { id: "s", kind: "sandbox", sandbox: { image: "img:latest" } },
+          { id: "p", kind: "prompt", prompt: { prompt: "fix it" } },
+          { id: "pr", kind: "create_pr", create_pr: { title: 99 } },
+        ],
+        connections: [
+          { from: { node: "t", port: "context" }, to: { node: "s", port: "trigger" } },
+          { from: { node: "s", port: "sandbox" }, to: { node: "p", port: "sandbox" } },
+          { from: { node: "p", port: "fix" }, to: { node: "pr", port: "fix" } },
+        ],
+      }),
+      match: /nodes\.pr\.create_pr\.title: must be a string/,
+    },
   ];
 
   for (const tc of cases) {
@@ -166,6 +195,23 @@ test("importBlueprintJSON rejects malformed, unsupported, and unknown-field inpu
     assert.equal(result.ok, false, `${tc.name} should fail`);
     assert.match(result.error, tc.match, `${tc.name}: ${result.error}`);
   }
+});
+
+test("importBlueprintJSON accepts empty sandbox segment matching Go schema", () => {
+  const raw = JSON.stringify({
+    version: "v1",
+    id: "empty-segment",
+    nodes: [
+      { id: "t", kind: "trigger", trigger: { event: "forge.pipeline.completed" } },
+      { id: "s", kind: "sandbox", sandbox: { segment: "", image: "img:latest" } },
+    ],
+    connections: [
+      { from: { node: "t", port: "context" }, to: { node: "s", port: "trigger" } },
+    ],
+  });
+  const result = importBlueprintJSON(raw);
+  assert.equal(result.ok, true, result.ok ? "" : result.error);
+  assert.equal(result.graph.nodes[1].sandbox?.segment, "on_demand");
 });
 
 test("validateBlueprint rejects incompatible port kinds, duplicate inputs, self-loops, and cycles", () => {

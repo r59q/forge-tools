@@ -177,6 +177,15 @@ test("rejects self-loops, duplicates, and cycles", () => {
   assert.equal(store.connect({ nodeId: a.id, portName: "out" }, { nodeId: b.id, portName: "in" }).ok, true);
   assert.equal(store.connect({ nodeId: a.id, portName: "out" }, { nodeId: b.id, portName: "in" }).ok, false);
   assert.equal(store.connect({ nodeId: b.id, portName: "out" }, { nodeId: a.id, portName: "in" }).ok, false);
+
+  // Connecting a second output to an already-connected input port is rejected.
+  const c = store.addNode("custom", { x: 0, y: 180 }, {
+    id: "c",
+    outputs: [{ name: "out", kind: "log" }],
+  });
+  const secondInput = store.connect({ nodeId: c.id, portName: "out" }, { nodeId: b.id, portName: "in" });
+  assert.equal(secondInput.ok, false);
+  assert.match(secondInput.reason, /already connected/i);
 });
 
 test("getGraph returns isolated copies and replaceGraph swaps and sanitizes the graph", () => {

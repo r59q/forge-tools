@@ -10,7 +10,7 @@ import {
   validateTriggerConfig,
 } from "./validate-configs.js";
 import type { AddProblem } from "./validate-configs.js";
-import { checkUnknownFields, isNodeKind, isPortKind, isRecord, isValidID } from "./validate-helpers.js";
+import { checkOptionalString, checkUnknownFields, isNodeKind, isPortKind, isRecord, isValidID } from "./validate-helpers.js";
 
 const BLUEPRINT_FIELDS = new Set(["version", "id", "name", "description", "nodes", "connections"]);
 const NODE_FIELDS = new Set([
@@ -51,6 +51,8 @@ export function validateBlueprint(raw: unknown): ValidationProblem[] {
   }
 
   checkUnknownFields(raw, BLUEPRINT_FIELDS, "", add);
+  checkOptionalString(raw, "name", "", add);
+  checkOptionalString(raw, "description", "", add);
   if (raw.version !== BLUEPRINT_VERSION) {
     add("version", `must be ${BLUEPRINT_VERSION}`);
   }
@@ -78,6 +80,7 @@ function validateNodes(rawNodes: unknown[], add: AddProblem): Map<string, Indexe
     const id = typeof raw.id === "string" ? raw.id : "";
     const path = id ? `nodes.${id}` : `nodes[${i}]`;
     checkUnknownFields(raw, NODE_FIELDS, path, add);
+    checkOptionalString(raw, "name", path, add);
     validateNodeID(id, path, index, add);
 
     if (!isNodeKind(raw.kind)) {

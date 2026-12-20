@@ -3,6 +3,7 @@ import {
   KNOWN_POLICY_MODES,
   KNOWN_RESULTS,
   KNOWN_SEGMENTS,
+  checkOptionalString,
   checkUnknownFields,
   isPrintable,
   isRecord,
@@ -180,7 +181,7 @@ export function validateSandboxConfig(raw: unknown, path: string, add: AddProble
   }
   checkUnknownFields(raw, SANDBOX_FIELDS, path, add);
   const segment = typeof raw.segment === "string" ? raw.segment : "";
-  if (raw.segment !== undefined && !KNOWN_SEGMENTS.has(segment)) {
+  if (raw.segment !== undefined && raw.segment !== "" && !KNOWN_SEGMENTS.has(segment)) {
     add(`${path}.segment`, `must be "on_demand" or "stable", got "${String(raw.segment)}"`);
   }
   const ttl = optionalNonNegativeInt(raw, "ttl_minutes", path, add);
@@ -246,6 +247,8 @@ export function validateCreatePRConfig(raw: unknown, path: string, add: AddProbl
     return;
   }
   checkUnknownFields(raw, CREATE_PR_FIELDS, path, add);
+  checkOptionalString(raw, "title", path, add);
+  checkOptionalString(raw, "description", path, add);
   if (raw.branch_prefix !== undefined && raw.branch_prefix !== "") {
     if (typeof raw.branch_prefix !== "string" || !isValidBranchPrefix(raw.branch_prefix)) {
       add(`${path}.branch_prefix`, `invalid git branch prefix "${String(raw.branch_prefix)}"`);

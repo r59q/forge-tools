@@ -6,11 +6,12 @@ import { buildStageSettingsForm } from "./node-forms.js";
 
 function selectionSignature(graph: FlowGraph, store: FlowGraphStore): string {
   const sel = store.getSelection();
+  const rev = store.getGraphRevision();
   const connSig = graph.connections.map(c => c.id).join(",");
-  if (sel.kind === "none") return `none|${graph.id}|${graph.nodes.length}|${connSig}`;
-  if (sel.kind === "node") return `node:${sel.nodeId}|${connSig}`;
-  if (sel.kind === "connection") return `conn:${sel.connectionId}|${connSig}`;
-  return `port:${sel.port.nodeId}:${sel.port.direction}:${sel.port.portName}|${connSig}`;
+  if (sel.kind === "none") return `none|${rev}|${graph.nodes.length}|${connSig}`;
+  if (sel.kind === "node") return `node:${rev}:${sel.nodeId}|${connSig}`;
+  if (sel.kind === "connection") return `conn:${rev}:${sel.connectionId}|${connSig}`;
+  return `port:${rev}:${sel.port.nodeId}:${sel.port.direction}:${sel.port.portName}|${connSig}`;
 }
 
 function findNodePort(node: FlowNode, port: SelectedPort): PortSpec | undefined {

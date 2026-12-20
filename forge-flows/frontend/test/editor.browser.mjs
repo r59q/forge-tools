@@ -136,6 +136,15 @@ test("save, reopen, rejected import, and validation feedback in the editor UI", 
   page.setDefaultTimeout(5_000);
   await page.goto(server.url);
 
+  // Edit workflow ID in the overview inspector without losing input focus across keystrokes.
+  const workflowIdInput = page.getByLabel("Workflow ID");
+  await workflowIdInput.click();
+  await workflowIdInput.fill("");
+  await workflowIdInput.pressSequentially("custom-deploy-fix");
+  assert.equal(await workflowIdInput.inputValue(), "custom-deploy-fix");
+  const stillFocused = await workflowIdInput.evaluate(el => document.activeElement === el);
+  assert.equal(stillFocused, true);
+
   // Edit trigger filters and prompt on the default canonical example.
   await page.locator('.ff-node[data-node-id="deploy-failure"] .ff-node-header').click();
   await page.getByLabel("Pipelines (comma-separated)").fill("deploy-prod");
@@ -146,6 +155,7 @@ test("save, reopen, rejected import, and validation feedback in the editor UI", 
   // Export runnable blueprint JSON via the editor API.
   const exported = await page.evaluate(() => window.forgeFlowsEditor.exportBlueprint());
   assert.equal(exported.ok, true);
+  assert.equal(exported.blueprint.id, "custom-deploy-fix");
 
   // Switch away, then reopen the exported blueprint and verify edits persisted.
   await page.getByLabel("Example").selectOption("empty");

@@ -17,6 +17,19 @@ export function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === "object" && value !== null && !Array.isArray(value);
 }
 
+/** Record an error when an optional string field is present with a non-string value. */
+export function checkOptionalString(
+  obj: Record<string, unknown>,
+  key: string,
+  prefix: string,
+  add: (path: string, message: string) => void,
+): void {
+  const val = obj[key];
+  if (val !== undefined && typeof val !== "string") {
+    add(prefix ? `${prefix}.${key}` : key, "must be a string");
+  }
+}
+
 /** Record an error for every key not present in allowed. */
 export function checkUnknownFields(
   obj: Record<string, unknown>,

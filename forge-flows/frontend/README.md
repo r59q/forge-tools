@@ -4,8 +4,8 @@ Visual node and connection workflow editor for `forge-flows`, built with plain
 HTML, CSS, and TypeScript.
 
 Authors can add, arrange, connect, disconnect, and remove workflow stages on a
-shader-graph style canvas, edit stage settings in the inspector, and inspect or
-replace the in-memory graph for future import/export integrations.
+shader-graph style canvas, edit stage settings in the inspector, validate
+blueprints, and import or export compatible `v1` JSON definitions.
 
 ## Structure
 

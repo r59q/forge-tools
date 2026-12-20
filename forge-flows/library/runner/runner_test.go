@@ -620,3 +620,62 @@ func TestAgentTreeHoldsPRUntilAllSubagentsComplete(t *testing.T) {
 		t.Fatalf("unexpected proposal: ok=%v %+v", ok, pr)
 	}
 }
+
+func TestDeliverToTargetsSingleBlueprint(t *testing.T) {
+	bp1 := loadFixture(t)
+	bp2 := loadFixture(t)
+	bp2.ID = "deploy-failure-secondary"
+
+	doubles := newTestDoubles()
+	r := runner.New(doubles.handlers(), runner.Options{})
+	if err := r.Register(bp1); err != nil {
+		t.Fatalf("Register bp1: %v", err)
+	}
+	if err := r.Register(bp2); err != nil {
+		t.Fatalf("Register bp2: %v", err)
+	}
+
+	ev := deployFailureEvent("evt-targeted-1")
+
+	// Empty and unknown blueprint IDs fail cleanly before running stages.
+	if _, _, err := r.DeliverTo(context.Background(), " ", ev); !errors.Is(err, runner.ErrInvalid) {
+		t.Fatalf("DeliverTo empty id err = %v, want ErrInvalid", err)
+	}
+	if _, _, err := r.DeliverTo(context.Background(), "missing", ev); !errors.Is(err, runner.ErrBlueprintNotFound) {
+		t.Fatalf("DeliverTo unknown id err = %v, want ErrBlueprintNotFound", err)
+	}
+
+	// Nonmatching event returns matched=false without starting a run.
+	nonMatch := deployFailureEvent("evt-nonmatch")
+	nonMatch.DefaultBranch = false
+	if _, matched, err := r.DeliverTo(context.Background(), bp1.ID, nonMatch); err != nil || matched {
+		t.Fatalf("DeliverTo nonmatch = (matched=%v, err=%v), want (false, nil)", matched, err)
+	}
+
+	// Delivering to bp1 must run only bp1 and leave bp2 untouched.
+	res1, matched, err := r.DeliverTo(context.Background(), bp1.ID, ev)
+	if err != nil || !matched || res1.Duplicate {
+		t.Fatalf("DeliverTo bp1 = (%+v, matched=%v, err=%v), want fresh match", res1, matched, err)
+	}
+	if res1.BlueprintID != bp1.ID || res1.Snapshot.Status != runner.RunSucceeded {
+		t.Fatalf("unexpected bp1 result: %+v", res1)
+	}
+	if len(r.Runs()) != 1 {
+		t.Fatalf("Runs() len = %d, want 1 (bp2 must not run)", len(r.Runs()))
+	}
+
+	// Repeated targeted delivery deduplicates bp1 without starting bp2.
+	dup, matched, err := r.DeliverTo(context.Background(), bp1.ID, ev)
+	if err != nil || !matched || !dup.Duplicate || dup.RunID != res1.RunID {
+		t.Fatalf("duplicate DeliverTo bp1 = (%+v, matched=%v, err=%v), want duplicate for %s", dup, matched, err, res1.RunID)
+	}
+
+	// Delivering the same event to bp2 now starts a fresh isolated run for bp2.
+	res2, matched, err := r.DeliverTo(context.Background(), bp2.ID, ev)
+	if err != nil || !matched || res2.Duplicate {
+		t.Fatalf("DeliverTo bp2 = (%+v, matched=%v, err=%v), want fresh match", res2, matched, err)
+	}
+	if res2.BlueprintID != bp2.ID || res2.RunID == res1.RunID || res2.Snapshot.Status != runner.RunSucceeded {
+		t.Fatalf("unexpected bp2 result: %+v", res2)
+	}
+}

@@ -53,6 +53,7 @@ function hasPath(connections: FlowConnection[], startId: string, targetId: strin
  */
 export class FlowGraphStore {
   private graph: FlowGraph;
+  private graphRevision = 0;
   private selection: Selection = { kind: "none" };
   private pendingPort: SelectedPort | null = null;
   private readonly listeners = new Set<StoreListener>();
@@ -77,9 +78,15 @@ export class FlowGraphStore {
   /** Replace the entire graph, dropping any dangling connections and clearing selection. */
   replaceGraph(next: FlowGraph): void {
     this.graph = this.sanitizeGraph(next);
+    this.graphRevision += 1;
     this.selection = { kind: "none" };
     this.pendingPort = null;
     this.notify();
+  }
+
+  /** Monotonic counter incremented whenever replaceGraph swaps the entire graph. */
+  getGraphRevision(): number {
+    return this.graphRevision;
   }
 
   /** Return a copy of the current selection. */
@@ -343,6 +350,10 @@ export class FlowGraphStore {
         conn.to.portName === to.portName,
     );
     if (duplicate) return "Those ports are already connected.";
+    const inputConnected = this.graph.connections.some(
+      conn => conn.to.nodeId === to.nodeId && conn.to.portName === to.portName,
+    );
+    if (inputConnected) return `Input port ${to.nodeId}.${to.portName} is already connected.`;
     if (hasPath(this.graph.connections, target.id, source.id)) {
       return "Connection would create a cycle.";
     }

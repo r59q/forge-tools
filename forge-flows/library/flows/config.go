@@ -50,19 +50,22 @@ type SourceProvider func(ctx context.Context) ([]Source, error)
 
 // FromConnector returns a SourceProvider backed by a forge-connector client.
 func FromConnector(client *connector.Client) SourceProvider {
-	return func(ctx context.Context) ([]Source, error) {
-		if client == nil {
+	if client == nil {
+		return func(context.Context) ([]Source, error) {
 			return nil, fmt.Errorf("%w: connector client is nil", ErrInvalid)
 		}
+	}
 
-		conns, err := client.Connections(ctx)
+	load := createpr.FromConnector(client)
+	return func(ctx context.Context) ([]Source, error) {
+		conns, err := load(ctx)
 		if err != nil {
 			return nil, err
 		}
 
 		out := make([]Source, len(conns))
 		for i, c := range conns {
-			out[i] = Source{ID: string(c.ID), Session: c.Session, Git: c.Git}
+			out[i] = Source{ID: c.ID, Session: c.Session, Git: c.Git}
 		}
 
 		return out, nil

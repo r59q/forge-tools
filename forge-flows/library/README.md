@@ -3,7 +3,8 @@
 Go module: `github.com/r59q/forge-tools/forge-flows/library`.
 
 Defines reusable, credential-free workflow blueprints, the minimal stage
-contracts shared between stage implementations and a runner, an event-driven
+contracts shared between stage implementations and a runner, a runnable Go
+entry point (`flows`) that wires every stage together, an event-driven
 in-memory scheduler (`runner`), a connector-backed failed-pipeline event
 trigger (`trigger`), an isolated compute sandbox stage (`sandbox`), a
 `forge-agents`-backed prompt stage (`prompt`) and a pull request creation
@@ -29,13 +30,123 @@ untrusted copies, publishes them onto a distinct source branch through
 
 | Package     | Use                                                                                     |
 | ----------- | --------------------------------------------------------------------------------------- |
-| `blueprint` | Acyclic flow graph model, typed input/output ports, YAML/JSON codec and validation.     |
+| `flows`     | Runnable Go entry point wiring event sources, blueprints, scheduler and all stages.     |
+| `blueprint` | Acyclic flow graph model, typed input/output ports, YAML/JSON codec and shared fixture. |
 | `stage`     | Shared contracts for run identity, trigger context, evidence, sandboxes, fixes and PRs. |
 | `runner`    | Event-driven blueprint matching, scheduling, context inheritance and run state.         |
 | `trigger`   | Failed-pipeline event matching, discovery, default-branch verification and log bounds.  |
 | `sandbox`   | Process-isolated workspace provisioning, readiness checks, revision verification and release. |
 | `prompt`    | Prepared prompt execution through `forge-agents`, full-tree waiting and fix verification. |
 | `createpr`  | Verified fix handoff via `forge-code` branch writes and `forge-changes` PR creation.    |
+
+## Running a flow (`flows`)
+
+`flows.Runner` wires the scheduler (`runner`), failed-pipeline trigger
+(`trigger`), isolated sandbox provisioner (`sandbox`), agent prompt stage
+(`prompt`) and pull request stage (`createpr`) into one consumable Go entry
+point. Register a blueprint once and feed incoming events without manually
+advancing stages:
+
+```go
+// 1. Supply forge access via forge-connector (or flows.StaticSources offline).
+coMgr, err := checkouts.New(ctx, checkoutRoot, checkoutStore, sandbox.ResolveFromConnector(connClient))
+
+// 2. Construct the runner with caller-owned broker, checkouts and agent manager.
+//    Vendor providers (such as Daytona) are registered on envBroker outside forge-flows.
+flowRunner, err := flows.New(flows.Config{
+	Connector: connClient,
+	Broker:    envBroker,    // *environments.Broker with process-isolated vendor providers
+	Checkouts: coMgr,        // *checkouts.Manager (or set Revisions for local/custom Git sources)
+	Agents:    agentManager, // *agent.Manager (or set SandboxBinder for remote sandboxes)
+	Trigger: flows.TriggerConfig{
+		TrustedSources: []trigger.TrustedSource{
+			{ID: "gh-webhooks", Connection: "gh-prod", Forge: forgeauth.GitHub},
+		},
+	},
+	Sandbox: flows.SandboxConfig{
+		RequiredIsolation: sandbox.IsolationContainer,
+	},
+	Runner: runner.Options{
+		Observer: runner.ObserverFunc(func(ev runner.Event) {
+			log.Printf("run=%s stage=%s kind=%s status=%s", ev.Run.ID, ev.NodeID, ev.Kind, ev.RunStatus)
+		}),
+	},
+})
+
+// 3. Load the shared deployment-failure-fix fixture (or RegisterFile / RegisterBytes).
+if _, err := flowRunner.RegisterDeploymentFailureFix(); err != nil {
+	return err
+}
+
+// 4. Process events from any EventSource (for example a forge-reactor consumer),
+//    a single reactor.Event via ProcessEvent, or forge-actions via Discover.
+summary, err := flowRunner.Consume(ctx, eventSource)
+```
+
+When `Config.Broker` is provided, `flows.New` automatically defaults:
+
+- `prompt` fix inspection to `prompt.NewWorkloadGitInspector(cfg.Broker, ...)`
+  so workspace Git inspection runs inside the sandbox rather than on the host,
+- `createpr` change extraction to `createpr.NewWorkloadExtractor(cfg.Broker, ...)`
+  so host Git never runs against untrusted copies, and
+- `createpr` agent-tree verification to `createpr.NewAgentTreeVerifier(cfg.Agents)`
+  when `Config.Agents` is supplied.
+
+### Reproducible offline invocation
+
+[flows/example_test.go](flows/example_test.go) runs the unmodified shared
+`deployment-failure-fix.yaml` blueprint through all real stage implementations
+with fakes only at the external forge HTTP/Git, compute vendor and agent CLI
+boundaries. From `forge-flows/library/`:
+
+```sh
+go test -v ./flows -run ExampleRunner
+go test -race ./flows
+```
+
+No live forge accounts, provider tokens, model keys or running services are
+required.
+
+### Tool boundaries
+
+`forge-flows` owns only blueprint definitions, stage contracts and run
+coordination. Every other tool keeps ownership of its domain, clients and
+credentials:
+
+| Tool                 | Owned responsibility                                                              |
+| -------------------- | --------------------------------------------------------------------------------- |
+| `forge-connector`    | Forge authentication, REST sessions and Git smart-HTTP proxy routes.              |
+| `forge-reactor`      | Durable event ingestion, webhook/poll normalization and delivery to consumers.    |
+| `forge-repositories` | Canonical repository lookup and authoritative default-branch metadata.            |
+| `forge-actions`      | Pipeline run verification, job overviews and job log reads.                       |
+| `forge-checkouts`    | Host bare caches and short-lived isolated staging checkouts.                      |
+| `forge-environments` | Compute sandbox rentals, vendor providers, workload execution and reclamation.    |
+| `forge-agents`       | Agent CLI adapters, credentials, transcripts, permissions and MCP sub-agents.     |
+| `forge-code`         | Commit creation and compare-and-swap branch ref updates over smart HTTP.          |
+| `forge-changes`      | Pull/merge request listing and creation (never merging).                          |
+
+### Provider and fixture limitations
+
+Running the shared [deployment-failure-fix.yaml](blueprint/testdata/deployment-failure-fix.yaml)
+fixture against live providers requires noting these boundaries:
+
+- **Event origin (`forge-reactor`)**: the fixture sets `origins: [webhook, poll]`,
+  which matches `flows.Runner.Discover` (`poll`) and future native pipeline
+  webhooks (`webhook`). Until `forge-reactor` normalizes native pipeline
+  completion webhooks, published `forge-reactor` events (`origin: published`)
+  require adding `"published"` to `filter.origins` (or omitting `filter.origins`).
+- **Daytona sandbox config (`forge-environments`)**: the fixture sets
+  `vendor: daytona` and `profile: standard`. The Daytona provider rejects
+  non-empty `Spec.Profile` (sizes come from `Image`/snapshot) and auto-stops
+  after 15 idle minutes unless `AutoStopMinutes: 0` is configured; clear
+  `profile` on the loaded blueprint copy before registering against live Daytona.
+- **Remote agent execution (`forge-agents`)**: `executor.Local` and
+  `workspace.Local` run on the host. Executing agent CLIs inside remote
+  `forge-environments` sandboxes requires a sandbox-scoped `prompt.SandboxBinder`.
+- **Transfer and write limits**: Git bundles into sandboxes are capped at
+  16 MiB (`environments.MaxWorkloadFileBytes`), extracted single-file blobs at
+  700 KiB (`createpr.MaxWorkloadBlobBytes` under the 1 MiB stdout cap), and
+  `forge-code` writes support unsigned SHA-1 commits on same-repository branches.
 
 ## Blueprints and capabilities
 

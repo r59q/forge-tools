@@ -13,6 +13,7 @@ import (
 	"github.com/r59q/forge-tools/forge-core/forgeapi/forgeauth"
 	"github.com/r59q/forge-tools/forge-flows/library/blueprint"
 	"github.com/r59q/forge-tools/forge-flows/library/flows"
+	"github.com/r59q/forge-tools/forge-flows/library/prompt"
 	"github.com/r59q/forge-tools/forge-flows/library/runner"
 	"github.com/r59q/forge-tools/forge-flows/library/trigger"
 	"github.com/r59q/forge-tools/forge-reactor/library/reactor"
@@ -21,6 +22,7 @@ import (
 type harness struct {
 	forge        *fakeForge
 	sbxEnv       *fakeSandboxEnv
+	agents       prompt.AgentManager
 	agentState   string
 	runner       *flows.Runner
 	testedCommit string
@@ -74,6 +76,7 @@ func newIntegrationHarness(t *testing.T, agentMode string, extraEnv ...string) *
 	h := &harness{
 		forge:        forge,
 		sbxEnv:       sbxEnv,
+		agents:       agents,
 		agentState:   stateDir,
 		testedCommit: testedCommit,
 		newerCommit:  newerCommit,
@@ -693,4 +696,78 @@ func TestMultiBlueprintDiscoverAndProcessEventIsolation(t *testing.T) {
 		t.Fatalf("ProcessEvent evidence isolation failed: bp1=%d bp2=%d", len(evTrig1.Evidence), len(evTrig2.Evidence))
 	}
 	assertSandboxFullyReleased(t, ctx, h, 4)
+}
+
+func TestFrontendExportedJSONBlueprintRunsEndToEnd(t *testing.T) {
+	ctx := context.Background()
+
+	fixturePath := filepath.Join("..", "..", "frontend", "test", "fixtures", "deployment-failure-fix.json")
+	raw, err := os.ReadFile(fixturePath)
+	if err != nil {
+		t.Fatalf("read frontend fixture: %v", err)
+	}
+
+	// Simulate an editor export by attaching canvas positions to every node and
+	// giving the flow a distinct ID so it registers cleanly via RegisterBytes.
+	var doc map[string]any
+	if err := json.Unmarshal(raw, &doc); err != nil {
+		t.Fatalf("unmarshal frontend fixture: %v", err)
+	}
+	doc["id"] = "frontend-exported-autofix"
+	nodes, _ := doc["nodes"].([]any)
+	for i, item := range nodes {
+		nodeMap, _ := item.(map[string]any)
+		nodeMap["position"] = map[string]int{"x": 40 + i*310, "y": 120}
+	}
+	exportedJSON, err := json.MarshalIndent(doc, "", "  ")
+	if err != nil {
+		t.Fatalf("marshal frontend fixture with positions: %v", err)
+	}
+
+	// Build a fresh runner without pre-registering the YAML fixture and load
+	// both the raw frontend fixture file and the positioned JSON export.
+	h := newIntegrationHarness(t, "simple-fix")
+	freshRunner, err := flows.New(flows.Config{
+		Sources:   flows.StaticSources(h.forge.source("gh-prod")),
+		Broker:    h.sbxEnv.broker,
+		Checkouts: h.sbxEnv.checkouts,
+		Agents:    h.agents,
+		Trigger: flows.TriggerConfig{
+			TrustedSources: []trigger.TrustedSource{
+				{ID: "gh-webhooks", Connection: "gh-prod", Forge: forgeauth.GitHub},
+			},
+		},
+		Sandbox: flows.SandboxConfig{PollInterval: 5 * time.Millisecond},
+		Prompt:  flows.PromptConfig{PollInterval: 10 * time.Millisecond},
+	})
+	if err != nil {
+		t.Fatalf("flows.New: %v", err)
+	}
+
+	if _, err := freshRunner.RegisterFile(fixturePath); err != nil {
+		t.Fatalf("RegisterFile frontend fixture: %v", err)
+	}
+	if _, err := freshRunner.RegisterBytes(exportedJSON); err != nil {
+		t.Fatalf("RegisterBytes positioned frontend JSON: %v", err)
+	}
+
+	// Run a matching event against the positioned frontend-exported blueprint.
+	outcomes, err := freshRunner.ProcessEvent(ctx, makeDeployFailureEvent("evt-frontend-json-9001", "9001"))
+	if err != nil {
+		t.Fatalf("ProcessEvent: %v", err)
+	}
+	if len(outcomes) != 2 {
+		t.Fatalf("outcomes len = %d, want 2", len(outcomes))
+	}
+	for i, out := range outcomes {
+		if !out.Matched || out.Duplicate || out.Snapshot == nil || out.Snapshot.Status != runner.RunSucceeded {
+			t.Fatalf("outcome[%d] = %+v, want succeeded", i, out)
+		}
+		if pr, ok := out.Snapshot.Proposal(); !ok || pr.TargetBranch != "trunk" {
+			t.Fatalf("outcome[%d] proposal = %+v, ok=%v", i, pr, ok)
+		}
+	}
+	if got := freshRunner.Sandbox().ActiveCount(); got != 0 {
+		t.Fatalf("ActiveCount = %d, want 0", got)
+	}
 }

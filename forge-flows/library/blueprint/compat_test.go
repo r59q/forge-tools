@@ -84,3 +84,33 @@ func TestSharedFrontendFixtureMatchesCanonicalYAML(t *testing.T) {
 		}
 	}
 }
+
+func TestEmbeddedDeploymentFailureFixMatchesCanonicalFixture(t *testing.T) {
+	want, wantRaw := loadFixture(t)
+
+	gotRaw, err := blueprint.DeploymentFailureFixYAML()
+	if err != nil {
+		t.Fatalf("DeploymentFailureFixYAML: %v", err)
+	}
+	if string(gotRaw) != string(wantRaw) {
+		t.Fatalf("embedded YAML differs from testdata/deployment-failure-fix.yaml")
+	}
+
+	got, err := blueprint.DeploymentFailureFix()
+	if err != nil {
+		t.Fatalf("DeploymentFailureFix: %v", err)
+	}
+	if !reflect.DeepEqual(got, want) {
+		t.Fatalf("DeploymentFailureFix() mismatch:\ngot:  %#v\nwant: %#v", got, want)
+	}
+
+	// Mutating one returned copy must not affect subsequent calls.
+	got.Name = "mutated"
+	fresh, err := blueprint.DeploymentFailureFix()
+	if err != nil {
+		t.Fatalf("second DeploymentFailureFix: %v", err)
+	}
+	if fresh.Name != want.Name {
+		t.Fatalf("second call saw mutated name %q, want %q", fresh.Name, want.Name)
+	}
+}

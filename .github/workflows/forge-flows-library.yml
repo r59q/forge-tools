@@ -6,6 +6,7 @@ on:
     branches: [master]
     paths:
       - forge-flows/library/**
+      - forge-flows/frontend/test/fixtures/deployment-failure-fix.json
       - forge-actions/library/**
       - forge-agents/library/**
       - forge-changes/library/**
@@ -22,6 +23,7 @@ on:
   pull_request:
     paths:
       - forge-flows/library/**
+      - forge-flows/frontend/test/fixtures/deployment-failure-fix.json
       - forge-actions/library/**
       - forge-agents/library/**
       - forge-changes/library/**

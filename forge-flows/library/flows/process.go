@@ -97,28 +97,10 @@ func (r *Runner) deliverMatchedPlans(
 	outcomes []EventOutcome,
 	matched []pendingMatch,
 ) error {
-	keys := make([]verifiedKey, 0, len(matched))
 	for _, m := range matched {
-		key := verifiedKey{blueprintID: m.bpID, eventID: m.res.Context.EventID}
-		r.triggerStage.store(key, *m.res.Context)
-		keys = append(keys, key)
-	}
-	defer r.triggerStage.clear(keys...)
-
-	delivered := make(map[string]runner.DeliveryResult, len(matched))
-	for _, m := range matched {
-		dr, ok := delivered[m.bpID]
-		if !ok {
-			results, err := r.scheduler.Deliver(ctx, *m.res.Context)
-			if err != nil {
-				return fmt.Errorf("flows: deliver event %q for blueprint %q: %w", eventID, m.bpID, err)
-			}
-			for _, item := range results {
-				if _, exists := delivered[item.BlueprintID]; !exists {
-					delivered[item.BlueprintID] = item
-				}
-			}
-			dr, ok = delivered[m.bpID]
+		dr, ok, err := r.deliverToBlueprint(ctx, m.bpID, *m.res.Context)
+		if err != nil {
+			return fmt.Errorf("flows: deliver event %q for blueprint %q: %w", eventID, m.bpID, err)
 		}
 		if ok {
 			snap := dr.Snapshot
@@ -210,11 +192,7 @@ func (r *Runner) deliverVerified(ctx context.Context, bpID string, res trigger.R
 		}, nil
 	}
 
-	key := verifiedKey{blueprintID: bpID, eventID: res.Context.EventID}
-	r.triggerStage.store(key, *res.Context)
-	defer r.triggerStage.clear(key)
-
-	results, err := r.scheduler.Deliver(ctx, *res.Context)
+	dr, ok, err := r.deliverToBlueprint(ctx, bpID, *res.Context)
 	if err != nil {
 		return EventOutcome{}, fmt.Errorf("flows: deliver discovered event %q: %w", res.Context.EventID, err)
 	}
@@ -224,17 +202,26 @@ func (r *Runner) deliverVerified(ctx context.Context, bpID string, res trigger.R
 		Matched:     true,
 		Trigger:     res,
 	}
-	for _, dr := range results {
-		if dr.BlueprintID == bpID {
-			snap := dr.Snapshot
-			out.Duplicate = dr.Duplicate
-			out.RunID = dr.RunID
-			out.Snapshot = &snap
-			break
-		}
+	if ok {
+		snap := dr.Snapshot
+		out.Duplicate = dr.Duplicate
+		out.RunID = dr.RunID
+		out.Snapshot = &snap
 	}
 
 	return out, nil
+}
+
+func (r *Runner) deliverToBlueprint(
+	ctx context.Context,
+	bpID string,
+	tc stage.TriggerContext,
+) (runner.DeliveryResult, bool, error) {
+	key := verifiedKey{blueprintID: bpID, eventID: tc.EventID}
+	r.triggerStage.store(key, tc)
+	defer r.triggerStage.clear(key)
+
+	return r.scheduler.DeliverTo(ctx, bpID, tc)
 }
 
 func (r *Runner) findRetainedRun(bpID, eventID string) (runner.RunSnapshot, bool) {

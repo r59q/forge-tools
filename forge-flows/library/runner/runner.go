@@ -121,12 +121,49 @@ func (r *Runner) Deliver(ctx context.Context, event stage.TriggerContext) ([]Del
 		return nil, err
 	}
 
-	baseEvent := cloneTriggerContext(event)
-	matched, err := r.prepareDeliveries(baseEvent)
+	matched, err := r.prepareDeliveries(cloneTriggerContext(event), "")
 	if err != nil {
 		return nil, err
 	}
 
+	return r.executeDeliveries(ctx, matched), nil
+}
+
+// DeliverTo evaluates event against the single registered blueprint identified
+// by blueprintID without delivering it to other registered blueprints.
+//
+// It returns ErrBlueprintNotFound when blueprintID is not registered, and
+// (DeliveryResult{}, false, nil) when event does not match the blueprint's
+// trigger filter. Repeated deliveries of the same (blueprintID, event.EventID)
+// while that run is retained return Duplicate=true with the existing snapshot.
+func (r *Runner) DeliverTo(
+	ctx context.Context,
+	blueprintID string,
+	event stage.TriggerContext,
+) (DeliveryResult, bool, error) {
+	if err := event.Validate(); err != nil {
+		return DeliveryResult{}, false, err
+	}
+	if err := ctx.Err(); err != nil {
+		return DeliveryResult{}, false, err
+	}
+	if strings.TrimSpace(blueprintID) == "" {
+		return DeliveryResult{}, false, fmt.Errorf("%w: blueprint id is required", ErrInvalid)
+	}
+
+	matched, err := r.prepareDeliveries(cloneTriggerContext(event), blueprintID)
+	if err != nil {
+		return DeliveryResult{}, false, err
+	}
+	if len(matched) == 0 {
+		return DeliveryResult{}, false, nil
+	}
+
+	results := r.executeDeliveries(ctx, matched)
+	return results[0], true, nil
+}
+
+func (r *Runner) executeDeliveries(ctx context.Context, matched []matchedDelivery) []DeliveryResult {
 	results := make([]DeliveryResult, 0, len(matched))
 	for _, m := range matched {
 		if !m.duplicate {
@@ -147,18 +184,27 @@ func (r *Runner) Deliver(ctx context.Context, event stage.TriggerContext) ([]Del
 		})
 	}
 
-	return results, nil
+	return results
 }
 
-func (r *Runner) prepareDeliveries(event stage.TriggerContext) ([]matchedDelivery, error) {
+func (r *Runner) prepareDeliveries(event stage.TriggerContext, targetBlueprintID string) ([]matchedDelivery, error) {
 	r.mu.Lock()
 	defer r.mu.Unlock()
+
+	plans := r.plans
+	if targetBlueprintID != "" {
+		plan, ok := r.plansByID[targetBlueprintID]
+		if !ok {
+			return nil, fmt.Errorf("%w: %q", ErrBlueprintNotFound, targetBlueprintID)
+		}
+		plans = []*flowPlan{plan}
+	}
 
 	var matched []matchedDelivery
 	var pendingNew []matchedDelivery
 	reservedIDs := make(map[string]bool)
 
-	for _, plan := range r.plans {
+	for _, plan := range plans {
 		triggerNode := plan.nodes[plan.triggerID]
 		if !MatchEvent(*triggerNode.Trigger, event) {
 			continue

@@ -33,6 +33,8 @@ var (
 	ErrMissingHandler = errors.New("runner: missing stage handler")
 	// ErrDuplicateBlueprint reports that a blueprint with the same ID is already registered.
 	ErrDuplicateBlueprint = errors.New("runner: duplicate blueprint id")
+	// ErrBlueprintNotFound reports that a blueprint ID is not registered on the runner.
+	ErrBlueprintNotFound = errors.New("runner: blueprint not found")
 	// ErrPending is returned by a stage handler to leave the stage waiting for an
 	// external completion or failure signal while holding downstream successors.
 	ErrPending = errors.New("runner: stage pending completion")

@@ -197,8 +197,8 @@ jobs:
     needs: [test, image-volumes, fullstack-setup]
     permissions:
       contents: read
-      packages: write
     uses: ./.github/workflows/reusable-docker.yml
+    secrets: inherit
     with:
       image: forge-agents-service
       dockerfile: forge-agents/service/Dockerfile

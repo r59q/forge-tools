@@ -1,8 +1,8 @@
 name: Docker image
 
 # Builds a service image from the repository root and optionally pushes it to
-# ghcr.io/<owner>/<image>. Called by the tool workflows, which set
-# permissions; pushing needs packages: write.
+# the private Zot registry (cr.r59q.com) and triggers a GitOps tag bump in
+# r59q/service-management. Callers with push: true must pass `secrets: inherit`.
 on:
   workflow_call:
     inputs:
@@ -15,9 +15,13 @@ on:
         required: true
         type: string
       push:
-        description: Push the image to GitHub Container Registry.
+        description: Push the image to the private Zot registry.
         type: boolean
         default: false
+      deploy_to_gitops:
+        description: Dispatch deploy-image to r59q/service-management after push on master.
+        type: boolean
+        default: true
 
 jobs:
   image:
@@ -27,20 +31,89 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
+
+      - name: Compute immutable tag and image variable
+        id: meta
+        env:
+          IMAGE_NAME: ${{ inputs.image }}
+        run: |
+          set -euo pipefail
+          TAG="${GITHUB_SHA::12}"
+          IMAGE_VAR="$(printf '%s_TAG' "$IMAGE_NAME" | tr '[:lower:]-' '[:upper:]_')"
+          echo "tag=${TAG}" >> "$GITHUB_OUTPUT"
+          echo "image_var=${IMAGE_VAR}" >> "$GITHUB_OUTPUT"
+
+      - name: Fetch Zot and GitOps dispatch credentials from Vault
+        id: vault
+        if: inputs.push
+        env:
+          VAULT_ADDR: ${{ secrets.VAULT_ADDR }}
+          VAULT_USERNAME: ${{ secrets.VAULT_USERNAME }}
+          VAULT_PASSWORD: ${{ secrets.VAULT_PASSWORD }}
+        run: |
+          set -euo pipefail
+          if [ -z "${VAULT_ADDR:-}" ] || [ -z "${VAULT_USERNAME:-}" ] || [ -z "${VAULT_PASSWORD:-}" ]; then
+            echo "::error::Missing Vault credentials (VAULT_ADDR, VAULT_USERNAME, VAULT_PASSWORD)."
+            exit 1
+          fi
+
+          VAULT_BASE_URL="${VAULT_ADDR%/}"
+          ENCODED_USER="$(jq -rn --arg u "$VAULT_USERNAME" '$u | @uri')"
+
+          LOGIN_RESPONSE="$(
+            jq -cn --arg password "$VAULT_PASSWORD" '{password: $password}' \
+              | curl -fsS -X POST \
+                  -H "Content-Type: application/json" \
+                  --data-binary @- \
+                  "${VAULT_BASE_URL}/v1/auth/userpass/login/${ENCODED_USER}"
+          )"
+          VAULT_TOKEN="$(jq -er '.auth.client_token' <<< "$LOGIN_RESPONSE")"
+          printf '::add-mask::%s\n' "$VAULT_TOKEN"
+          unset LOGIN_RESPONSE
+
+          revoke_vault_token() {
+            if [ -n "${VAULT_TOKEN:-}" ]; then
+              printf 'header = "X-Vault-Token: %s"\n' "$VAULT_TOKEN" \
+                | curl -fsS -X POST -K - "${VAULT_BASE_URL}/v1/auth/token/revoke-self" >/dev/null 2>&1 || true
+            fi
+          }
+          trap revoke_vault_token EXIT
+
+          SECRET_RESPONSE="$(
+            printf 'header = "X-Vault-Token: %s"\n' "$VAULT_TOKEN" \
+              | curl -fsS -K - "${VAULT_BASE_URL}/v1/kv/data/shared"
+          )"
+
+          get_key() {
+            jq -er --arg k "$1" '.data.data[$k] | select(type == "string" and length > 0)' <<< "$SECRET_RESPONSE"
+          }
+
+          ZOT_REGISTRY="$(get_key zot_registry)"
+          ZOT_CI_USER="$(get_key zot_ci_user)"
+          ZOT_CI_PASSWORD="$(get_key zot_ci_password)"
+          DISPATCH_TOKEN="$(get_key service_mgmt_dispatch_token)"
+          unset SECRET_RESPONSE
+
+          printf '::add-mask::%s\n' "$ZOT_CI_PASSWORD"
+          printf '::add-mask::%s\n' "$DISPATCH_TOKEN"
+
+          {
+            printf 'zot_registry=%s\n' "$ZOT_REGISTRY"
+            printf 'zot_ci_user=%s\n' "$ZOT_CI_USER"
+            printf 'zot_ci_password=%s\n' "$ZOT_CI_PASSWORD"
+            printf 'dispatch_token=%s\n' "$DISPATCH_TOKEN"
+          } >> "$GITHUB_OUTPUT"
+
       - uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
-      - if: inputs.push
+
+      - name: Log in to Zot registry
+        if: inputs.push
         uses: docker/login-action@81c6f93d4bc991e510b342a00b419b3bb4efc5c6 # v4.7.0
         with:
-          registry: ghcr.io
-          username: ${{ github.actor }}
-          password: ${{ secrets.GITHUB_TOKEN }}
-      - id: meta
-        uses: docker/metadata-action@dc802804100637a589fabce1cb79ff13a1411302 # v6.2.0
-        with:
-          images: ghcr.io/${{ github.repository_owner }}/${{ inputs.image }}
-          tags: |
-            type=sha
-            type=raw,value=latest,enable={{is_default_branch}}
+          registry: ${{ steps.vault.outputs.zot_registry }}
+          username: ${{ steps.vault.outputs.zot_ci_user }}
+          password: ${{ steps.vault.outputs.zot_ci_password }}
+
       - id: build
         uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
         with:
@@ -48,14 +121,27 @@ jobs:
           file: ${{ inputs.dockerfile }}
           platforms: linux/amd64,linux/arm64
           push: ${{ inputs.push }}
-          tags: ${{ steps.meta.outputs.tags }}
-          labels: ${{ steps.meta.outputs.labels }}
+          tags: ${{ inputs.push && format('{0}/{1}:{2}', steps.vault.outputs.zot_registry, inputs.image, steps.meta.outputs.tag) || format('{0}:{1}', inputs.image, steps.meta.outputs.tag) }}
           cache-from: type=gha,scope=${{ inputs.image }}
           cache-to: type=gha,mode=max,scope=${{ inputs.image }}
-      # deploy-prod checks this step on the completed publisher run attempt.
-      - name: Confirm production image push
+
+      - name: Trigger GitOps deploy in service-management
         if: >-
-          inputs.push && steps.build.outcome == 'success' && steps.build.outputs.digest != '' &&
+          inputs.push && inputs.deploy_to_gitops && steps.build.outcome == 'success' &&
           github.repository == 'r59q/forge-tools' && github.ref == 'refs/heads/master' &&
           (github.event_name == 'push' || github.event_name == 'workflow_dispatch')
-        run: echo "Production image published."
+        env:
+          GH_TOKEN: ${{ steps.vault.outputs.dispatch_token }}
+          IMAGE_VAR: ${{ steps.meta.outputs.image_var }}
+          IMAGE_TAG: ${{ steps.meta.outputs.tag }}
+        run: |
+          set -euo pipefail
+          PAYLOAD="$(jq -cn --arg var "$IMAGE_VAR" --arg tag "$IMAGE_TAG" '{event_type:"deploy-image",client_payload:{target:"hetzner",service:"forge-tools",image_var:$var,tag:$tag}}')"
+          curl -fsSL \
+            -X POST \
+            -H "Accept: application/vnd.github+json" \
+            -H "Authorization: Bearer ${GH_TOKEN}" \
+            -H "X-GitHub-Api-Version: 2022-11-28" \
+            https://api.github.com/repos/r59q/service-management/dispatches \
+            -d "$PAYLOAD"
+          echo "Dispatched deploy-image for hetzner/forge-tools (${IMAGE_VAR}=${IMAGE_TAG})"

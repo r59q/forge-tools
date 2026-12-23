@@ -45,8 +45,8 @@ jobs:
     needs: test
     permissions:
       contents: read
-      packages: write
     uses: ./.github/workflows/reusable-docker.yml
+    secrets: inherit
     with:
       image: forge-connector-proxy
       dockerfile: forge-connector/proxy/Dockerfile

@@ -89,8 +89,8 @@ jobs:
     needs: test
     permissions:
       contents: read
-      packages: write
     uses: ./.github/workflows/reusable-docker.yml
+    secrets: inherit
     with:
       image: forge-tools-management-service
       dockerfile: forge-tools-management/service/Dockerfile

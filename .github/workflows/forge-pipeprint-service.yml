@@ -54,8 +54,8 @@ jobs:
     needs: test
     permissions:
       contents: read
-      packages: write
     uses: ./.github/workflows/reusable-docker.yml
+    secrets: inherit
     with:
       image: forge-pipeprint-service
       dockerfile: forge-pipeprint/service/Dockerfile

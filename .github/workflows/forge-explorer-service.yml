@@ -64,8 +64,8 @@ jobs:
     needs: [test, proto, browser]
     permissions:
       contents: read
-      packages: write
     uses: ./.github/workflows/reusable-docker.yml
+    secrets: inherit
     with:
       image: forge-explorer-service
       dockerfile: forge-explorer/service/Dockerfile

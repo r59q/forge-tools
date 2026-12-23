@@ -56,8 +56,8 @@ jobs:
     needs: test
     permissions:
       contents: read
-      packages: write
     uses: ./.github/workflows/reusable-docker.yml
+    secrets: inherit
     with:
       image: forge-symbols-service
       dockerfile: forge-symbols/service/Dockerfile

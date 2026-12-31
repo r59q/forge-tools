@@ -39,14 +39,13 @@ test("Antigravity setup follows reported capabilities, access states and transit
   await action(page, "Refresh readiness").click();
   await page.getByText("Shared · Needs attention · Saved API key").waitFor();
   await page.getByText("Deployment API key configured", { exact: true }).waitFor();
-  await page.getByText("Sign in with your Antigravity account.", { exact: true }).waitFor();
   assert.ok(await action(page, "Use subscription").isEnabled());
-  await action(page, "Use API key").click();
   await page.getByLabel("Antigravity API key").fill("synthetic-agy-key");
   await action(page, "Save or replace API key").click();
   await page.getByText("Shared · Ready · Saved API key").waitFor();
 
   await completeAgySignIn(page, agy, state);
+  await completeInteractiveAgySignIn(page, state);
 
   state.shared = { ...state.shared, canSaveKey: false, canSignIn: false };
   state.account = { ...state.account, canSaveKey: false, canSignIn: false };
@@ -55,7 +54,7 @@ test("Antigravity setup follows reported capabilities, access states and transit
   await page.getByText("Antigravity account sign-in is unavailable on this deployment.", { exact: true }).waitFor();
   assert.equal(await page.getByLabel("Antigravity API key").count(), 0);
   assert.equal(await action(page, "Sign out of provider account").count(), 0);
-  await action(page, "Back to clients").click();
+  await action(page, "Back to AI providers").click();
   await page.getByRole("region", { name: "Gemini CLI", exact: true }).getByText("Shared · Ready · Deployment API key").waitFor();
 });
 
@@ -78,66 +77,70 @@ async function completeAgySignIn(page, agy, state) {
   await action(page, "Sign out of provider account").waitFor();
 }
 
+async function completeInteractiveAgySignIn(page, state) {
+  const oauthURL = "https://accounts.google.com/o/oauth2/auth?client_id=test&redirect_uri=https%3A%2F%2Fantigravity.google%2Foauth-callback&state=s1";
+  state.acceptsInput = true;
+  state.instruction = `Open ${oauthURL} in your browser, sign in with Google, then paste the authorization code or callback URL below.`;
+  await action(page, "Sign out of provider account").click();
+  await action(page, "Retry provider sign-in").click();
+  const link = page.getByRole("link", { name: "Open accounts.google.com sign-in", exact: true });
+  await link.waitFor();
+  assert.equal(await link.getAttribute("href"), oauthURL);
+  await page.getByLabel("Authorization code or callback URL").fill("pasted-oauth-code");
+  await action(page, "Complete sign-in").click();
+  await page.getByText("Account · Ready · Provider account").waitFor();
+  assert.equal(state.completedInput, "pasted-oauth-code");
+  assert.equal(await page.getByLabel("Authorization code or callback URL").count(), 0);
+}
+
 test("new chat offers only ready agy choices for the selected machine and preserves defaults", { timeout: 25_000 }, async t => {
-  const { url } = await startFixture(t);
-  const browser = await chromium.launch({ executablePath: process.env.CHROMIUM_EXECUTABLE });
-  t.after(() => browser.close());
-  const context = await browser.newContext();
-  const storage = [repositorySelectionKey("sinterguild"), JSON.stringify([target])];
-  await context.addInitScript(([key, value]) => localStorage.setItem(key, value), storage);
-  const page = await context.newPage();
-  page.setDefaultTimeout(7_000);
-
   const creates = [];
-  await routeAgyChat(page, creates);
-  await page.goto(url);
-  await page.getByLabel("Chat service token").fill(chatToken);
-  await action(page, "Open chats").click();
-  await connectSubscriber(page, "chat");
-
-  await page.getByText("New chat", { exact: true }).click();
-  const machine = page.getByLabel("Machine", { exact: true });
-  const billing = page.getByLabel("Client and billing method");
-  const effort = page.getByLabel("Effort", { exact: true });
-  await machine.selectOption(first);
+  const page = await openAgyChatPage(t, creates);
+  const selectMachine = async name => {
+    await page.getByRole("button", { name: /^Machine/ }).click();
+    await page.getByRole("region", { name: "Machine selector" }).getByRole("option", { name: new RegExp(name) }).click();
+  };
+  const modelTrigger = page.getByRole("button", { name: /^Model:/ });
+  const effortTrigger = page.getByRole("button", { name: /^Effort:/ });
+  await selectMachine("Unready host");
   await page.getByText("Ready clients for this machine").waitFor();
-  assert.deepEqual(await billing.locator("option").allTextContents(), ["Gemini CLI · Deployment API key"]);
-  await page.getByText("Agent options", { exact: true }).click();
-  assert.ok(await effort.isDisabled());
+  assert.equal(await page.getByLabel("Client and billing method").count(), 0);
+  assert.match(await modelTrigger.innerText(), /Gemini CLI/);
+  assert.equal(await effortTrigger.count(), 0);
 
-  await machine.selectOption(second);
+  await selectMachine("Ready host");
   await page.getByText("Ready clients for this machine").waitFor();
-  assert.deepEqual(await billing.locator("option").allTextContents(), [
-    "Antigravity · Deployment API key",
-    "Claude Code · Saved API key",
-    "Antigravity · Provider account",
-  ]);
-  await billing.selectOption({ label: "Claude Code · Saved API key" });
+  await modelTrigger.click();
+  const selector = page.getByRole("region", { name: "Model selector" });
+  await selector.getByRole("option", { name: /Claude Sonnet/ }).click();
+  await page.getByRole("button", { name: "Agent options" }).click();
   assert.equal(await page.getByLabel("Ask for tool permission").count(), 1);
-  assert.deepEqual(await effort.locator("option").allTextContents(), ["Client default", "low", "medium", "high", "xhigh", "max"]);
+  await effortTrigger.click();
+  const effortList = page.getByRole("listbox", { name: "Effort" });
+  assert.deepEqual(await effortList.getByRole("option").allTextContents(), ["Default effort", "Low", "Medium", "High", "XHigh", "Max"]);
+  await page.keyboard.press("Escape");
 
-  await billing.selectOption({ label: "Antigravity · Provider account" });
-  assert.equal(await page.getByLabel("Ask for tool permission").count(), 0);
-  assert.ok(!(await effort.isDisabled()));
-  assert.deepEqual(await effort.locator("option").allTextContents(), ["Client default", "none", "low", "medium", "high", "xhigh", "max"]);
-  await page.getByRole("radio", { name: new RegExp(target.path) }).check();
-  await action(page, "Create chat").click();
-  await page.getByRole("heading", { name: "agy · agy-one-" }).waitFor();
+  await modelTrigger.click();
+  await selector.getByRole("option", { name: /Gemini Neon \(High\)/ }).click();
+  assert.equal(await page.getByRole("button", { name: "Agent options" }).count(), 0);
+  assert.equal(await effortTrigger.count(), 0);
+  await createAgyChat(page, "agy · agy-one-");
 
-  await page.getByText("New chat", { exact: true }).click();
-  await billing.selectOption({ label: "Antigravity · Deployment API key" });
-  await page.getByLabel("Model", { exact: true }).fill("gemini-4-neon");
-  await effort.selectOption("high");
-  await page.getByRole("radio", { name: new RegExp(target.path) }).check();
-  await action(page, "Create chat").click();
-  await page.getByRole("heading", { name: "agy · agy-two-" }).waitFor();
+  await page.getByRole("button", { name: "New chat", exact: true }).click();
+  await selectMachine("Ready host");
+  await page.getByText("Ready clients for this machine").waitFor();
+  await modelTrigger.click();
+  await selector.getByRole("option", { name: /Gemini 4 Neon\b/ }).click();
+  await effortTrigger.click();
+  await page.getByRole("listbox", { name: "Effort" }).getByRole("option", { name: "High", exact: true }).click();
+  await createAgyChat(page, "agy · agy-two-");
 
   assert.deepEqual(creates, [
     {
       machineId: second,
       subscriber: subscriberToken,
       body: {
-        client: "agy", credentialSource: "account", model: "", effort: "",
+        client: "agy", credentialSource: "account", model: "gemini-neon-high", effort: "",
         workspace: { kind: "checkout", repository: { source: target.sourceId, path: target.path } },
       },
     },
@@ -151,6 +154,31 @@ test("new chat offers only ready agy choices for the selected machine and preser
     },
   ]);
 });
+
+async function openAgyChatPage(t, creates) {
+  const { url } = await startFixture(t);
+  const browser = await chromium.launch({ executablePath: process.env.CHROMIUM_EXECUTABLE });
+  t.after(() => browser.close());
+  const context = await browser.newContext();
+  const storage = [repositorySelectionKey("sinterguild"), JSON.stringify([target])];
+  await context.addInitScript(([key, value]) => localStorage.setItem(key, value), storage);
+  const page = await context.newPage();
+  page.setDefaultTimeout(7_000);
+  await routeAgyChat(page, creates);
+  await page.goto(url);
+  await page.getByLabel("Chat service token").fill(chatToken);
+  await action(page, "Open chats").click();
+  await connectSubscriber(page, "chat");
+  await page.getByRole("heading", { name: "Start a new chat" }).waitFor();
+  return page;
+}
+
+async function createAgyChat(page, expectedHeading) {
+  await page.getByRole("button", { name: "Select repository" }).click();
+  await page.getByRole("radio", { name: `${target.path} Connection ${target.sourceId}`, exact: true }).click();
+  await action(page, "Create chat").click();
+  await page.getByRole("heading", { name: expectedHeading }).waitFor();
+}
 
 async function routeAgySetup(page, state) {
   await routePairings(page, route => route.fulfill({ json: { machines: [
@@ -174,15 +202,34 @@ async function routeAgySetup(page, state) {
       state.shared = { ...state.shared, source: "saved", state: "ready" };
       return route.fulfill({ json: {} });
     }
-    if (url.pathname.endsWith("/agy/sign-in/start")) {
-      state.phase = "pending";
-      return route.fulfill({ json: { phase: "pending", instruction: agyInstruction } });
-    }
-    if (url.pathname.endsWith("/agy/sign-in")) {
-      return route.fulfill({ json: state.phase === "pending" ? { phase: "pending", instruction: agyInstruction } : { phase: state.phase } });
-    }
+    const signIn = handleAgySignInRoute(url.pathname, req, state);
+    if (signIn) return route.fulfill({ json: signIn });
     return route.fulfill({ json: {} });
   });
+}
+
+function handleAgySignInRoute(pathname, req, state) {
+  const instruction = state.instruction ?? agyInstruction;
+  const pending = { phase: "pending", instruction, ...(state.acceptsInput ? { acceptsInput: true } : {}) };
+  if (pathname.endsWith("/agy/sign-in/start")) {
+    state.phase = "pending";
+    return pending;
+  }
+  if (pathname.endsWith("/agy/sign-in/complete")) {
+    state.completedInput = req.postDataJSON()?.input;
+    state.phase = "completed";
+    state.account.state = "ready";
+    return { phase: "completed" };
+  }
+  if (pathname.endsWith("/agy/sign-in/sign-out")) {
+    state.phase = "cancelled";
+    state.account.state = "needs_setup";
+    return { phase: "cancelled" };
+  }
+  if (pathname.endsWith("/agy/sign-in")) {
+    return state.phase === "pending" ? pending : { phase: state.phase };
+  }
+  return undefined;
 }
 
 async function routeAgyChat(page, creates) {
@@ -224,17 +271,26 @@ function machineReadiness(machineId, account) {
     ];
   }
   if (machineId === second) {
-    if (account) return [{ client: "agy", source: "account", state: "ready", deploymentKey: true, canSaveKey: false, canSignIn: true }];
+    if (account) return [{
+      client: "agy", source: "account", state: "ready", deploymentKey: true, canSaveKey: false, canSignIn: true,
+      models: [{ id: "gemini-neon-high", displayName: "Gemini Neon (High)" }],
+    }];
     return [
-      { client: "agy", source: "environment", state: "ready", deploymentKey: true, canSaveKey: false, canSignIn: true },
-      { client: "claude", source: "saved", state: "ready", deploymentKey: false, canSaveKey: true, canSignIn: false },
+      {
+        client: "agy", source: "environment", state: "ready", deploymentKey: true, canSaveKey: false, canSignIn: true,
+        models: [{ id: "gemini-4-neon", displayName: "Gemini 4 Neon" }],
+      },
+      {
+        client: "claude", source: "saved", state: "ready", deploymentKey: false, canSaveKey: true, canSignIn: false,
+        models: [{ id: "claude-sonnet-4-6", displayName: "Claude Sonnet", efforts: ["low", "medium", "high", "xhigh", "max"] }],
+      },
     ];
   }
   return [];
 }
 
 async function openMachineSetup(page, id) {
-  await action(page, "Add a machine").click();
+  await action(page, "Next: Machines").click();
   const row = page.locator(".machine-row").filter({ has: page.getByText(id, { exact: true }) });
   await action(row, "Open client setup").click();
   await page.getByText(id, { exact: true }).waitFor();

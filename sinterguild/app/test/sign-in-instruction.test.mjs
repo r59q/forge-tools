@@ -17,6 +17,12 @@ test("extracts Codex https verification URL and one-time code while preserving r
     verificationUrl: "https://auth.openai.com/codex/device",
     deviceCode: "A1B2C-3D4E5",
   });
+
+  const google = "Open https://accounts.google.com/o/oauth2/auth?client_id=test&redirect_uri=https%3A%2F%2Fantigravity.google%2Foauth-callback&state=st1 in your browser.";
+  assert.deepEqual(parseSignInInstruction(google), {
+    raw: google,
+    verificationUrl: "https://accounts.google.com/o/oauth2/auth?client_id=test&redirect_uri=https%3A%2F%2Fantigravity.google%2Foauth-callback&state=st1",
+  });
 });
 
 test("extracts cued fixture codes and keeps non-device Claude instructions as plain text", () => {

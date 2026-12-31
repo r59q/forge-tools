@@ -1,4 +1,3 @@
-import type { RepositoryIdentity } from "../../connection/src/repository-picker.js";
 import { knownAuthErrorMessage } from "./auth-api.js";
 import type { AuthProvider, AuthStatus, AuthUser, LinkedIdentity } from "./auth-api.js";
 import type { UserInvite } from "./auth-admin-api.js";
@@ -7,37 +6,64 @@ import type { UserInvite } from "./auth-admin-api.js";
 export interface AuthSession {
   user: AuthUser;
   providers: readonly AuthProvider[];
+  localAuthEnabled?: boolean;
 }
 
-/** Startup destination resolved from /api/auth/status and saved browser state. */
+/** Startup destination resolved from /api/auth/status and local setup state. */
 export type StartupRoute =
   | { kind: "legacy-operator" }
-  | { kind: "legacy-workspace"; repositories: readonly RepositoryIdentity[] }
-  | { kind: "bootstrap"; providers: readonly AuthProvider[]; initialError?: string }
-  | { kind: "login"; providers: readonly AuthProvider[]; initialError?: string }
-  | { kind: "authenticated"; session: AuthSession; repositories: readonly RepositoryIdentity[]; needsOnboarding: boolean };
+  | { kind: "legacy-workspace" }
+  | {
+    kind: "bootstrap";
+    providers: readonly AuthProvider[];
+    bootstrapCodeRequired: boolean;
+    localAuthEnabled: boolean;
+    initialError?: string;
+  }
+  | {
+    kind: "login";
+    providers: readonly AuthProvider[];
+    localAuthEnabled: boolean;
+    initialError?: string;
+  }
+  | { kind: "authenticated"; session: AuthSession; checkOnboarding: boolean };
 
-/** Resolve the initial application route from auth status and saved repository state. */
+/** Resolve the initial application route from auth status and browser state. */
 export function resolveStartupRoute(
   status: AuthStatus,
-  repositories: readonly RepositoryIdentity[],
+  setupComplete: boolean,
   hasChatFragment: boolean,
   authErrorCode?: string,
 ): StartupRoute {
   if (status.mode === "disabled") {
-    if (repositories.length || hasChatFragment) return { kind: "legacy-workspace", repositories };
+    if (setupComplete || hasChatFragment) return { kind: "legacy-workspace" };
     return { kind: "legacy-operator" };
   }
   if (status.authenticated && status.user) {
-    const session: AuthSession = { user: status.user, providers: status.providers };
-    const needsOnboarding = isAdmin(status.user) && !repositories.length && !hasChatFragment;
-    return { kind: "authenticated", session, repositories, needsOnboarding };
+    const session: AuthSession = {
+      user: status.user,
+      providers: status.providers,
+      localAuthEnabled: status.localAuthEnabled,
+    };
+    const checkOnboarding = isAdmin(status.user) && !hasChatFragment;
+    return { kind: "authenticated", session, checkOnboarding };
   }
   const initialError = knownAuthErrorMessage(authErrorCode);
   if (status.bootstrapRequired) {
-    return { kind: "bootstrap", providers: status.providers, initialError };
+    return {
+      kind: "bootstrap",
+      providers: status.providers,
+      bootstrapCodeRequired: status.bootstrapCodeRequired,
+      localAuthEnabled: status.localAuthEnabled,
+      initialError,
+    };
   }
-  return { kind: "login", providers: status.providers, initialError };
+  return {
+    kind: "login",
+    providers: status.providers,
+    localAuthEnabled: status.localAuthEnabled,
+    initialError,
+  };
 }
 
 /** Report whether a user holds active administrator permissions. */
@@ -79,14 +105,19 @@ export function unlinkedProviders(
   return providers.filter(provider => !linked.has(provider.id));
 }
 
-/** Format provider display labels for a user's linked identities. */
+/** Format sign-in method display labels for a user's linked identities and local password. */
 export function formatProviderLabels(
   identities: readonly LinkedIdentity[] | undefined,
   providers: readonly AuthProvider[],
+  hasLocalPassword = false,
 ): string {
-  if (!identities?.length) return "None";
   const names = new Map(providers.map(provider => [provider.id, provider.displayName]));
-  const labels = identities.map(identity => names.get(identity.providerId) ?? identity.providerId);
+  const labels: string[] = [];
+  if (hasLocalPassword) labels.push("Password");
+  for (const identity of identities ?? []) {
+    labels.push(names.get(identity.providerId) ?? identity.providerId);
+  }
+  if (!labels.length) return "None";
   return [...new Set(labels)].join(", ");
 }
 

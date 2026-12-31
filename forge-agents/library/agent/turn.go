@@ -197,7 +197,7 @@ func (m *Manager) execute(ctx, store context.Context, a Agent, prompt string, l 
 	if r := m.cfg.Credentials; r != nil {
 		env = r.Environment(a.Client, m.cfg.Env, inv.Env, launch)
 	}
-	cmd := executor.Command{Path: client.Path, Args: slices.Concat(launch.Args, inv.Args), Dir: a.Workspace.Path,
+	cmd := executor.Command{Path: client.Executable(), Args: slices.Concat(launch.Args, inv.Args), Dir: a.Workspace.Path,
 		Env: env, Stdin: []byte(prompt)}
 	r := &reader{m: m, ctx: store, agent: a, stream: &adapter.Stream{}, redactor: redact.FromEnv(env, append(launch.Secrets, token)...)}
 	return r.run(ctx, cmd, l)

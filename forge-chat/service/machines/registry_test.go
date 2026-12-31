@@ -208,3 +208,47 @@ func checkClosed(t *testing.T, conn *Connection) {
 		t.Fatal("transport was not signaled")
 	}
 }
+
+func TestDefaultMachineLifecycle(t *testing.T) {
+	dir := t.TempDir()
+	r := open(t, dir)
+	ctx := t.Context()
+
+	enabled, err := r.DefaultEnabled(ctx)
+	if err != nil || enabled {
+		t.Fatalf("fresh DefaultEnabled = %v, %v", enabled, err)
+	}
+	if err := r.Revoke(ctx, DefaultID); !errors.Is(err, ErrUnavailable) {
+		t.Fatalf("disable before enable = %v", err)
+	}
+	if _, err := r.EnableDefault(ctx, "bad\nname"); !errors.Is(err, ErrName) {
+		t.Fatalf("control char name = %v", err)
+	}
+	m, err := r.EnableDefault(ctx, "")
+	if err != nil || m.MachineId != DefaultID || m.Name != DefaultName || m.State != "configured" {
+		t.Fatalf("default name enable = %v, %v", m, err)
+	}
+	m, err = r.EnableDefault(ctx, "  Local box  ")
+	if err != nil || m.Name != "Local box" {
+		t.Fatalf("rename built-in = %v, %v", m, err)
+	}
+	if err := r.Close(); err != nil {
+		t.Fatal(err)
+	}
+	reopened := open(t, dir)
+	enabled, err = reopened.DefaultEnabled(ctx)
+	if err != nil || !enabled {
+		t.Fatalf("reopened DefaultEnabled = %v, %v", enabled, err)
+	}
+	items, err := reopened.List(ctx)
+	if err != nil || len(items) != 1 || items[0].MachineId != DefaultID || items[0].Name != "Local box" {
+		t.Fatalf("reopened List = %v, %v", items, err)
+	}
+	if err := reopened.Revoke(ctx, DefaultID); err != nil {
+		t.Fatal(err)
+	}
+	enabled, err = reopened.DefaultEnabled(ctx)
+	if err != nil || enabled {
+		t.Fatalf("disabled DefaultEnabled = %v, %v", enabled, err)
+	}
+}

@@ -25,6 +25,14 @@ service MachineService {
   rpc ListMachines(ListMachinesRequest) returns (ListMachinesResponse) {
     option (google.api.http) = {get: "/v1/machines"};
   }
+  // EnableDefaultMachine registers the deployment's built-in server as an active machine.
+  rpc EnableDefaultMachine(EnableDefaultMachineRequest) returns (EnableDefaultMachineResponse) {
+    option (google.api.http) = {
+      put: "/v1/machines/default"
+      body: "*"
+      response_body: "machine"
+    };
+  }
   // RetryMachineEnrollment replaces an unused code or an offline credential.
   rpc RetryMachineEnrollment(RetryMachineEnrollmentRequest) returns (RetryMachineEnrollmentResponse) {
     option (google.api.http) = {
@@ -72,6 +80,25 @@ message ListMachinesResponse {
   repeated Machine machines = 1;
 }
 
+// EnableDefaultMachineRequest names the deployment's built-in server.
+message EnableDefaultMachineRequest {
+  string name = 1;
+}
+
+// EnableDefaultMachineResponse returns the enabled built-in machine entry.
+message EnableDefaultMachineResponse {
+  Machine machine = 1;
+}
+
+// MachineSpecs describes hardware resources observed on a machine.
+message MachineSpecs {
+  int32 cpu_cores = 1;
+  int64 ram_bytes = 2;
+  int64 ram_available_bytes = 3;
+  bool gpu_available = 4;
+  string gpu_name = 5;
+}
+
 // Machine describes a stable identity. State is waiting, expired, offline,
 // connected or revoked for enrolled workers, or configured for the fixed upstream.
 message Machine {
@@ -81,6 +108,8 @@ message Machine {
   // Connection IDs approved for fetch-only checkout access on this machine.
   // Empty for the configured upstream or a paired machine without checkout access.
   repeated string connection_ids = 4;
+  // Hardware resources observed when the machine is reachable.
+  MachineSpecs specs = 5;
 }
 
 // RetryMachineEnrollmentRequest identifies a waiting, expired or offline machine.

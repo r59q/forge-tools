@@ -67,3 +67,20 @@ export class RepositorySelection {
       .map(({ sourceId, path }) => ({ sourceId, path }));
   }
 }
+
+/** Filter repositories by a case-insensitive whitespace-separated query over path and source ID. */
+export function filterRepositories(
+  repositories: readonly RepositoryIdentity[],
+  query: string,
+): RepositoryIdentity[] {
+  const terms = query.trim().toLowerCase().split(/\s+/).filter(Boolean);
+  if (!terms.length) {
+    return [...repositories];
+  }
+  return repositories.filter(repository => matchesRepositoryQuery(repository, terms));
+}
+
+function matchesRepositoryQuery(repository: RepositoryIdentity, terms: readonly string[]): boolean {
+  const searchable = `${repository.path} ${repository.sourceId}`.toLowerCase();
+  return terms.every(term => searchable.includes(term));
+}

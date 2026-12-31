@@ -73,7 +73,8 @@ func TestMachineManagementAuthorization(t *testing.T) {
 	machineResponse(t, h, "POST", machinesPath, create, operatorToken, &first)
 	path := machinesPath + "/" + first.MachineId
 	for _, route := range []struct{ method, path, body string }{
-		{"POST", machinesPath, create}, {"GET", machinesPath, ""}, {"POST", path + "/retry", ""}, {"DELETE", path, ""},
+		{"POST", machinesPath, create}, {"GET", machinesPath, ""}, {"PUT", machinesPath + "/default", `{"name":"Local"}`},
+		{"POST", path + "/retry", ""}, {"DELETE", path, ""},
 	} {
 		for _, bearer := range []string{"", browserToken, aliceToken, delegateToken, first.EnrollmentCode} {
 			r := accessRequest(route.method, route.path, route.body, bearer, aliceToken)
@@ -150,6 +151,16 @@ func TestMachineAPIExchangeAndRevocation(t *testing.T) {
 
 func TestChatMachineDirectory(t *testing.T) {
 	h, svc, registry := machineHandler(t, operatorToken)
+	var empty pb.ListChatMachinesResponse
+	machineResponse(t, h, "GET", "/v1/chat-machines", "", browserToken, &empty)
+	if len(empty.Machines) != 0 {
+		t.Fatalf("fresh directory included machines before setup: %v", empty.Machines)
+	}
+	var builtIn pb.Machine
+	machineResponse(t, h, "PUT", machinesPath+"/default", `{"name":"Built-in server"}`, operatorToken, &builtIn)
+	if builtIn.MachineId != "default" || builtIn.Name != "Built-in server" || builtIn.State != "configured" {
+		t.Fatalf("unexpected built-in machine: %v", &builtIn)
+	}
 	var enrollment pb.MachineEnrollment
 	machineResponse(t, h, "POST", machinesPath, `{"name":"Builder"}`, operatorToken, &enrollment)
 	var identity pb.ExchangeMachineEnrollmentResponse
@@ -157,7 +168,8 @@ func TestChatMachineDirectory(t *testing.T) {
 	for _, token := range []string{browserToken, operatorToken} {
 		var list pb.ListChatMachinesResponse
 		machineResponse(t, h, "GET", "/v1/chat-machines", "", token, &list)
-		if len(list.Machines) != 2 || list.Machines[0].MachineId != "default" || list.Machines[0].State != "configured" ||
+		if len(list.Machines) != 2 || list.Machines[0].MachineId != "default" || list.Machines[0].Name != "Built-in server" ||
+			list.Machines[0].State != "configured" ||
 			list.Machines[1].MachineId != identity.MachineId || list.Machines[1].Name != "Builder" || list.Machines[1].State != "offline" {
 			t.Fatalf("unexpected directory %v", list.Machines)
 		}
@@ -176,6 +188,11 @@ func TestChatMachineDirectory(t *testing.T) {
 	machineResponse(t, h, "GET", "/v1/chat-machines", "", browserToken, &list)
 	if len(list.Machines) != 1 || list.Machines[0].MachineId != "default" {
 		t.Fatalf("revoked worker still in directory: %v", list.Machines)
+	}
+	machineResponse(t, h, "DELETE", machinesPath+"/default", "", operatorToken, &pb.RevokeMachineResponse{})
+	machineResponse(t, h, "GET", "/v1/chat-machines", "", browserToken, &list)
+	if len(list.Machines) != 0 {
+		t.Fatalf("disabled built-in machine still in directory: %v", list.Machines)
 	}
 	for _, token := range []string{"", aliceToken, identity.MachineToken} {
 		r := accessRequest("GET", "/v1/chat-machines", "", token, aliceToken)

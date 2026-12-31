@@ -2062,8 +2062,600 @@ func (x *GetTurnOutputResponse) GetOutput() *TurnOutput {
 	return nil
 }
 
+// HostSpecs describes hardware resources available to agents on this host.
+type HostSpecs struct {
+	state             protoimpl.MessageState `protogen:"open.v1"`
+	CpuCores          int32                  `protobuf:"varint,1,opt,name=cpu_cores,json=cpuCores,proto3" json:"cpu_cores,omitempty"`
+	RamBytes          int64                  `protobuf:"varint,2,opt,name=ram_bytes,json=ramBytes,proto3" json:"ram_bytes,omitempty"`
+	RamAvailableBytes int64                  `protobuf:"varint,3,opt,name=ram_available_bytes,json=ramAvailableBytes,proto3" json:"ram_available_bytes,omitempty"`
+	GpuAvailable      bool                   `protobuf:"varint,4,opt,name=gpu_available,json=gpuAvailable,proto3" json:"gpu_available,omitempty"`
+	GpuName           string                 `protobuf:"bytes,5,opt,name=gpu_name,json=gpuName,proto3" json:"gpu_name,omitempty"`
+	unknownFields     protoimpl.UnknownFields
+	sizeCache         protoimpl.SizeCache
+}
+
+func (x *HostSpecs) Reset() {
+	*x = HostSpecs{}
+	mi := &file_forge_agents_v1_agents_proto_msgTypes[32]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *HostSpecs) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*HostSpecs) ProtoMessage() {}
+
+func (x *HostSpecs) ProtoReflect() protoreflect.Message {
+	mi := &file_forge_agents_v1_agents_proto_msgTypes[32]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use HostSpecs.ProtoReflect.Descriptor instead.
+func (*HostSpecs) Descriptor() ([]byte, []int) {
+	return file_forge_agents_v1_agents_proto_rawDescGZIP(), []int{32}
+}
+
+func (x *HostSpecs) GetCpuCores() int32 {
+	if x != nil {
+		return x.CpuCores
+	}
+	return 0
+}
+
+func (x *HostSpecs) GetRamBytes() int64 {
+	if x != nil {
+		return x.RamBytes
+	}
+	return 0
+}
+
+func (x *HostSpecs) GetRamAvailableBytes() int64 {
+	if x != nil {
+		return x.RamAvailableBytes
+	}
+	return 0
+}
+
+func (x *HostSpecs) GetGpuAvailable() bool {
+	if x != nil {
+		return x.GpuAvailable
+	}
+	return false
+}
+
+func (x *HostSpecs) GetGpuName() string {
+	if x != nil {
+		return x.GpuName
+	}
+	return ""
+}
+
+// GetHostInfoRequest asks for the host's hardware specifications.
+type GetHostInfoRequest struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *GetHostInfoRequest) Reset() {
+	*x = GetHostInfoRequest{}
+	mi := &file_forge_agents_v1_agents_proto_msgTypes[33]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *GetHostInfoRequest) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*GetHostInfoRequest) ProtoMessage() {}
+
+func (x *GetHostInfoRequest) ProtoReflect() protoreflect.Message {
+	mi := &file_forge_agents_v1_agents_proto_msgTypes[33]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use GetHostInfoRequest.ProtoReflect.Descriptor instead.
+func (*GetHostInfoRequest) Descriptor() ([]byte, []int) {
+	return file_forge_agents_v1_agents_proto_rawDescGZIP(), []int{33}
+}
+
+// GetHostInfoResponse carries the observed host specifications.
+type GetHostInfoResponse struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	Specs         *HostSpecs             `protobuf:"bytes,1,opt,name=specs,proto3" json:"specs,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *GetHostInfoResponse) Reset() {
+	*x = GetHostInfoResponse{}
+	mi := &file_forge_agents_v1_agents_proto_msgTypes[34]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *GetHostInfoResponse) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*GetHostInfoResponse) ProtoMessage() {}
+
+func (x *GetHostInfoResponse) ProtoReflect() protoreflect.Message {
+	mi := &file_forge_agents_v1_agents_proto_msgTypes[34]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use GetHostInfoResponse.ProtoReflect.Descriptor instead.
+func (*GetHostInfoResponse) Descriptor() ([]byte, []int) {
+	return file_forge_agents_v1_agents_proto_rawDescGZIP(), []int{34}
+}
+
+func (x *GetHostInfoResponse) GetSpecs() *HostSpecs {
+	if x != nil {
+		return x.Specs
+	}
+	return nil
+}
+
+// ClientCLI describes the installed version and runtime update state of one agent CLI.
+type ClientCLI struct {
+	state          protoimpl.MessageState `protogen:"open.v1"`
+	Client         string                 `protobuf:"bytes,1,opt,name=client,proto3" json:"client,omitempty"`
+	Version        string                 `protobuf:"bytes,2,opt,name=version,proto3" json:"version,omitempty"`
+	BundledVersion string                 `protobuf:"bytes,3,opt,name=bundled_version,json=bundledVersion,proto3" json:"bundled_version,omitempty"`
+	Managed        bool                   `protobuf:"varint,4,opt,name=managed,proto3" json:"managed,omitempty"`
+	Updating       bool                   `protobuf:"varint,5,opt,name=updating,proto3" json:"updating,omitempty"`
+	CanUpdate      bool                   `protobuf:"varint,6,opt,name=can_update,json=canUpdate,proto3" json:"can_update,omitempty"`
+	Error          string                 `protobuf:"bytes,7,opt,name=error,proto3" json:"error,omitempty"`
+	unknownFields  protoimpl.UnknownFields
+	sizeCache      protoimpl.SizeCache
+}
+
+func (x *ClientCLI) Reset() {
+	*x = ClientCLI{}
+	mi := &file_forge_agents_v1_agents_proto_msgTypes[35]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *ClientCLI) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*ClientCLI) ProtoMessage() {}
+
+func (x *ClientCLI) ProtoReflect() protoreflect.Message {
+	mi := &file_forge_agents_v1_agents_proto_msgTypes[35]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use ClientCLI.ProtoReflect.Descriptor instead.
+func (*ClientCLI) Descriptor() ([]byte, []int) {
+	return file_forge_agents_v1_agents_proto_rawDescGZIP(), []int{35}
+}
+
+func (x *ClientCLI) GetClient() string {
+	if x != nil {
+		return x.Client
+	}
+	return ""
+}
+
+func (x *ClientCLI) GetVersion() string {
+	if x != nil {
+		return x.Version
+	}
+	return ""
+}
+
+func (x *ClientCLI) GetBundledVersion() string {
+	if x != nil {
+		return x.BundledVersion
+	}
+	return ""
+}
+
+func (x *ClientCLI) GetManaged() bool {
+	if x != nil {
+		return x.Managed
+	}
+	return false
+}
+
+func (x *ClientCLI) GetUpdating() bool {
+	if x != nil {
+		return x.Updating
+	}
+	return false
+}
+
+func (x *ClientCLI) GetCanUpdate() bool {
+	if x != nil {
+		return x.CanUpdate
+	}
+	return false
+}
+
+func (x *ClientCLI) GetError() string {
+	if x != nil {
+		return x.Error
+	}
+	return ""
+}
+
+// ListClientCLIsRequest lists configured agent CLIs on this host.
+type ListClientCLIsRequest struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *ListClientCLIsRequest) Reset() {
+	*x = ListClientCLIsRequest{}
+	mi := &file_forge_agents_v1_agents_proto_msgTypes[36]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *ListClientCLIsRequest) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*ListClientCLIsRequest) ProtoMessage() {}
+
+func (x *ListClientCLIsRequest) ProtoReflect() protoreflect.Message {
+	mi := &file_forge_agents_v1_agents_proto_msgTypes[36]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use ListClientCLIsRequest.ProtoReflect.Descriptor instead.
+func (*ListClientCLIsRequest) Descriptor() ([]byte, []int) {
+	return file_forge_agents_v1_agents_proto_rawDescGZIP(), []int{36}
+}
+
+// ListClientCLIsResponse carries version and update status for each enabled client CLI.
+type ListClientCLIsResponse struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	Clients       []*ClientCLI           `protobuf:"bytes,1,rep,name=clients,proto3" json:"clients,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *ListClientCLIsResponse) Reset() {
+	*x = ListClientCLIsResponse{}
+	mi := &file_forge_agents_v1_agents_proto_msgTypes[37]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *ListClientCLIsResponse) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*ListClientCLIsResponse) ProtoMessage() {}
+
+func (x *ListClientCLIsResponse) ProtoReflect() protoreflect.Message {
+	mi := &file_forge_agents_v1_agents_proto_msgTypes[37]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use ListClientCLIsResponse.ProtoReflect.Descriptor instead.
+func (*ListClientCLIsResponse) Descriptor() ([]byte, []int) {
+	return file_forge_agents_v1_agents_proto_rawDescGZIP(), []int{37}
+}
+
+func (x *ListClientCLIsResponse) GetClients() []*ClientCLI {
+	if x != nil {
+		return x.Clients
+	}
+	return nil
+}
+
+// UpdateClientCLIRequest triggers an asynchronous update for the selected agent CLI.
+type UpdateClientCLIRequest struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	Client        string                 `protobuf:"bytes,1,opt,name=client,proto3" json:"client,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *UpdateClientCLIRequest) Reset() {
+	*x = UpdateClientCLIRequest{}
+	mi := &file_forge_agents_v1_agents_proto_msgTypes[38]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *UpdateClientCLIRequest) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*UpdateClientCLIRequest) ProtoMessage() {}
+
+func (x *UpdateClientCLIRequest) ProtoReflect() protoreflect.Message {
+	mi := &file_forge_agents_v1_agents_proto_msgTypes[38]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use UpdateClientCLIRequest.ProtoReflect.Descriptor instead.
+func (*UpdateClientCLIRequest) Descriptor() ([]byte, []int) {
+	return file_forge_agents_v1_agents_proto_rawDescGZIP(), []int{38}
+}
+
+func (x *UpdateClientCLIRequest) GetClient() string {
+	if x != nil {
+		return x.Client
+	}
+	return ""
+}
+
+// UpdateClientCLIResponse carries the client's updated CLI status.
+type UpdateClientCLIResponse struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	Cli           *ClientCLI             `protobuf:"bytes,1,opt,name=cli,proto3" json:"cli,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *UpdateClientCLIResponse) Reset() {
+	*x = UpdateClientCLIResponse{}
+	mi := &file_forge_agents_v1_agents_proto_msgTypes[39]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *UpdateClientCLIResponse) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*UpdateClientCLIResponse) ProtoMessage() {}
+
+func (x *UpdateClientCLIResponse) ProtoReflect() protoreflect.Message {
+	mi := &file_forge_agents_v1_agents_proto_msgTypes[39]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use UpdateClientCLIResponse.ProtoReflect.Descriptor instead.
+func (*UpdateClientCLIResponse) Descriptor() ([]byte, []int) {
+	return file_forge_agents_v1_agents_proto_rawDescGZIP(), []int{39}
+}
+
+func (x *UpdateClientCLIResponse) GetCli() *ClientCLI {
+	if x != nil {
+		return x.Cli
+	}
+	return nil
+}
+
+// ResetClientCLIRequest reverts the selected agent CLI to its image-bundled binary.
+type ResetClientCLIRequest struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	Client        string                 `protobuf:"bytes,1,opt,name=client,proto3" json:"client,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *ResetClientCLIRequest) Reset() {
+	*x = ResetClientCLIRequest{}
+	mi := &file_forge_agents_v1_agents_proto_msgTypes[40]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *ResetClientCLIRequest) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*ResetClientCLIRequest) ProtoMessage() {}
+
+func (x *ResetClientCLIRequest) ProtoReflect() protoreflect.Message {
+	mi := &file_forge_agents_v1_agents_proto_msgTypes[40]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use ResetClientCLIRequest.ProtoReflect.Descriptor instead.
+func (*ResetClientCLIRequest) Descriptor() ([]byte, []int) {
+	return file_forge_agents_v1_agents_proto_rawDescGZIP(), []int{40}
+}
+
+func (x *ResetClientCLIRequest) GetClient() string {
+	if x != nil {
+		return x.Client
+	}
+	return ""
+}
+
+// ResetClientCLIResponse carries the client's reverted CLI status.
+type ResetClientCLIResponse struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	Cli           *ClientCLI             `protobuf:"bytes,1,opt,name=cli,proto3" json:"cli,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *ResetClientCLIResponse) Reset() {
+	*x = ResetClientCLIResponse{}
+	mi := &file_forge_agents_v1_agents_proto_msgTypes[41]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *ResetClientCLIResponse) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*ResetClientCLIResponse) ProtoMessage() {}
+
+func (x *ResetClientCLIResponse) ProtoReflect() protoreflect.Message {
+	mi := &file_forge_agents_v1_agents_proto_msgTypes[41]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use ResetClientCLIResponse.ProtoReflect.Descriptor instead.
+func (*ResetClientCLIResponse) Descriptor() ([]byte, []int) {
+	return file_forge_agents_v1_agents_proto_rawDescGZIP(), []int{41}
+}
+
+func (x *ResetClientCLIResponse) GetCli() *ClientCLI {
+	if x != nil {
+		return x.Cli
+	}
+	return nil
+}
+
+// ClientModelInfo describes one model a configured client can run.
+type ClientModelInfo struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	Id            string                 `protobuf:"bytes,1,opt,name=id,proto3" json:"id,omitempty"`
+	DisplayName   string                 `protobuf:"bytes,2,opt,name=display_name,json=displayName,proto3" json:"display_name,omitempty"`
+	Description   string                 `protobuf:"bytes,3,opt,name=description,proto3" json:"description,omitempty"`
+	Efforts       []string               `protobuf:"bytes,4,rep,name=efforts,proto3" json:"efforts,omitempty"`
+	DefaultEffort string                 `protobuf:"bytes,5,opt,name=default_effort,json=defaultEffort,proto3" json:"default_effort,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *ClientModelInfo) Reset() {
+	*x = ClientModelInfo{}
+	mi := &file_forge_agents_v1_agents_proto_msgTypes[42]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *ClientModelInfo) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*ClientModelInfo) ProtoMessage() {}
+
+func (x *ClientModelInfo) ProtoReflect() protoreflect.Message {
+	mi := &file_forge_agents_v1_agents_proto_msgTypes[42]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use ClientModelInfo.ProtoReflect.Descriptor instead.
+func (*ClientModelInfo) Descriptor() ([]byte, []int) {
+	return file_forge_agents_v1_agents_proto_rawDescGZIP(), []int{42}
+}
+
+func (x *ClientModelInfo) GetId() string {
+	if x != nil {
+		return x.Id
+	}
+	return ""
+}
+
+func (x *ClientModelInfo) GetDisplayName() string {
+	if x != nil {
+		return x.DisplayName
+	}
+	return ""
+}
+
+func (x *ClientModelInfo) GetDescription() string {
+	if x != nil {
+		return x.Description
+	}
+	return ""
+}
+
+func (x *ClientModelInfo) GetEfforts() []string {
+	if x != nil {
+		return x.Efforts
+	}
+	return nil
+}
+
+func (x *ClientModelInfo) GetDefaultEffort() string {
+	if x != nil {
+		return x.DefaultEffort
+	}
+	return ""
+}
+
 // ClientStatus describes one enabled client. Source is environment, saved or account.
 // State is ready, needs_setup or needs_attention. DeploymentKey indicates presence.
+// Models lists available models discovered from the client when ready.
 type ClientStatus struct {
 	state         protoimpl.MessageState `protogen:"open.v1"`
 	Client        string                 `protobuf:"bytes,1,opt,name=client,proto3" json:"client,omitempty"`
@@ -2072,13 +2664,14 @@ type ClientStatus struct {
 	DeploymentKey bool                   `protobuf:"varint,4,opt,name=deployment_key,json=deploymentKey,proto3" json:"deployment_key,omitempty"`
 	CanSaveKey    bool                   `protobuf:"varint,5,opt,name=can_save_key,json=canSaveKey,proto3" json:"can_save_key,omitempty"`
 	CanSignIn     bool                   `protobuf:"varint,6,opt,name=can_sign_in,json=canSignIn,proto3" json:"can_sign_in,omitempty"`
+	Models        []*ClientModelInfo     `protobuf:"bytes,7,rep,name=models,proto3" json:"models,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
 
 func (x *ClientStatus) Reset() {
 	*x = ClientStatus{}
-	mi := &file_forge_agents_v1_agents_proto_msgTypes[32]
+	mi := &file_forge_agents_v1_agents_proto_msgTypes[43]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -2090,7 +2683,7 @@ func (x *ClientStatus) String() string {
 func (*ClientStatus) ProtoMessage() {}
 
 func (x *ClientStatus) ProtoReflect() protoreflect.Message {
-	mi := &file_forge_agents_v1_agents_proto_msgTypes[32]
+	mi := &file_forge_agents_v1_agents_proto_msgTypes[43]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -2103,7 +2696,7 @@ func (x *ClientStatus) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ClientStatus.ProtoReflect.Descriptor instead.
 func (*ClientStatus) Descriptor() ([]byte, []int) {
-	return file_forge_agents_v1_agents_proto_rawDescGZIP(), []int{32}
+	return file_forge_agents_v1_agents_proto_rawDescGZIP(), []int{43}
 }
 
 func (x *ClientStatus) GetClient() string {
@@ -2148,19 +2741,27 @@ func (x *ClientStatus) GetCanSignIn() bool {
 	return false
 }
 
+func (x *ClientStatus) GetModels() []*ClientModelInfo {
+	if x != nil {
+		return x.Models
+	}
+	return nil
+}
+
 // SignInProgress reports pending, completed, cancelled, expired or denied.
-// Only a pending flow may include a provider-approved instruction.
+// Only a pending flow may include a provider-approved instruction and input prompt flag.
 type SignInProgress struct {
 	state         protoimpl.MessageState `protogen:"open.v1"`
 	Phase         string                 `protobuf:"bytes,1,opt,name=phase,proto3" json:"phase,omitempty"`
 	Instruction   *string                `protobuf:"bytes,2,opt,name=instruction,proto3,oneof" json:"instruction,omitempty"`
+	AcceptsInput  bool                   `protobuf:"varint,3,opt,name=accepts_input,json=acceptsInput,proto3" json:"accepts_input,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
 
 func (x *SignInProgress) Reset() {
 	*x = SignInProgress{}
-	mi := &file_forge_agents_v1_agents_proto_msgTypes[33]
+	mi := &file_forge_agents_v1_agents_proto_msgTypes[44]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -2172,7 +2773,7 @@ func (x *SignInProgress) String() string {
 func (*SignInProgress) ProtoMessage() {}
 
 func (x *SignInProgress) ProtoReflect() protoreflect.Message {
-	mi := &file_forge_agents_v1_agents_proto_msgTypes[33]
+	mi := &file_forge_agents_v1_agents_proto_msgTypes[44]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -2185,7 +2786,7 @@ func (x *SignInProgress) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use SignInProgress.ProtoReflect.Descriptor instead.
 func (*SignInProgress) Descriptor() ([]byte, []int) {
-	return file_forge_agents_v1_agents_proto_rawDescGZIP(), []int{33}
+	return file_forge_agents_v1_agents_proto_rawDescGZIP(), []int{44}
 }
 
 func (x *SignInProgress) GetPhase() string {
@@ -2202,6 +2803,13 @@ func (x *SignInProgress) GetInstruction() string {
 	return ""
 }
 
+func (x *SignInProgress) GetAcceptsInput() bool {
+	if x != nil {
+		return x.AcceptsInput
+	}
+	return false
+}
+
 // ListClientsRequest lists enabled clients and readiness for the selected scope.
 type ListClientsRequest struct {
 	state protoimpl.MessageState `protogen:"open.v1"`
@@ -2213,7 +2821,7 @@ type ListClientsRequest struct {
 
 func (x *ListClientsRequest) Reset() {
 	*x = ListClientsRequest{}
-	mi := &file_forge_agents_v1_agents_proto_msgTypes[34]
+	mi := &file_forge_agents_v1_agents_proto_msgTypes[45]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -2225,7 +2833,7 @@ func (x *ListClientsRequest) String() string {
 func (*ListClientsRequest) ProtoMessage() {}
 
 func (x *ListClientsRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_forge_agents_v1_agents_proto_msgTypes[34]
+	mi := &file_forge_agents_v1_agents_proto_msgTypes[45]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -2238,7 +2846,7 @@ func (x *ListClientsRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ListClientsRequest.ProtoReflect.Descriptor instead.
 func (*ListClientsRequest) Descriptor() ([]byte, []int) {
-	return file_forge_agents_v1_agents_proto_rawDescGZIP(), []int{34}
+	return file_forge_agents_v1_agents_proto_rawDescGZIP(), []int{45}
 }
 
 func (x *ListClientsRequest) GetSource() string {
@@ -2258,7 +2866,7 @@ type ListClientsResponse struct {
 
 func (x *ListClientsResponse) Reset() {
 	*x = ListClientsResponse{}
-	mi := &file_forge_agents_v1_agents_proto_msgTypes[35]
+	mi := &file_forge_agents_v1_agents_proto_msgTypes[46]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -2270,7 +2878,7 @@ func (x *ListClientsResponse) String() string {
 func (*ListClientsResponse) ProtoMessage() {}
 
 func (x *ListClientsResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_forge_agents_v1_agents_proto_msgTypes[35]
+	mi := &file_forge_agents_v1_agents_proto_msgTypes[46]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -2283,7 +2891,7 @@ func (x *ListClientsResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ListClientsResponse.ProtoReflect.Descriptor instead.
 func (*ListClientsResponse) Descriptor() ([]byte, []int) {
-	return file_forge_agents_v1_agents_proto_rawDescGZIP(), []int{35}
+	return file_forge_agents_v1_agents_proto_rawDescGZIP(), []int{46}
 }
 
 func (x *ListClientsResponse) GetClients() []*ClientStatus {
@@ -2304,7 +2912,7 @@ type VerifyKeyRequest struct {
 
 func (x *VerifyKeyRequest) Reset() {
 	*x = VerifyKeyRequest{}
-	mi := &file_forge_agents_v1_agents_proto_msgTypes[36]
+	mi := &file_forge_agents_v1_agents_proto_msgTypes[47]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -2316,7 +2924,7 @@ func (x *VerifyKeyRequest) String() string {
 func (*VerifyKeyRequest) ProtoMessage() {}
 
 func (x *VerifyKeyRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_forge_agents_v1_agents_proto_msgTypes[36]
+	mi := &file_forge_agents_v1_agents_proto_msgTypes[47]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -2329,7 +2937,7 @@ func (x *VerifyKeyRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use VerifyKeyRequest.ProtoReflect.Descriptor instead.
 func (*VerifyKeyRequest) Descriptor() ([]byte, []int) {
-	return file_forge_agents_v1_agents_proto_rawDescGZIP(), []int{36}
+	return file_forge_agents_v1_agents_proto_rawDescGZIP(), []int{47}
 }
 
 func (x *VerifyKeyRequest) GetClient() string {
@@ -2355,7 +2963,7 @@ type VerifyKeyResponse struct {
 
 func (x *VerifyKeyResponse) Reset() {
 	*x = VerifyKeyResponse{}
-	mi := &file_forge_agents_v1_agents_proto_msgTypes[37]
+	mi := &file_forge_agents_v1_agents_proto_msgTypes[48]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -2367,7 +2975,7 @@ func (x *VerifyKeyResponse) String() string {
 func (*VerifyKeyResponse) ProtoMessage() {}
 
 func (x *VerifyKeyResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_forge_agents_v1_agents_proto_msgTypes[37]
+	mi := &file_forge_agents_v1_agents_proto_msgTypes[48]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -2380,7 +2988,7 @@ func (x *VerifyKeyResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use VerifyKeyResponse.ProtoReflect.Descriptor instead.
 func (*VerifyKeyResponse) Descriptor() ([]byte, []int) {
-	return file_forge_agents_v1_agents_proto_rawDescGZIP(), []int{37}
+	return file_forge_agents_v1_agents_proto_rawDescGZIP(), []int{48}
 }
 
 // SaveKeyRequest verifies and replaces the shared API key.
@@ -2394,7 +3002,7 @@ type SaveKeyRequest struct {
 
 func (x *SaveKeyRequest) Reset() {
 	*x = SaveKeyRequest{}
-	mi := &file_forge_agents_v1_agents_proto_msgTypes[38]
+	mi := &file_forge_agents_v1_agents_proto_msgTypes[49]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -2406,7 +3014,7 @@ func (x *SaveKeyRequest) String() string {
 func (*SaveKeyRequest) ProtoMessage() {}
 
 func (x *SaveKeyRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_forge_agents_v1_agents_proto_msgTypes[38]
+	mi := &file_forge_agents_v1_agents_proto_msgTypes[49]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -2419,7 +3027,7 @@ func (x *SaveKeyRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use SaveKeyRequest.ProtoReflect.Descriptor instead.
 func (*SaveKeyRequest) Descriptor() ([]byte, []int) {
-	return file_forge_agents_v1_agents_proto_rawDescGZIP(), []int{38}
+	return file_forge_agents_v1_agents_proto_rawDescGZIP(), []int{49}
 }
 
 func (x *SaveKeyRequest) GetClient() string {
@@ -2445,7 +3053,7 @@ type SaveKeyResponse struct {
 
 func (x *SaveKeyResponse) Reset() {
 	*x = SaveKeyResponse{}
-	mi := &file_forge_agents_v1_agents_proto_msgTypes[39]
+	mi := &file_forge_agents_v1_agents_proto_msgTypes[50]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -2457,7 +3065,7 @@ func (x *SaveKeyResponse) String() string {
 func (*SaveKeyResponse) ProtoMessage() {}
 
 func (x *SaveKeyResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_forge_agents_v1_agents_proto_msgTypes[39]
+	mi := &file_forge_agents_v1_agents_proto_msgTypes[50]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -2470,7 +3078,7 @@ func (x *SaveKeyResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use SaveKeyResponse.ProtoReflect.Descriptor instead.
 func (*SaveKeyResponse) Descriptor() ([]byte, []int) {
-	return file_forge_agents_v1_agents_proto_rawDescGZIP(), []int{39}
+	return file_forge_agents_v1_agents_proto_rawDescGZIP(), []int{50}
 }
 
 // RemoveKeyRequest removes the saved API key.
@@ -2483,7 +3091,7 @@ type RemoveKeyRequest struct {
 
 func (x *RemoveKeyRequest) Reset() {
 	*x = RemoveKeyRequest{}
-	mi := &file_forge_agents_v1_agents_proto_msgTypes[40]
+	mi := &file_forge_agents_v1_agents_proto_msgTypes[51]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -2495,7 +3103,7 @@ func (x *RemoveKeyRequest) String() string {
 func (*RemoveKeyRequest) ProtoMessage() {}
 
 func (x *RemoveKeyRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_forge_agents_v1_agents_proto_msgTypes[40]
+	mi := &file_forge_agents_v1_agents_proto_msgTypes[51]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -2508,7 +3116,7 @@ func (x *RemoveKeyRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use RemoveKeyRequest.ProtoReflect.Descriptor instead.
 func (*RemoveKeyRequest) Descriptor() ([]byte, []int) {
-	return file_forge_agents_v1_agents_proto_rawDescGZIP(), []int{40}
+	return file_forge_agents_v1_agents_proto_rawDescGZIP(), []int{51}
 }
 
 func (x *RemoveKeyRequest) GetClient() string {
@@ -2527,7 +3135,7 @@ type RemoveKeyResponse struct {
 
 func (x *RemoveKeyResponse) Reset() {
 	*x = RemoveKeyResponse{}
-	mi := &file_forge_agents_v1_agents_proto_msgTypes[41]
+	mi := &file_forge_agents_v1_agents_proto_msgTypes[52]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -2539,7 +3147,7 @@ func (x *RemoveKeyResponse) String() string {
 func (*RemoveKeyResponse) ProtoMessage() {}
 
 func (x *RemoveKeyResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_forge_agents_v1_agents_proto_msgTypes[41]
+	mi := &file_forge_agents_v1_agents_proto_msgTypes[52]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -2552,7 +3160,7 @@ func (x *RemoveKeyResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use RemoveKeyResponse.ProtoReflect.Descriptor instead.
 func (*RemoveKeyResponse) Descriptor() ([]byte, []int) {
-	return file_forge_agents_v1_agents_proto_rawDescGZIP(), []int{41}
+	return file_forge_agents_v1_agents_proto_rawDescGZIP(), []int{52}
 }
 
 // SelectKeySourceRequest sets the shared source for future agents to saved or environment.
@@ -2566,7 +3174,7 @@ type SelectKeySourceRequest struct {
 
 func (x *SelectKeySourceRequest) Reset() {
 	*x = SelectKeySourceRequest{}
-	mi := &file_forge_agents_v1_agents_proto_msgTypes[42]
+	mi := &file_forge_agents_v1_agents_proto_msgTypes[53]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -2578,7 +3186,7 @@ func (x *SelectKeySourceRequest) String() string {
 func (*SelectKeySourceRequest) ProtoMessage() {}
 
 func (x *SelectKeySourceRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_forge_agents_v1_agents_proto_msgTypes[42]
+	mi := &file_forge_agents_v1_agents_proto_msgTypes[53]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -2591,7 +3199,7 @@ func (x *SelectKeySourceRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use SelectKeySourceRequest.ProtoReflect.Descriptor instead.
 func (*SelectKeySourceRequest) Descriptor() ([]byte, []int) {
-	return file_forge_agents_v1_agents_proto_rawDescGZIP(), []int{42}
+	return file_forge_agents_v1_agents_proto_rawDescGZIP(), []int{53}
 }
 
 func (x *SelectKeySourceRequest) GetClient() string {
@@ -2617,7 +3225,7 @@ type SelectKeySourceResponse struct {
 
 func (x *SelectKeySourceResponse) Reset() {
 	*x = SelectKeySourceResponse{}
-	mi := &file_forge_agents_v1_agents_proto_msgTypes[43]
+	mi := &file_forge_agents_v1_agents_proto_msgTypes[54]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -2629,7 +3237,7 @@ func (x *SelectKeySourceResponse) String() string {
 func (*SelectKeySourceResponse) ProtoMessage() {}
 
 func (x *SelectKeySourceResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_forge_agents_v1_agents_proto_msgTypes[43]
+	mi := &file_forge_agents_v1_agents_proto_msgTypes[54]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -2642,7 +3250,7 @@ func (x *SelectKeySourceResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use SelectKeySourceResponse.ProtoReflect.Descriptor instead.
 func (*SelectKeySourceResponse) Descriptor() ([]byte, []int) {
-	return file_forge_agents_v1_agents_proto_rawDescGZIP(), []int{43}
+	return file_forge_agents_v1_agents_proto_rawDescGZIP(), []int{54}
 }
 
 // StartSignInRequest starts native sign-in for the verified subscriber.
@@ -2655,7 +3263,7 @@ type StartSignInRequest struct {
 
 func (x *StartSignInRequest) Reset() {
 	*x = StartSignInRequest{}
-	mi := &file_forge_agents_v1_agents_proto_msgTypes[44]
+	mi := &file_forge_agents_v1_agents_proto_msgTypes[55]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -2667,7 +3275,7 @@ func (x *StartSignInRequest) String() string {
 func (*StartSignInRequest) ProtoMessage() {}
 
 func (x *StartSignInRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_forge_agents_v1_agents_proto_msgTypes[44]
+	mi := &file_forge_agents_v1_agents_proto_msgTypes[55]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -2680,7 +3288,7 @@ func (x *StartSignInRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use StartSignInRequest.ProtoReflect.Descriptor instead.
 func (*StartSignInRequest) Descriptor() ([]byte, []int) {
-	return file_forge_agents_v1_agents_proto_rawDescGZIP(), []int{44}
+	return file_forge_agents_v1_agents_proto_rawDescGZIP(), []int{55}
 }
 
 func (x *StartSignInRequest) GetClient() string {
@@ -2700,7 +3308,7 @@ type StartSignInResponse struct {
 
 func (x *StartSignInResponse) Reset() {
 	*x = StartSignInResponse{}
-	mi := &file_forge_agents_v1_agents_proto_msgTypes[45]
+	mi := &file_forge_agents_v1_agents_proto_msgTypes[56]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -2712,7 +3320,7 @@ func (x *StartSignInResponse) String() string {
 func (*StartSignInResponse) ProtoMessage() {}
 
 func (x *StartSignInResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_forge_agents_v1_agents_proto_msgTypes[45]
+	mi := &file_forge_agents_v1_agents_proto_msgTypes[56]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -2725,10 +3333,108 @@ func (x *StartSignInResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use StartSignInResponse.ProtoReflect.Descriptor instead.
 func (*StartSignInResponse) Descriptor() ([]byte, []int) {
-	return file_forge_agents_v1_agents_proto_rawDescGZIP(), []int{45}
+	return file_forge_agents_v1_agents_proto_rawDescGZIP(), []int{56}
 }
 
 func (x *StartSignInResponse) GetProgress() *SignInProgress {
+	if x != nil {
+		return x.Progress
+	}
+	return nil
+}
+
+// CompleteSignInRequest submits a user-pasted code or callback URL for a pending sign-in.
+type CompleteSignInRequest struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	Client        string                 `protobuf:"bytes,1,opt,name=client,proto3" json:"client,omitempty"`
+	Input         string                 `protobuf:"bytes,2,opt,name=input,proto3" json:"input,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *CompleteSignInRequest) Reset() {
+	*x = CompleteSignInRequest{}
+	mi := &file_forge_agents_v1_agents_proto_msgTypes[57]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *CompleteSignInRequest) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*CompleteSignInRequest) ProtoMessage() {}
+
+func (x *CompleteSignInRequest) ProtoReflect() protoreflect.Message {
+	mi := &file_forge_agents_v1_agents_proto_msgTypes[57]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use CompleteSignInRequest.ProtoReflect.Descriptor instead.
+func (*CompleteSignInRequest) Descriptor() ([]byte, []int) {
+	return file_forge_agents_v1_agents_proto_rawDescGZIP(), []int{57}
+}
+
+func (x *CompleteSignInRequest) GetClient() string {
+	if x != nil {
+		return x.Client
+	}
+	return ""
+}
+
+func (x *CompleteSignInRequest) GetInput() string {
+	if x != nil {
+		return x.Input
+	}
+	return ""
+}
+
+// CompleteSignInResponse carries progress for the initiating subscriber.
+type CompleteSignInResponse struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	Progress      *SignInProgress        `protobuf:"bytes,1,opt,name=progress,proto3" json:"progress,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *CompleteSignInResponse) Reset() {
+	*x = CompleteSignInResponse{}
+	mi := &file_forge_agents_v1_agents_proto_msgTypes[58]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *CompleteSignInResponse) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*CompleteSignInResponse) ProtoMessage() {}
+
+func (x *CompleteSignInResponse) ProtoReflect() protoreflect.Message {
+	mi := &file_forge_agents_v1_agents_proto_msgTypes[58]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use CompleteSignInResponse.ProtoReflect.Descriptor instead.
+func (*CompleteSignInResponse) Descriptor() ([]byte, []int) {
+	return file_forge_agents_v1_agents_proto_rawDescGZIP(), []int{58}
+}
+
+func (x *CompleteSignInResponse) GetProgress() *SignInProgress {
 	if x != nil {
 		return x.Progress
 	}
@@ -2745,7 +3451,7 @@ type GetSignInRequest struct {
 
 func (x *GetSignInRequest) Reset() {
 	*x = GetSignInRequest{}
-	mi := &file_forge_agents_v1_agents_proto_msgTypes[46]
+	mi := &file_forge_agents_v1_agents_proto_msgTypes[59]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -2757,7 +3463,7 @@ func (x *GetSignInRequest) String() string {
 func (*GetSignInRequest) ProtoMessage() {}
 
 func (x *GetSignInRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_forge_agents_v1_agents_proto_msgTypes[46]
+	mi := &file_forge_agents_v1_agents_proto_msgTypes[59]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -2770,7 +3476,7 @@ func (x *GetSignInRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use GetSignInRequest.ProtoReflect.Descriptor instead.
 func (*GetSignInRequest) Descriptor() ([]byte, []int) {
-	return file_forge_agents_v1_agents_proto_rawDescGZIP(), []int{46}
+	return file_forge_agents_v1_agents_proto_rawDescGZIP(), []int{59}
 }
 
 func (x *GetSignInRequest) GetClient() string {
@@ -2790,7 +3496,7 @@ type GetSignInResponse struct {
 
 func (x *GetSignInResponse) Reset() {
 	*x = GetSignInResponse{}
-	mi := &file_forge_agents_v1_agents_proto_msgTypes[47]
+	mi := &file_forge_agents_v1_agents_proto_msgTypes[60]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -2802,7 +3508,7 @@ func (x *GetSignInResponse) String() string {
 func (*GetSignInResponse) ProtoMessage() {}
 
 func (x *GetSignInResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_forge_agents_v1_agents_proto_msgTypes[47]
+	mi := &file_forge_agents_v1_agents_proto_msgTypes[60]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -2815,7 +3521,7 @@ func (x *GetSignInResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use GetSignInResponse.ProtoReflect.Descriptor instead.
 func (*GetSignInResponse) Descriptor() ([]byte, []int) {
-	return file_forge_agents_v1_agents_proto_rawDescGZIP(), []int{47}
+	return file_forge_agents_v1_agents_proto_rawDescGZIP(), []int{60}
 }
 
 func (x *GetSignInResponse) GetProgress() *SignInProgress {
@@ -2835,7 +3541,7 @@ type CancelSignInRequest struct {
 
 func (x *CancelSignInRequest) Reset() {
 	*x = CancelSignInRequest{}
-	mi := &file_forge_agents_v1_agents_proto_msgTypes[48]
+	mi := &file_forge_agents_v1_agents_proto_msgTypes[61]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -2847,7 +3553,7 @@ func (x *CancelSignInRequest) String() string {
 func (*CancelSignInRequest) ProtoMessage() {}
 
 func (x *CancelSignInRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_forge_agents_v1_agents_proto_msgTypes[48]
+	mi := &file_forge_agents_v1_agents_proto_msgTypes[61]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -2860,7 +3566,7 @@ func (x *CancelSignInRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use CancelSignInRequest.ProtoReflect.Descriptor instead.
 func (*CancelSignInRequest) Descriptor() ([]byte, []int) {
-	return file_forge_agents_v1_agents_proto_rawDescGZIP(), []int{48}
+	return file_forge_agents_v1_agents_proto_rawDescGZIP(), []int{61}
 }
 
 func (x *CancelSignInRequest) GetClient() string {
@@ -2880,7 +3586,7 @@ type CancelSignInResponse struct {
 
 func (x *CancelSignInResponse) Reset() {
 	*x = CancelSignInResponse{}
-	mi := &file_forge_agents_v1_agents_proto_msgTypes[49]
+	mi := &file_forge_agents_v1_agents_proto_msgTypes[62]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -2892,7 +3598,7 @@ func (x *CancelSignInResponse) String() string {
 func (*CancelSignInResponse) ProtoMessage() {}
 
 func (x *CancelSignInResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_forge_agents_v1_agents_proto_msgTypes[49]
+	mi := &file_forge_agents_v1_agents_proto_msgTypes[62]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -2905,7 +3611,7 @@ func (x *CancelSignInResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use CancelSignInResponse.ProtoReflect.Descriptor instead.
 func (*CancelSignInResponse) Descriptor() ([]byte, []int) {
-	return file_forge_agents_v1_agents_proto_rawDescGZIP(), []int{49}
+	return file_forge_agents_v1_agents_proto_rawDescGZIP(), []int{62}
 }
 
 func (x *CancelSignInResponse) GetProgress() *SignInProgress {
@@ -2925,7 +3631,7 @@ type SignOutRequest struct {
 
 func (x *SignOutRequest) Reset() {
 	*x = SignOutRequest{}
-	mi := &file_forge_agents_v1_agents_proto_msgTypes[50]
+	mi := &file_forge_agents_v1_agents_proto_msgTypes[63]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -2937,7 +3643,7 @@ func (x *SignOutRequest) String() string {
 func (*SignOutRequest) ProtoMessage() {}
 
 func (x *SignOutRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_forge_agents_v1_agents_proto_msgTypes[50]
+	mi := &file_forge_agents_v1_agents_proto_msgTypes[63]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -2950,7 +3656,7 @@ func (x *SignOutRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use SignOutRequest.ProtoReflect.Descriptor instead.
 func (*SignOutRequest) Descriptor() ([]byte, []int) {
-	return file_forge_agents_v1_agents_proto_rawDescGZIP(), []int{50}
+	return file_forge_agents_v1_agents_proto_rawDescGZIP(), []int{63}
 }
 
 func (x *SignOutRequest) GetClient() string {
@@ -2970,7 +3676,7 @@ type SignOutResponse struct {
 
 func (x *SignOutResponse) Reset() {
 	*x = SignOutResponse{}
-	mi := &file_forge_agents_v1_agents_proto_msgTypes[51]
+	mi := &file_forge_agents_v1_agents_proto_msgTypes[64]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -2982,7 +3688,7 @@ func (x *SignOutResponse) String() string {
 func (*SignOutResponse) ProtoMessage() {}
 
 func (x *SignOutResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_forge_agents_v1_agents_proto_msgTypes[51]
+	mi := &file_forge_agents_v1_agents_proto_msgTypes[64]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -2995,7 +3701,7 @@ func (x *SignOutResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use SignOutResponse.ProtoReflect.Descriptor instead.
 func (*SignOutResponse) Descriptor() ([]byte, []int) {
-	return file_forge_agents_v1_agents_proto_rawDescGZIP(), []int{51}
+	return file_forge_agents_v1_agents_proto_rawDescGZIP(), []int{64}
 }
 
 func (x *SignOutResponse) GetProgress() *SignInProgress {
@@ -3161,7 +3867,42 @@ const file_forge_agents_v1_agents_proto_rawDesc = "" +
 	"\x02id\x18\x01 \x01(\tR\x02id\x12\x12\n" +
 	"\x04turn\x18\x02 \x01(\x05R\x04turn\"L\n" +
 	"\x15GetTurnOutputResponse\x123\n" +
-	"\x06output\x18\x01 \x01(\v2\x1b.forge.agents.v1.TurnOutputR\x06output\"\xbd\x01\n" +
+	"\x06output\x18\x01 \x01(\v2\x1b.forge.agents.v1.TurnOutputR\x06output\"\xb5\x01\n" +
+	"\tHostSpecs\x12\x1b\n" +
+	"\tcpu_cores\x18\x01 \x01(\x05R\bcpuCores\x12\x1b\n" +
+	"\tram_bytes\x18\x02 \x01(\x03R\bramBytes\x12.\n" +
+	"\x13ram_available_bytes\x18\x03 \x01(\x03R\x11ramAvailableBytes\x12#\n" +
+	"\rgpu_available\x18\x04 \x01(\bR\fgpuAvailable\x12\x19\n" +
+	"\bgpu_name\x18\x05 \x01(\tR\agpuName\"\x14\n" +
+	"\x12GetHostInfoRequest\"G\n" +
+	"\x13GetHostInfoResponse\x120\n" +
+	"\x05specs\x18\x01 \x01(\v2\x1a.forge.agents.v1.HostSpecsR\x05specs\"\xd1\x01\n" +
+	"\tClientCLI\x12\x16\n" +
+	"\x06client\x18\x01 \x01(\tR\x06client\x12\x18\n" +
+	"\aversion\x18\x02 \x01(\tR\aversion\x12'\n" +
+	"\x0fbundled_version\x18\x03 \x01(\tR\x0ebundledVersion\x12\x18\n" +
+	"\amanaged\x18\x04 \x01(\bR\amanaged\x12\x1a\n" +
+	"\bupdating\x18\x05 \x01(\bR\bupdating\x12\x1d\n" +
+	"\n" +
+	"can_update\x18\x06 \x01(\bR\tcanUpdate\x12\x14\n" +
+	"\x05error\x18\a \x01(\tR\x05error\"\x17\n" +
+	"\x15ListClientCLIsRequest\"N\n" +
+	"\x16ListClientCLIsResponse\x124\n" +
+	"\aclients\x18\x01 \x03(\v2\x1a.forge.agents.v1.ClientCLIR\aclients\"0\n" +
+	"\x16UpdateClientCLIRequest\x12\x16\n" +
+	"\x06client\x18\x01 \x01(\tR\x06client\"G\n" +
+	"\x17UpdateClientCLIResponse\x12,\n" +
+	"\x03cli\x18\x01 \x01(\v2\x1a.forge.agents.v1.ClientCLIR\x03cli\"/\n" +
+	"\x15ResetClientCLIRequest\x12\x16\n" +
+	"\x06client\x18\x01 \x01(\tR\x06client\"F\n" +
+	"\x16ResetClientCLIResponse\x12,\n" +
+	"\x03cli\x18\x01 \x01(\v2\x1a.forge.agents.v1.ClientCLIR\x03cli\"\xa7\x01\n" +
+	"\x0fClientModelInfo\x12\x0e\n" +
+	"\x02id\x18\x01 \x01(\tR\x02id\x12!\n" +
+	"\fdisplay_name\x18\x02 \x01(\tR\vdisplayName\x12 \n" +
+	"\vdescription\x18\x03 \x01(\tR\vdescription\x12\x18\n" +
+	"\aefforts\x18\x04 \x03(\tR\aefforts\x12%\n" +
+	"\x0edefault_effort\x18\x05 \x01(\tR\rdefaultEffort\"\xf7\x01\n" +
 	"\fClientStatus\x12\x16\n" +
 	"\x06client\x18\x01 \x01(\tR\x06client\x12\x16\n" +
 	"\x06source\x18\x02 \x01(\tR\x06source\x12\x14\n" +
@@ -3169,10 +3910,12 @@ const file_forge_agents_v1_agents_proto_rawDesc = "" +
 	"\x0edeployment_key\x18\x04 \x01(\bR\rdeploymentKey\x12 \n" +
 	"\fcan_save_key\x18\x05 \x01(\bR\n" +
 	"canSaveKey\x12\x1e\n" +
-	"\vcan_sign_in\x18\x06 \x01(\bR\tcanSignIn\"]\n" +
+	"\vcan_sign_in\x18\x06 \x01(\bR\tcanSignIn\x128\n" +
+	"\x06models\x18\a \x03(\v2 .forge.agents.v1.ClientModelInfoR\x06models\"\x82\x01\n" +
 	"\x0eSignInProgress\x12\x14\n" +
 	"\x05phase\x18\x01 \x01(\tR\x05phase\x12%\n" +
-	"\vinstruction\x18\x02 \x01(\tH\x00R\vinstruction\x88\x01\x01B\x0e\n" +
+	"\vinstruction\x18\x02 \x01(\tH\x00R\vinstruction\x88\x01\x01\x12#\n" +
+	"\raccepts_input\x18\x03 \x01(\bR\facceptsInputB\x0e\n" +
 	"\f_instruction\",\n" +
 	"\x12ListClientsRequest\x12\x16\n" +
 	"\x06source\x18\x01 \x01(\tR\x06source\"N\n" +
@@ -3196,6 +3939,11 @@ const file_forge_agents_v1_agents_proto_rawDesc = "" +
 	"\x12StartSignInRequest\x12\x16\n" +
 	"\x06client\x18\x01 \x01(\tR\x06client\"R\n" +
 	"\x13StartSignInResponse\x12;\n" +
+	"\bprogress\x18\x01 \x01(\v2\x1f.forge.agents.v1.SignInProgressR\bprogress\"E\n" +
+	"\x15CompleteSignInRequest\x12\x16\n" +
+	"\x06client\x18\x01 \x01(\tR\x06client\x12\x14\n" +
+	"\x05input\x18\x02 \x01(\tR\x05input\"U\n" +
+	"\x16CompleteSignInResponse\x12;\n" +
 	"\bprogress\x18\x01 \x01(\v2\x1f.forge.agents.v1.SignInProgressR\bprogress\"*\n" +
 	"\x10GetSignInRequest\x12\x16\n" +
 	"\x06client\x18\x01 \x01(\tR\x06client\"P\n" +
@@ -3208,14 +3956,20 @@ const file_forge_agents_v1_agents_proto_rawDesc = "" +
 	"\x0eSignOutRequest\x12\x16\n" +
 	"\x06client\x18\x01 \x01(\tR\x06client\"N\n" +
 	"\x0fSignOutResponse\x12;\n" +
-	"\bprogress\x18\x01 \x01(\v2\x1f.forge.agents.v1.SignInProgressR\bprogress2\xfb\x13\n" +
-	"\rAgentsService\x12m\n" +
+	"\bprogress\x18\x01 \x01(\v2\x1f.forge.agents.v1.SignInProgressR\bprogress2\x8e\x19\n" +
+	"\rAgentsService\x12j\n" +
+	"\vGetHostInfo\x12#.forge.agents.v1.GetHostInfoRequest\x1a$.forge.agents.v1.GetHostInfoResponse\"\x10\x82\xd3\xe4\x93\x02\n" +
+	"\x12\b/v1/host\x12r\n" +
+	"\x0eListClientCLIs\x12&.forge.agents.v1.ListClientCLIsRequest\x1a'.forge.agents.v1.ListClientCLIsResponse\"\x0f\x82\xd3\xe4\x93\x02\t\x12\a/v1/cli\x12\x8d\x01\n" +
+	"\x0fUpdateClientCLI\x12'.forge.agents.v1.UpdateClientCLIRequest\x1a(.forge.agents.v1.UpdateClientCLIResponse\"'\x82\xd3\xe4\x93\x02!:\x01*b\x03cli\"\x17/v1/cli/{client}/update\x12\x80\x01\n" +
+	"\x0eResetClientCLI\x12&.forge.agents.v1.ResetClientCLIRequest\x1a'.forge.agents.v1.ResetClientCLIResponse\"\x1d\x82\xd3\xe4\x93\x02\x17b\x03cli*\x10/v1/cli/{client}\x12m\n" +
 	"\vListClients\x12#.forge.agents.v1.ListClientsRequest\x1a$.forge.agents.v1.ListClientsResponse\"\x13\x82\xd3\xe4\x93\x02\r\x12\v/v1/clients\x12~\n" +
 	"\tVerifyKey\x12!.forge.agents.v1.VerifyKeyRequest\x1a\".forge.agents.v1.VerifyKeyResponse\"*\x82\xd3\xe4\x93\x02$:\x01*\"\x1f/v1/clients/{client}/key/verify\x12q\n" +
 	"\aSaveKey\x12\x1f.forge.agents.v1.SaveKeyRequest\x1a .forge.agents.v1.SaveKeyResponse\"#\x82\xd3\xe4\x93\x02\x1d:\x01*\x1a\x18/v1/clients/{client}/key\x12t\n" +
 	"\tRemoveKey\x12!.forge.agents.v1.RemoveKeyRequest\x1a\".forge.agents.v1.RemoveKeyResponse\" \x82\xd3\xe4\x93\x02\x1a*\x18/v1/clients/{client}/key\x12\x8c\x01\n" +
 	"\x0fSelectKeySource\x12'.forge.agents.v1.SelectKeySourceRequest\x1a(.forge.agents.v1.SelectKeySourceResponse\"&\x82\xd3\xe4\x93\x02 :\x01*\x1a\x1b/v1/clients/{client}/source\x12\x91\x01\n" +
-	"\vStartSignIn\x12#.forge.agents.v1.StartSignInRequest\x1a$.forge.agents.v1.StartSignInResponse\"7\x82\xd3\xe4\x93\x021:\x01*b\bprogress\"\"/v1/clients/{client}/sign-in/start\x12\x82\x01\n" +
+	"\vStartSignIn\x12#.forge.agents.v1.StartSignInRequest\x1a$.forge.agents.v1.StartSignInResponse\"7\x82\xd3\xe4\x93\x021:\x01*b\bprogress\"\"/v1/clients/{client}/sign-in/start\x12\x9d\x01\n" +
+	"\x0eCompleteSignIn\x12&.forge.agents.v1.CompleteSignInRequest\x1a'.forge.agents.v1.CompleteSignInResponse\":\x82\xd3\xe4\x93\x024:\x01*b\bprogress\"%/v1/clients/{client}/sign-in/complete\x12\x82\x01\n" +
 	"\tGetSignIn\x12!.forge.agents.v1.GetSignInRequest\x1a\".forge.agents.v1.GetSignInResponse\".\x82\xd3\xe4\x93\x02(b\bprogress\x12\x1c/v1/clients/{client}/sign-in\x12\x95\x01\n" +
 	"\fCancelSignIn\x12$.forge.agents.v1.CancelSignInRequest\x1a%.forge.agents.v1.CancelSignInResponse\"8\x82\xd3\xe4\x93\x022:\x01*b\bprogress\"#/v1/clients/{client}/sign-in/cancel\x12\x88\x01\n" +
 	"\aSignOut\x12\x1f.forge.agents.v1.SignOutRequest\x1a .forge.agents.v1.SignOutResponse\":\x82\xd3\xe4\x93\x024:\x01*b\bprogress\"%/v1/clients/{client}/sign-in/sign-out\x12v\n" +
@@ -3248,7 +4002,7 @@ func file_forge_agents_v1_agents_proto_rawDescGZIP() []byte {
 	return file_forge_agents_v1_agents_proto_rawDescData
 }
 
-var file_forge_agents_v1_agents_proto_msgTypes = make([]protoimpl.MessageInfo, 52)
+var file_forge_agents_v1_agents_proto_msgTypes = make([]protoimpl.MessageInfo, 65)
 var file_forge_agents_v1_agents_proto_goTypes = []any{
 	(*Repository)(nil),              // 0: forge.agents.v1.Repository
 	(*WorkspaceSpec)(nil),           // 1: forge.agents.v1.WorkspaceSpec
@@ -3282,40 +4036,53 @@ var file_forge_agents_v1_agents_proto_goTypes = []any{
 	(*StreamEventsResponse)(nil),    // 29: forge.agents.v1.StreamEventsResponse
 	(*GetTurnOutputRequest)(nil),    // 30: forge.agents.v1.GetTurnOutputRequest
 	(*GetTurnOutputResponse)(nil),   // 31: forge.agents.v1.GetTurnOutputResponse
-	(*ClientStatus)(nil),            // 32: forge.agents.v1.ClientStatus
-	(*SignInProgress)(nil),          // 33: forge.agents.v1.SignInProgress
-	(*ListClientsRequest)(nil),      // 34: forge.agents.v1.ListClientsRequest
-	(*ListClientsResponse)(nil),     // 35: forge.agents.v1.ListClientsResponse
-	(*VerifyKeyRequest)(nil),        // 36: forge.agents.v1.VerifyKeyRequest
-	(*VerifyKeyResponse)(nil),       // 37: forge.agents.v1.VerifyKeyResponse
-	(*SaveKeyRequest)(nil),          // 38: forge.agents.v1.SaveKeyRequest
-	(*SaveKeyResponse)(nil),         // 39: forge.agents.v1.SaveKeyResponse
-	(*RemoveKeyRequest)(nil),        // 40: forge.agents.v1.RemoveKeyRequest
-	(*RemoveKeyResponse)(nil),       // 41: forge.agents.v1.RemoveKeyResponse
-	(*SelectKeySourceRequest)(nil),  // 42: forge.agents.v1.SelectKeySourceRequest
-	(*SelectKeySourceResponse)(nil), // 43: forge.agents.v1.SelectKeySourceResponse
-	(*StartSignInRequest)(nil),      // 44: forge.agents.v1.StartSignInRequest
-	(*StartSignInResponse)(nil),     // 45: forge.agents.v1.StartSignInResponse
-	(*GetSignInRequest)(nil),        // 46: forge.agents.v1.GetSignInRequest
-	(*GetSignInResponse)(nil),       // 47: forge.agents.v1.GetSignInResponse
-	(*CancelSignInRequest)(nil),     // 48: forge.agents.v1.CancelSignInRequest
-	(*CancelSignInResponse)(nil),    // 49: forge.agents.v1.CancelSignInResponse
-	(*SignOutRequest)(nil),          // 50: forge.agents.v1.SignOutRequest
-	(*SignOutResponse)(nil),         // 51: forge.agents.v1.SignOutResponse
-	(*durationpb.Duration)(nil),     // 52: google.protobuf.Duration
-	(*timestamppb.Timestamp)(nil),   // 53: google.protobuf.Timestamp
+	(*HostSpecs)(nil),               // 32: forge.agents.v1.HostSpecs
+	(*GetHostInfoRequest)(nil),      // 33: forge.agents.v1.GetHostInfoRequest
+	(*GetHostInfoResponse)(nil),     // 34: forge.agents.v1.GetHostInfoResponse
+	(*ClientCLI)(nil),               // 35: forge.agents.v1.ClientCLI
+	(*ListClientCLIsRequest)(nil),   // 36: forge.agents.v1.ListClientCLIsRequest
+	(*ListClientCLIsResponse)(nil),  // 37: forge.agents.v1.ListClientCLIsResponse
+	(*UpdateClientCLIRequest)(nil),  // 38: forge.agents.v1.UpdateClientCLIRequest
+	(*UpdateClientCLIResponse)(nil), // 39: forge.agents.v1.UpdateClientCLIResponse
+	(*ResetClientCLIRequest)(nil),   // 40: forge.agents.v1.ResetClientCLIRequest
+	(*ResetClientCLIResponse)(nil),  // 41: forge.agents.v1.ResetClientCLIResponse
+	(*ClientModelInfo)(nil),         // 42: forge.agents.v1.ClientModelInfo
+	(*ClientStatus)(nil),            // 43: forge.agents.v1.ClientStatus
+	(*SignInProgress)(nil),          // 44: forge.agents.v1.SignInProgress
+	(*ListClientsRequest)(nil),      // 45: forge.agents.v1.ListClientsRequest
+	(*ListClientsResponse)(nil),     // 46: forge.agents.v1.ListClientsResponse
+	(*VerifyKeyRequest)(nil),        // 47: forge.agents.v1.VerifyKeyRequest
+	(*VerifyKeyResponse)(nil),       // 48: forge.agents.v1.VerifyKeyResponse
+	(*SaveKeyRequest)(nil),          // 49: forge.agents.v1.SaveKeyRequest
+	(*SaveKeyResponse)(nil),         // 50: forge.agents.v1.SaveKeyResponse
+	(*RemoveKeyRequest)(nil),        // 51: forge.agents.v1.RemoveKeyRequest
+	(*RemoveKeyResponse)(nil),       // 52: forge.agents.v1.RemoveKeyResponse
+	(*SelectKeySourceRequest)(nil),  // 53: forge.agents.v1.SelectKeySourceRequest
+	(*SelectKeySourceResponse)(nil), // 54: forge.agents.v1.SelectKeySourceResponse
+	(*StartSignInRequest)(nil),      // 55: forge.agents.v1.StartSignInRequest
+	(*StartSignInResponse)(nil),     // 56: forge.agents.v1.StartSignInResponse
+	(*CompleteSignInRequest)(nil),   // 57: forge.agents.v1.CompleteSignInRequest
+	(*CompleteSignInResponse)(nil),  // 58: forge.agents.v1.CompleteSignInResponse
+	(*GetSignInRequest)(nil),        // 59: forge.agents.v1.GetSignInRequest
+	(*GetSignInResponse)(nil),       // 60: forge.agents.v1.GetSignInResponse
+	(*CancelSignInRequest)(nil),     // 61: forge.agents.v1.CancelSignInRequest
+	(*CancelSignInResponse)(nil),    // 62: forge.agents.v1.CancelSignInResponse
+	(*SignOutRequest)(nil),          // 63: forge.agents.v1.SignOutRequest
+	(*SignOutResponse)(nil),         // 64: forge.agents.v1.SignOutResponse
+	(*durationpb.Duration)(nil),     // 65: google.protobuf.Duration
+	(*timestamppb.Timestamp)(nil),   // 66: google.protobuf.Timestamp
 }
 var file_forge_agents_v1_agents_proto_depIdxs = []int32{
 	0,  // 0: forge.agents.v1.WorkspaceSpec.repository:type_name -> forge.agents.v1.Repository
 	0,  // 1: forge.agents.v1.Workspace.repository:type_name -> forge.agents.v1.Repository
 	4,  // 2: forge.agents.v1.Policy.allowed_models:type_name -> forge.agents.v1.ClientModel
-	52, // 3: forge.agents.v1.Limits.turn_timeout:type_name -> google.protobuf.Duration
+	65, // 3: forge.agents.v1.Limits.turn_timeout:type_name -> google.protobuf.Duration
 	2,  // 4: forge.agents.v1.Agent.workspace:type_name -> forge.agents.v1.Workspace
 	3,  // 5: forge.agents.v1.Agent.policy:type_name -> forge.agents.v1.Policy
 	5,  // 6: forge.agents.v1.Agent.limits:type_name -> forge.agents.v1.Limits
-	53, // 7: forge.agents.v1.Agent.created_at:type_name -> google.protobuf.Timestamp
-	53, // 8: forge.agents.v1.Agent.updated_at:type_name -> google.protobuf.Timestamp
-	53, // 9: forge.agents.v1.Event.time:type_name -> google.protobuf.Timestamp
+	66, // 7: forge.agents.v1.Agent.created_at:type_name -> google.protobuf.Timestamp
+	66, // 8: forge.agents.v1.Agent.updated_at:type_name -> google.protobuf.Timestamp
+	66, // 9: forge.agents.v1.Event.time:type_name -> google.protobuf.Timestamp
 	7,  // 10: forge.agents.v1.Event.usage:type_name -> forge.agents.v1.Usage
 	1,  // 11: forge.agents.v1.CreateAgentRequest.workspace:type_name -> forge.agents.v1.WorkspaceSpec
 	3,  // 12: forge.agents.v1.CreateAgentRequest.policy:type_name -> forge.agents.v1.Policy
@@ -3331,56 +4098,72 @@ var file_forge_agents_v1_agents_proto_depIdxs = []int32{
 	8,  // 22: forge.agents.v1.ListEventsResponse.events:type_name -> forge.agents.v1.Event
 	8,  // 23: forge.agents.v1.StreamEventsResponse.event:type_name -> forge.agents.v1.Event
 	9,  // 24: forge.agents.v1.GetTurnOutputResponse.output:type_name -> forge.agents.v1.TurnOutput
-	32, // 25: forge.agents.v1.ListClientsResponse.clients:type_name -> forge.agents.v1.ClientStatus
-	33, // 26: forge.agents.v1.StartSignInResponse.progress:type_name -> forge.agents.v1.SignInProgress
-	33, // 27: forge.agents.v1.GetSignInResponse.progress:type_name -> forge.agents.v1.SignInProgress
-	33, // 28: forge.agents.v1.CancelSignInResponse.progress:type_name -> forge.agents.v1.SignInProgress
-	33, // 29: forge.agents.v1.SignOutResponse.progress:type_name -> forge.agents.v1.SignInProgress
-	34, // 30: forge.agents.v1.AgentsService.ListClients:input_type -> forge.agents.v1.ListClientsRequest
-	36, // 31: forge.agents.v1.AgentsService.VerifyKey:input_type -> forge.agents.v1.VerifyKeyRequest
-	38, // 32: forge.agents.v1.AgentsService.SaveKey:input_type -> forge.agents.v1.SaveKeyRequest
-	40, // 33: forge.agents.v1.AgentsService.RemoveKey:input_type -> forge.agents.v1.RemoveKeyRequest
-	42, // 34: forge.agents.v1.AgentsService.SelectKeySource:input_type -> forge.agents.v1.SelectKeySourceRequest
-	44, // 35: forge.agents.v1.AgentsService.StartSignIn:input_type -> forge.agents.v1.StartSignInRequest
-	46, // 36: forge.agents.v1.AgentsService.GetSignIn:input_type -> forge.agents.v1.GetSignInRequest
-	48, // 37: forge.agents.v1.AgentsService.CancelSignIn:input_type -> forge.agents.v1.CancelSignInRequest
-	50, // 38: forge.agents.v1.AgentsService.SignOut:input_type -> forge.agents.v1.SignOutRequest
-	10, // 39: forge.agents.v1.AgentsService.CreateAgent:input_type -> forge.agents.v1.CreateAgentRequest
-	12, // 40: forge.agents.v1.AgentsService.GetAgent:input_type -> forge.agents.v1.GetAgentRequest
-	14, // 41: forge.agents.v1.AgentsService.ListAgents:input_type -> forge.agents.v1.ListAgentsRequest
-	16, // 42: forge.agents.v1.AgentsService.SendMessage:input_type -> forge.agents.v1.SendMessageRequest
-	18, // 43: forge.agents.v1.AgentsService.AnswerInput:input_type -> forge.agents.v1.AnswerInputRequest
-	20, // 44: forge.agents.v1.AgentsService.CancelTurn:input_type -> forge.agents.v1.CancelTurnRequest
-	22, // 45: forge.agents.v1.AgentsService.StopAgent:input_type -> forge.agents.v1.StopAgentRequest
-	24, // 46: forge.agents.v1.AgentsService.DeleteAgent:input_type -> forge.agents.v1.DeleteAgentRequest
-	26, // 47: forge.agents.v1.AgentsService.ListEvents:input_type -> forge.agents.v1.ListEventsRequest
-	28, // 48: forge.agents.v1.AgentsService.StreamEvents:input_type -> forge.agents.v1.StreamEventsRequest
-	30, // 49: forge.agents.v1.AgentsService.GetTurnOutput:input_type -> forge.agents.v1.GetTurnOutputRequest
-	35, // 50: forge.agents.v1.AgentsService.ListClients:output_type -> forge.agents.v1.ListClientsResponse
-	37, // 51: forge.agents.v1.AgentsService.VerifyKey:output_type -> forge.agents.v1.VerifyKeyResponse
-	39, // 52: forge.agents.v1.AgentsService.SaveKey:output_type -> forge.agents.v1.SaveKeyResponse
-	41, // 53: forge.agents.v1.AgentsService.RemoveKey:output_type -> forge.agents.v1.RemoveKeyResponse
-	43, // 54: forge.agents.v1.AgentsService.SelectKeySource:output_type -> forge.agents.v1.SelectKeySourceResponse
-	45, // 55: forge.agents.v1.AgentsService.StartSignIn:output_type -> forge.agents.v1.StartSignInResponse
-	47, // 56: forge.agents.v1.AgentsService.GetSignIn:output_type -> forge.agents.v1.GetSignInResponse
-	49, // 57: forge.agents.v1.AgentsService.CancelSignIn:output_type -> forge.agents.v1.CancelSignInResponse
-	51, // 58: forge.agents.v1.AgentsService.SignOut:output_type -> forge.agents.v1.SignOutResponse
-	11, // 59: forge.agents.v1.AgentsService.CreateAgent:output_type -> forge.agents.v1.CreateAgentResponse
-	13, // 60: forge.agents.v1.AgentsService.GetAgent:output_type -> forge.agents.v1.GetAgentResponse
-	15, // 61: forge.agents.v1.AgentsService.ListAgents:output_type -> forge.agents.v1.ListAgentsResponse
-	17, // 62: forge.agents.v1.AgentsService.SendMessage:output_type -> forge.agents.v1.SendMessageResponse
-	19, // 63: forge.agents.v1.AgentsService.AnswerInput:output_type -> forge.agents.v1.AnswerInputResponse
-	21, // 64: forge.agents.v1.AgentsService.CancelTurn:output_type -> forge.agents.v1.CancelTurnResponse
-	23, // 65: forge.agents.v1.AgentsService.StopAgent:output_type -> forge.agents.v1.StopAgentResponse
-	25, // 66: forge.agents.v1.AgentsService.DeleteAgent:output_type -> forge.agents.v1.DeleteAgentResponse
-	27, // 67: forge.agents.v1.AgentsService.ListEvents:output_type -> forge.agents.v1.ListEventsResponse
-	29, // 68: forge.agents.v1.AgentsService.StreamEvents:output_type -> forge.agents.v1.StreamEventsResponse
-	31, // 69: forge.agents.v1.AgentsService.GetTurnOutput:output_type -> forge.agents.v1.GetTurnOutputResponse
-	50, // [50:70] is the sub-list for method output_type
-	30, // [30:50] is the sub-list for method input_type
-	30, // [30:30] is the sub-list for extension type_name
-	30, // [30:30] is the sub-list for extension extendee
-	0,  // [0:30] is the sub-list for field type_name
+	32, // 25: forge.agents.v1.GetHostInfoResponse.specs:type_name -> forge.agents.v1.HostSpecs
+	35, // 26: forge.agents.v1.ListClientCLIsResponse.clients:type_name -> forge.agents.v1.ClientCLI
+	35, // 27: forge.agents.v1.UpdateClientCLIResponse.cli:type_name -> forge.agents.v1.ClientCLI
+	35, // 28: forge.agents.v1.ResetClientCLIResponse.cli:type_name -> forge.agents.v1.ClientCLI
+	42, // 29: forge.agents.v1.ClientStatus.models:type_name -> forge.agents.v1.ClientModelInfo
+	43, // 30: forge.agents.v1.ListClientsResponse.clients:type_name -> forge.agents.v1.ClientStatus
+	44, // 31: forge.agents.v1.StartSignInResponse.progress:type_name -> forge.agents.v1.SignInProgress
+	44, // 32: forge.agents.v1.CompleteSignInResponse.progress:type_name -> forge.agents.v1.SignInProgress
+	44, // 33: forge.agents.v1.GetSignInResponse.progress:type_name -> forge.agents.v1.SignInProgress
+	44, // 34: forge.agents.v1.CancelSignInResponse.progress:type_name -> forge.agents.v1.SignInProgress
+	44, // 35: forge.agents.v1.SignOutResponse.progress:type_name -> forge.agents.v1.SignInProgress
+	33, // 36: forge.agents.v1.AgentsService.GetHostInfo:input_type -> forge.agents.v1.GetHostInfoRequest
+	36, // 37: forge.agents.v1.AgentsService.ListClientCLIs:input_type -> forge.agents.v1.ListClientCLIsRequest
+	38, // 38: forge.agents.v1.AgentsService.UpdateClientCLI:input_type -> forge.agents.v1.UpdateClientCLIRequest
+	40, // 39: forge.agents.v1.AgentsService.ResetClientCLI:input_type -> forge.agents.v1.ResetClientCLIRequest
+	45, // 40: forge.agents.v1.AgentsService.ListClients:input_type -> forge.agents.v1.ListClientsRequest
+	47, // 41: forge.agents.v1.AgentsService.VerifyKey:input_type -> forge.agents.v1.VerifyKeyRequest
+	49, // 42: forge.agents.v1.AgentsService.SaveKey:input_type -> forge.agents.v1.SaveKeyRequest
+	51, // 43: forge.agents.v1.AgentsService.RemoveKey:input_type -> forge.agents.v1.RemoveKeyRequest
+	53, // 44: forge.agents.v1.AgentsService.SelectKeySource:input_type -> forge.agents.v1.SelectKeySourceRequest
+	55, // 45: forge.agents.v1.AgentsService.StartSignIn:input_type -> forge.agents.v1.StartSignInRequest
+	57, // 46: forge.agents.v1.AgentsService.CompleteSignIn:input_type -> forge.agents.v1.CompleteSignInRequest
+	59, // 47: forge.agents.v1.AgentsService.GetSignIn:input_type -> forge.agents.v1.GetSignInRequest
+	61, // 48: forge.agents.v1.AgentsService.CancelSignIn:input_type -> forge.agents.v1.CancelSignInRequest
+	63, // 49: forge.agents.v1.AgentsService.SignOut:input_type -> forge.agents.v1.SignOutRequest
+	10, // 50: forge.agents.v1.AgentsService.CreateAgent:input_type -> forge.agents.v1.CreateAgentRequest
+	12, // 51: forge.agents.v1.AgentsService.GetAgent:input_type -> forge.agents.v1.GetAgentRequest
+	14, // 52: forge.agents.v1.AgentsService.ListAgents:input_type -> forge.agents.v1.ListAgentsRequest
+	16, // 53: forge.agents.v1.AgentsService.SendMessage:input_type -> forge.agents.v1.SendMessageRequest
+	18, // 54: forge.agents.v1.AgentsService.AnswerInput:input_type -> forge.agents.v1.AnswerInputRequest
+	20, // 55: forge.agents.v1.AgentsService.CancelTurn:input_type -> forge.agents.v1.CancelTurnRequest
+	22, // 56: forge.agents.v1.AgentsService.StopAgent:input_type -> forge.agents.v1.StopAgentRequest
+	24, // 57: forge.agents.v1.AgentsService.DeleteAgent:input_type -> forge.agents.v1.DeleteAgentRequest
+	26, // 58: forge.agents.v1.AgentsService.ListEvents:input_type -> forge.agents.v1.ListEventsRequest
+	28, // 59: forge.agents.v1.AgentsService.StreamEvents:input_type -> forge.agents.v1.StreamEventsRequest
+	30, // 60: forge.agents.v1.AgentsService.GetTurnOutput:input_type -> forge.agents.v1.GetTurnOutputRequest
+	34, // 61: forge.agents.v1.AgentsService.GetHostInfo:output_type -> forge.agents.v1.GetHostInfoResponse
+	37, // 62: forge.agents.v1.AgentsService.ListClientCLIs:output_type -> forge.agents.v1.ListClientCLIsResponse
+	39, // 63: forge.agents.v1.AgentsService.UpdateClientCLI:output_type -> forge.agents.v1.UpdateClientCLIResponse
+	41, // 64: forge.agents.v1.AgentsService.ResetClientCLI:output_type -> forge.agents.v1.ResetClientCLIResponse
+	46, // 65: forge.agents.v1.AgentsService.ListClients:output_type -> forge.agents.v1.ListClientsResponse
+	48, // 66: forge.agents.v1.AgentsService.VerifyKey:output_type -> forge.agents.v1.VerifyKeyResponse
+	50, // 67: forge.agents.v1.AgentsService.SaveKey:output_type -> forge.agents.v1.SaveKeyResponse
+	52, // 68: forge.agents.v1.AgentsService.RemoveKey:output_type -> forge.agents.v1.RemoveKeyResponse
+	54, // 69: forge.agents.v1.AgentsService.SelectKeySource:output_type -> forge.agents.v1.SelectKeySourceResponse
+	56, // 70: forge.agents.v1.AgentsService.StartSignIn:output_type -> forge.agents.v1.StartSignInResponse
+	58, // 71: forge.agents.v1.AgentsService.CompleteSignIn:output_type -> forge.agents.v1.CompleteSignInResponse
+	60, // 72: forge.agents.v1.AgentsService.GetSignIn:output_type -> forge.agents.v1.GetSignInResponse
+	62, // 73: forge.agents.v1.AgentsService.CancelSignIn:output_type -> forge.agents.v1.CancelSignInResponse
+	64, // 74: forge.agents.v1.AgentsService.SignOut:output_type -> forge.agents.v1.SignOutResponse
+	11, // 75: forge.agents.v1.AgentsService.CreateAgent:output_type -> forge.agents.v1.CreateAgentResponse
+	13, // 76: forge.agents.v1.AgentsService.GetAgent:output_type -> forge.agents.v1.GetAgentResponse
+	15, // 77: forge.agents.v1.AgentsService.ListAgents:output_type -> forge.agents.v1.ListAgentsResponse
+	17, // 78: forge.agents.v1.AgentsService.SendMessage:output_type -> forge.agents.v1.SendMessageResponse
+	19, // 79: forge.agents.v1.AgentsService.AnswerInput:output_type -> forge.agents.v1.AnswerInputResponse
+	21, // 80: forge.agents.v1.AgentsService.CancelTurn:output_type -> forge.agents.v1.CancelTurnResponse
+	23, // 81: forge.agents.v1.AgentsService.StopAgent:output_type -> forge.agents.v1.StopAgentResponse
+	25, // 82: forge.agents.v1.AgentsService.DeleteAgent:output_type -> forge.agents.v1.DeleteAgentResponse
+	27, // 83: forge.agents.v1.AgentsService.ListEvents:output_type -> forge.agents.v1.ListEventsResponse
+	29, // 84: forge.agents.v1.AgentsService.StreamEvents:output_type -> forge.agents.v1.StreamEventsResponse
+	31, // 85: forge.agents.v1.AgentsService.GetTurnOutput:output_type -> forge.agents.v1.GetTurnOutputResponse
+	61, // [61:86] is the sub-list for method output_type
+	36, // [36:61] is the sub-list for method input_type
+	36, // [36:36] is the sub-list for extension type_name
+	36, // [36:36] is the sub-list for extension extendee
+	0,  // [0:36] is the sub-list for field type_name
 }
 
 func init() { file_forge_agents_v1_agents_proto_init() }
@@ -3389,14 +4172,14 @@ func file_forge_agents_v1_agents_proto_init() {
 		return
 	}
 	file_forge_agents_v1_agents_proto_msgTypes[14].OneofWrappers = []any{}
-	file_forge_agents_v1_agents_proto_msgTypes[33].OneofWrappers = []any{}
+	file_forge_agents_v1_agents_proto_msgTypes[44].OneofWrappers = []any{}
 	type x struct{}
 	out := protoimpl.TypeBuilder{
 		File: protoimpl.DescBuilder{
 			GoPackagePath: reflect.TypeOf(x{}).PkgPath(),
 			RawDescriptor: unsafe.Slice(unsafe.StringData(file_forge_agents_v1_agents_proto_rawDesc), len(file_forge_agents_v1_agents_proto_rawDesc)),
 			NumEnums:      0,
-			NumMessages:   52,
+			NumMessages:   65,
 			NumExtensions: 0,
 			NumServices:   1,
 		},

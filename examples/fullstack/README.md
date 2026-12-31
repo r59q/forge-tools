@@ -27,19 +27,21 @@ It needs Docker Compose and `openssl`. Run all commands from this folder.
 docker compose up --build -d
 ```
 
-Open SinterGuild at `http://127.0.0.1:8098/`. Enter the
-`FORGE_MANAGEMENT_TOKEN` from `.env`, connect a forge using an access token
-with repository access, and confirm the repositories you want to use.
-In **Set up agent clients**, verify and save an API key for your chosen
-[agent client](#agents). Select **Continue to chat sign-in**, enter the
-separate `FORGE_CHAT_TOKEN`, then choose the client, billing method and
-repository in **New chat**.
+Open SinterGuild at `http://127.0.0.1:8098/`. Complete the four-step setup
+wizard:
 
-SinterGuild saves the selected repositories in the browser profile. On later
-visits, enter the chat token to go straight to chat. Open **Set up agent
-clients** from chat sign-in or chat and enter the management operator token
-to update credentials. Select **Back to chats** when ready. Keep the same
-URL and browser profile to reuse the repository selection.
+1. **Admin account:** Create the first administrator username and password (no
+   management or chat service tokens required).
+2. **Forge connections:** Connect a forge using an access token with repository
+   access.
+3. **Machines:** Enable the built-in server or pair an external Docker machine.
+4. **AI providers:** Verify and save an API key or connect a subscription for
+   your chosen [agent client](#agents), then choose **Open SinterGuild**.
+
+On later visits, sign in with your username and password (or configured OIDC /
+GitHub provider). Administrators can invite additional users under **Users &
+access**. Existing bearer-token workflows remain available when
+`SINTERGUILD_USERS_URL` is unset.
 
 For development, [scripts/fullstack.sh](../../scripts/fullstack.sh) does the
 same from anywhere: `start`, `stop`, or `clear` to also delete all data.
@@ -381,13 +383,14 @@ or both providers in `.env`, then run `docker compose up -d users`:
 
 When zero users exist in `users-data`:
 
-1. To pre-configure the bootstrap code, set `FORGE_USERS_BOOTSTRAP_CODE` in
-   `.env` before starting `users`; the service hashes it and never logs it.
-2. Otherwise, `users` generates a one-time bootstrap code at startup and logs it
-   once to stderr. Read it with `docker compose logs users`.
-3. Open `http://127.0.0.1:8098/`, submit the bootstrap code, and complete sign-in
-   with a configured provider to create the first `admin` account. Bootstrap
-   then closes permanently and registration stays invite/allowlist-only.
+1. First-run admin creation is open by default so you can create the initial
+   `admin` username and password directly in Step 1 of the SinterGuild setup
+   wizard at `http://127.0.0.1:8098/`.
+2. To gate first-run bootstrap with a secret, set `FORGE_USERS_BOOTSTRAP_CODE`
+   in `.env` before starting `users`; the service hashes it and never logs it.
+3. Once the initial `admin` account is created (locally or via an external
+   provider), bootstrap closes permanently and registration stays
+   invite/allowlist-only.
 
 See the [forge-users service README](../../forge-users/service/README.md) for
 the full API and configuration reference.

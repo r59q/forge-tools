@@ -52,8 +52,11 @@ test("fields, actions and feedback use accessible names and states", async () =>
     (elements, ids) => ids.map(id => elements.find(element => element.id === id)?.textContent), descriptionIds,
   );
   assert.deepEqual(descriptions, ["Use a short name.", "Name is required."]);
-  const focus = await field.evaluate(input => getComputedStyle(input).outline);
-  assert.equal(focus, "rgb(22, 123, 96) solid 2px");
+  const focus = await field.evaluate(input => {
+    const style = getComputedStyle(input);
+    return { color: style.outlineColor, style: style.outlineStyle, width: style.outlineWidth };
+  });
+  assert.deepEqual(focus, { color: "rgb(65, 98, 124)", style: "solid", width: "2px" });
   assert.equal(await page.getByRole("textbox", { name: "Locked name" }).isDisabled(), true);
 
   const region = page.getByRole("combobox", { name: "Region" });
@@ -125,6 +128,44 @@ test("menu skips disabled items, activates by keyboard and restores focus", asyn
   await page.keyboard.press("Escape");
   await menu.waitFor({ state: "hidden" });
   await assertFocused(trigger);
+});
+
+test("popover anchors to its trigger, fits the mobile viewport and restores focus on escape", async () => {
+  await page.goto(url);
+  const trigger = page.getByRole("button", { name: "Open popover" });
+  await trigger.focus();
+  await page.keyboard.press("Enter");
+  const content = page.locator('[data-slot="popover-content"]');
+  await content.waitFor();
+  await content.getByText("Popover panel content", { exact: true }).waitFor();
+  const bounds = await content.boundingBox();
+  assert.ok(bounds.x >= 0 && bounds.x + bounds.width <= 320);
+  assert.ok(bounds.y >= 0 && bounds.y + bounds.height <= 480);
+
+  await page.keyboard.press("Escape");
+  await content.waitFor({ state: "hidden" });
+  await assertFocused(trigger);
+});
+
+test("card, switch, checkbox, tabs, collapsible, avatar and command operate accessibly", async () => {
+  await page.goto(url);
+  await page.getByText("NA", { exact: true }).waitFor();
+  const autoSwitch = page.getByLabel("Auto mode");
+  await autoSwitch.check();
+  assert.equal(await autoSwitch.isChecked(), true);
+
+  const approveBox = page.getByRole("checkbox", { name: "Approve worker" });
+  await approveBox.check();
+  assert.equal(await approveBox.isChecked(), true);
+
+  await page.getByRole("tab", { name: "Tab two" }).click();
+  await page.getByText("Second tab body", { exact: true }).waitFor();
+
+  await page.getByRole("button", { name: "Toggle details" }).click();
+  await page.getByText("Expanded detail row", { exact: true }).waitFor();
+
+  await page.getByRole("option", { name: "Gemini Neon" }).click();
+  await page.getByText("Chosen: Neon", { exact: true }).waitFor();
 });
 
 const code = `name: synthetic\r\n  literal: <img src=x onerror=alert(1)>\n\t${"x".repeat(240)}  \n`;

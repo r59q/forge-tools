@@ -1,4 +1,7 @@
-import { Button, CopyField, StatusBadge, TextField } from "@r59q/sinterguild-ui/source";
+import {
+  Alert, Button, Card, Collapsible, CollapsibleContent, CollapsibleTrigger, CopyField,
+  IconChevronDown, Separator, StatusBadge, TextField,
+} from "@r59q/sinterguild-ui/source";
 import { useId, useRef } from "react";
 import type { FormEvent, ReactNode, RefObject } from "react";
 import { clientLabels, readinessLabel } from "./client-status.js";
@@ -8,8 +11,8 @@ import { clientMethods, clientSummaries, subscriptionGuidance } from "./setup-st
 import type { AuthMethod, ClientSummary, MethodOption, SubscriberAccess } from "./setup-stepper.js";
 import { parseSignInInstruction } from "./sign-in-instruction.js";
 
-/** Props for step 1 client selection. */
-export interface ClientSelectionProps {
+/** Props for the AI provider summary grid. */
+export interface ProviderGridProps {
   headingRef: RefObject<HTMLHeadingElement | null>;
   shared?: ClientStatus[];
   account: ClientStatus[];
@@ -17,35 +20,35 @@ export interface ClientSelectionProps {
   onSelectClient: (client: Client) => void;
 }
 
-/** Render step 1: choose one known client with concise readiness summaries. */
-export function ClientSelectionStep({ headingRef, shared, account, subscriberVerified, onSelectClient }: ClientSelectionProps) {
+/** Render all known AI providers with concise readiness badges. */
+export function ProviderGrid({ headingRef, shared, account, subscriberVerified, onSelectClient }: ProviderGridProps) {
   const summaries = clientSummaries(shared, account, subscriberVerified);
   return (
-    <section className="setup-step-section" aria-labelledby="setup-step-1-heading">
-      <h2 id="setup-step-1-heading" className="sg-focus" ref={headingRef} tabIndex={-1}>
-        Step 1: Choose an agent client
-      </h2>
+    <section className="setup-step-section" aria-labelledby="providers-grid-heading">
+      <h3 id="providers-grid-heading" className="sg-focus" ref={headingRef} tabIndex={-1}>
+        Choose an AI provider to configure
+      </h3>
       <div className="setup-clients">
         {summaries.map(summary => (
-          <ClientSummaryCard key={summary.client} summary={summary} onSelect={() => onSelectClient(summary.client)} />
+          <ProviderSummaryCard key={summary.client} summary={summary} onSelect={() => onSelectClient(summary.client)} />
         ))}
       </div>
     </section>
   );
 }
 
-function ClientSummaryCard({ summary, onSelect }: { summary: ClientSummary; onSelect: () => void }) {
+function ProviderSummaryCard({ summary, onSelect }: { summary: ClientSummary; onSelect: () => void }) {
   const title = useId();
   return (
-    <section className="client-card" aria-labelledby={title}>
+    <Card role="region" aria-labelledby={title}>
       <div className="setup-card-header">
-        <h3 id={title}>{summary.label}</h3>
+        <h4 id={title}>{summary.label}</h4>
         <StatusBadge tone={summary.badge.tone}>{summary.badge.label}</StatusBadge>
       </div>
       {summary.available ? (
         <>
-          <p>Shared · {readinessLabel(summary.shared)}</p>
-          {summary.account?.canSignIn && <p>Account · {readinessLabel(summary.account)}</p>}
+          <p className="text-sm">Shared · {readinessLabel(summary.shared)}</p>
+          {summary.account?.canSignIn && <p className="text-sm">Account · {readinessLabel(summary.account)}</p>}
           <div className="client-controls">
             <Button variant="secondary" onClick={onSelect}>Set up {summary.label}</Button>
           </div>
@@ -53,86 +56,18 @@ function ClientSummaryCard({ summary, onSelect }: { summary: ClientSummary; onSe
       ) : (
         <p className="setup-hint">Not reported for this machine.</p>
       )}
-    </section>
+    </Card>
   );
 }
 
-/** Props for step 2 auth/billing method selection. */
-export interface MethodSelectionProps {
+/** Props for the unified single-screen provider configuration panel. */
+export interface ProviderConfigProps {
   headingRef: RefObject<HTMLHeadingElement | null>;
   client: Client;
+  method?: AuthMethod;
   shared?: ClientStatus;
   account?: ClientStatus;
   subscriber: SubscriberAccess;
-  busy?: boolean;
-  onSelectMethod: (method: AuthMethod) => void;
-  onBack: () => void;
-}
-
-/** Render step 2: choose API key or subscription for the selected client. */
-export function MethodSelectionStep({
-  headingRef, client, shared, account, subscriber, busy = false, onSelectMethod, onBack,
-}: MethodSelectionProps) {
-  const methods = clientMethods(client, shared, account, subscriber);
-  const deploymentKey = (shared ?? account)?.deploymentKey ? "configured" : "not configured";
-  return (
-    <section className="setup-step-section" aria-labelledby="setup-step-2-heading">
-      <h2 id="setup-step-2-heading" className="sg-focus" ref={headingRef} tabIndex={-1}>
-        Step 2: Choose authentication for {clientLabels[client]}
-      </h2>
-      <div className="setup-client-summary">
-        <p>Shared · {readinessLabel(shared)}</p>
-        {subscriber === "verified" && account?.canSignIn && <p>Account · {readinessLabel(account)}</p>}
-        <p>Deployment API key {deploymentKey}</p>
-      </div>
-      <div className="setup-methods">
-        <MethodCard option={methods.apiKey} actionLabel="Use API key" busy={busy} onSelect={() => onSelectMethod("api_key")} />
-        <MethodCard
-          option={methods.subscription}
-          actionLabel="Use subscription"
-          busy={busy}
-          onSelect={() => onSelectMethod("subscription")}
-        />
-      </div>
-      <div className="client-controls">
-        <Button variant="secondary" onClick={onBack}>Back to clients</Button>
-      </div>
-    </section>
-  );
-}
-
-function MethodCard({
-  option, actionLabel, busy, onSelect,
-}: { option: MethodOption; actionLabel: string; busy: boolean; onSelect: () => void }) {
-  const title = useId();
-  return (
-    <section className="client-card" aria-labelledby={title}>
-      <div className="setup-card-header">
-        <h3 id={title}>{option.title}</h3>
-        <StatusBadge tone={option.badge.tone}>{option.badge.label}</StatusBadge>
-      </div>
-      <p>{option.reason ?? option.description}</p>
-      <div className="client-controls">
-        <Button
-          variant={option.available ? "primary" : "secondary"}
-          disabled={!option.available}
-          aria-disabled={busy}
-          onClick={() => { if (!busy) onSelect(); }}
-        >
-          {actionLabel}
-        </Button>
-      </div>
-    </section>
-  );
-}
-
-/** Props for step 3 setup completion. */
-export interface CompleteSetupProps {
-  headingRef: RefObject<HTMLHeadingElement | null>;
-  client: Client;
-  method: AuthMethod;
-  shared?: ClientStatus;
-  account?: ClientStatus;
   hasSubscriber: boolean;
   subscriberVerified: boolean;
   provisionedToken?: string;
@@ -140,38 +75,77 @@ export interface CompleteSetupProps {
   canEdit: boolean;
   busy: boolean;
   feedback?: ReactNode;
+  onSelectMethod: (method: AuthMethod) => void;
   changeKey: (action: KeyAction, key?: string) => void;
   changeSource: (source: SharedSource) => void;
-  signIn: (action?: ProviderAction) => void;
+  signIn: (action?: ProviderAction, input?: string) => void;
   retrySubscriber: () => void;
   onBack: () => void;
-  onReset: () => void;
 }
 
-/** Render step 3: complete API key or subscription setup for the chosen client. */
-export function CompleteSetupStep(props: CompleteSetupProps) {
+/** Render unified API key and subscription controls for one AI provider. */
+export function ProviderConfigPanel(props: ProviderConfigProps) {
   const title = useId();
-  const { headingRef, client, method, feedback, onBack, onReset } = props;
-  const methodLabel = method === "api_key" ? "API key" : "Subscription (provider account)";
+  const { headingRef, client, method, shared, account, subscriber, busy, feedback, onSelectMethod, onBack } = props;
+  const methods = clientMethods(client, shared, account, subscriber);
   return (
-    <section className="client-card" aria-labelledby={title}>
+    <Card role="region" aria-labelledby={title}>
       <div className="setup-card-header">
-        <h2 id={title} className="sg-focus" ref={headingRef} tabIndex={-1}>
-          Step 3: Complete {clientLabels[client]} setup
-        </h2>
-        <StatusBadge tone="neutral">{methodLabel}</StatusBadge>
+        <h3 id={title} className="sg-focus text-lg font-semibold tracking-tight" ref={headingRef} tabIndex={-1}>{clientLabels[client]}</h3>
+        <Button variant="secondary" onClick={onBack}>Back to AI providers</Button>
       </div>
+      <MethodSwitcher methods={methods} active={method} busy={busy} onSelect={onSelectMethod} />
+      <Separator />
       {feedback}
-      {method === "api_key" ? <ApiKeyControls {...props} /> : <SubscriptionControls {...props} />}
-      <div className="client-controls setup-step-nav">
-        <Button variant="secondary" onClick={onBack}>Back to methods</Button>
-        <Button variant="secondary" onClick={onReset}>Configure another client</Button>
-      </div>
-    </section>
+      {method === "api_key" && <ApiKeyControls {...props} />}
+      {method === "subscription" && <SubscriptionControls {...props} />}
+      {!method && (
+        <Alert tone="neutral" title="No setup method is available for this provider on this deployment." />
+      )}
+      <UnavailableHints apiKey={methods.apiKey} subscription={methods.subscription} />
+    </Card>
   );
 }
 
-function ApiKeyControls({ client, shared, canEdit, busy, changeKey, changeSource }: CompleteSetupProps) {
+function MethodSwitcher({ methods, active, busy, onSelect }: {
+  methods: ReturnType<typeof clientMethods>;
+  active?: AuthMethod;
+  busy: boolean;
+  onSelect: (method: AuthMethod) => void;
+}) {
+  const options: [AuthMethod, MethodOption, string][] = [
+    ["api_key", methods.apiKey, "Use API key"],
+    ["subscription", methods.subscription, "Use subscription"],
+  ];
+  return (
+    <div className="provider-method-bar" role="group" aria-label="Authentication method">
+      {options.map(([kind, option, label]) => (
+        <Button
+          key={kind}
+          variant={active === kind ? "primary" : "secondary"}
+          aria-pressed={active === kind}
+          disabled={!option.available}
+          aria-disabled={busy}
+          onClick={() => { if (!busy) onSelect(kind); }}
+        >
+          {label}
+        </Button>
+      ))}
+    </div>
+  );
+}
+
+function UnavailableHints({ apiKey, subscription }: { apiKey: MethodOption; subscription: MethodOption }) {
+  const hints = [apiKey, subscription].filter(option => !option.available && option.reason);
+  if (!hints.length) return null;
+  return (
+    <div className="setup-client-summary">
+      {hints.map(option => <p key={option.method} className="setup-hint">{option.reason}</p>)}
+    </div>
+  );
+}
+
+function ApiKeyControls({ client, shared, canEdit, busy, changeKey, changeSource }: ProviderConfigProps) {
   const nextSource: SharedSource = shared?.source === "environment" ? "saved" : "environment";
   return (
     <div className="client-controls">
@@ -190,7 +164,7 @@ function ApiKeyControls({ client, shared, canEdit, busy, changeKey, changeSource
   );
 }
 
-function KeyForm({ client, busy, canEdit, changeKey }: Pick<CompleteSetupProps, "client" | "busy" | "canEdit" | "changeKey">) {
+function KeyForm({ client, busy, canEdit, changeKey }: Pick<ProviderConfigProps, "client" | "busy" | "canEdit" | "changeKey">) {
   const input = useRef<HTMLInputElement>(null);
 
   function submit(event: FormEvent<HTMLFormElement>) {
@@ -218,14 +192,21 @@ function KeyForm({ client, busy, canEdit, changeKey }: Pick<CompleteSetupProps, 
 
 function SubscriptionControls({
   client, account, hasSubscriber, subscriberVerified, provisionedToken, progress, canEdit, busy, signIn, retrySubscriber,
-}: CompleteSetupProps) {
+}: ProviderConfigProps) {
   const pending = progress?.phase === "pending";
   const readyToSignIn = hasSubscriber && subscriberVerified;
   return (
     <div className="client-provider">
       {subscriberVerified && <p>Account · {readinessLabel(account)}</p>}
       {account?.state !== "ready" && <p className="setup-hint">{subscriptionGuidance(client)}</p>}
-      {pending && progress.instruction && <PendingSignInGuide instruction={progress.instruction} />}
+      {pending && progress.instruction && (
+        <PendingSignInGuide
+          instruction={progress.instruction}
+          acceptsInput={Boolean(progress.acceptsInput)}
+          busy={busy}
+          onSubmitInput={value => signIn("complete", value)}
+        />
+      )}
       <div className="client-controls">
         {readyToSignIn ? (
           <ProviderSignInActions account={account} progress={progress} canEdit={canEdit} busy={busy} signIn={signIn} />
@@ -240,7 +221,7 @@ function SubscriptionControls({
 
 function ProviderSignInActions({
   account, progress, canEdit, busy, signIn,
-}: Pick<CompleteSetupProps, "account" | "progress" | "canEdit" | "busy" | "signIn">) {
+}: Pick<ProviderConfigProps, "account" | "progress" | "canEdit" | "busy" | "signIn">) {
   const pending = progress?.phase === "pending";
   const { action, label } = providerAction(account, progress);
   return (
@@ -260,7 +241,7 @@ function ProviderSignInActions({
 
 function SubscriberRetryAction({
   hasSubscriber, busy, retrySubscriber,
-}: Pick<CompleteSetupProps, "hasSubscriber" | "busy" | "retrySubscriber">) {
+}: Pick<ProviderConfigProps, "hasSubscriber" | "busy" | "retrySubscriber">) {
   if (busy) return null;
   const label = hasSubscriber ? "Retry subscriber check" : "Retry subscriber setup";
   return <Button onClick={retrySubscriber}>{label}</Button>;
@@ -268,17 +249,32 @@ function SubscriberRetryAction({
 
 function ProvisionedTokenNotice({ token }: { token: string }) {
   return (
-    <div className="provisioned-subscriber">
-      <p className="setup-hint">
-        A Forge subscriber was created for this session. Save this token privately to reconnect after reloading or in
-        chats. It is cleared when you leave setup.
-      </p>
-      <CopyField label="Forge subscriber token" value={token} copyLabel="Copy subscriber token" />
-    </div>
+    <Collapsible className="provisioned-subscriber">
+      <CollapsibleTrigger asChild>
+        <Button variant="ghost" className="w-full justify-between px-1 text-left font-semibold text-foreground">
+          <span>Save subscriber token for later sessions (optional)</span>
+          <IconChevronDown className="h-4 w-4 shrink-0 opacity-70" />
+        </Button>
+      </CollapsibleTrigger>
+      <CollapsibleContent className="grid gap-3 pt-1">
+        <p className="setup-hint">
+          Connected automatically for this session and carried into Machines and SinterGuild. Save this token privately
+          only if you want to reconnect after reloading the browser.
+        </p>
+        <CopyField label="Forge subscriber token" value={token} copyLabel="Copy subscriber token" />
+      </CollapsibleContent>
+    </Collapsible>
   );
 }
 
-function PendingSignInGuide({ instruction }: { instruction: string }) {
+function PendingSignInGuide({
+  instruction, acceptsInput, busy, onSubmitInput,
+}: {
+  instruction: string;
+  acceptsInput: boolean;
+  busy: boolean;
+  onSubmitInput: (value: string) => void;
+}) {
   const parsed = parseSignInInstruction(instruction);
   return (
     <div className="native-sign-in-guide">
@@ -289,12 +285,48 @@ function PendingSignInGuide({ instruction }: { instruction: string }) {
           target="_blank"
           rel="noopener noreferrer"
         >
-          Open {parsed.verificationUrl}
+          {verificationLinkLabel(parsed.verificationUrl)}
         </a>
       )}
       {parsed.deviceCode && <CopyField label="One-time code" value={parsed.deviceCode} copyLabel="Copy one-time code" />}
+      {acceptsInput && <SignInInputForm busy={busy} onSubmit={onSubmitInput} />}
       <p className="native-instruction">{parsed.raw}</p>
     </div>
+  );
+}
+
+function verificationLinkLabel(verificationUrl: string): string {
+  const parsed = new URL(verificationUrl);
+  return parsed.search ? `Open ${parsed.hostname} sign-in` : `Open ${verificationUrl}`;
+}
+
+function SignInInputForm({ busy, onSubmit }: { busy: boolean; onSubmit: (value: string) => void }) {
+  const input = useRef<HTMLInputElement>(null);
+
+  function submit(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    if (busy || !input.current) return;
+    const value = input.current.value.trim();
+    input.current.value = "";
+    if (value) onSubmit(value);
+  }
+
+  return (
+    <form className="client-key" method="post" autoComplete="off" onSubmit={submit}>
+      <TextField
+        ref={input}
+        label="Authorization code or callback URL"
+        type="password"
+        required
+        readOnly={busy}
+        autoComplete="off"
+        autoCapitalize="none"
+        spellCheck={false}
+      />
+      <div className="client-controls">
+        <Button type="submit" aria-disabled={busy}>Complete sign-in</Button>
+      </div>
+    </form>
   );
 }
 

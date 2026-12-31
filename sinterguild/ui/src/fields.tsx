@@ -2,6 +2,8 @@
 
 import { useId } from "react";
 import type { ComponentPropsWithRef, ReactNode } from "react";
+import { Label } from "./label.js";
+import { cn } from "./utils.js";
 
 type FieldProps = {
   label: string;
@@ -11,11 +13,11 @@ type FieldProps = {
 
 function Field({ id, label, hint, error, children }: FieldProps & { id: string; children: ReactNode }) {
   return (
-    <div data-slot="field" className="sg-ui grid min-w-0 gap-1 text-sm text-foreground wrap-anywhere">
-      <label htmlFor={id} className="font-semibold">{label}</label>
+    <div data-slot="field" className="sg-ui grid min-w-0 gap-1.5 text-sm text-foreground wrap-anywhere">
+      <Label htmlFor={id}>{label}</Label>
       {children}
-      {hint && <div id={`${id}-hint`} className="text-muted-foreground">{hint}</div>}
-      {error && <div id={`${id}-error`} role="alert" className="text-destructive">{error}</div>}
+      {hint && <div id={`${id}-hint`} className="text-xs leading-relaxed text-muted-foreground">{hint}</div>}
+      {error && <div id={`${id}-error`} role="alert" className="text-xs text-destructive">{error}</div>}
     </div>
   );
 }
@@ -26,20 +28,24 @@ function describedBy(id: string, hint?: string, error?: string, extra?: string) 
 
 const fieldControl = "sg-ui sg-focus sg-field-control";
 
+/** Bare shadcn Input styled with Nordic Frost tokens and focus ring. */
+export function Input({ className, ...props }: ComponentPropsWithRef<"input">) {
+  return <input {...props} data-slot="input" className={cn(fieldControl, className)} />;
+}
+
 /** Native input attributes with a visible label, optional hint and inline error. */
 export type TextFieldProps = ComponentPropsWithRef<"input"> & FieldProps;
 
-/** Render a labeled input with its hint and validation message associated for assistive technology. */
+/** Render a labeled shadcn Input with its hint and validation message associated for assistive technology. */
 export function TextField({ label, hint, error, id, className, ...props }: TextFieldProps) {
   const generatedId = useId();
   const fieldId = id ?? generatedId;
   return (
     <Field id={fieldId} label={label} hint={hint} error={error}>
-      <input
+      <Input
         {...props}
         id={fieldId}
-        data-slot="input"
-        className={[fieldControl, className].filter(Boolean).join(" ")}
+        className={className}
         aria-invalid={Boolean(error) || props["aria-invalid"]}
         aria-describedby={describedBy(fieldId, hint, error, props["aria-describedby"])}
       />
@@ -60,7 +66,7 @@ export function SelectField({ label, hint, error, id, className, ...props }: Sel
         {...props}
         id={fieldId}
         data-slot="native-select"
-        className={[fieldControl, className].filter(Boolean).join(" ")}
+        className={cn(fieldControl, className)}
         aria-invalid={Boolean(error) || props["aria-invalid"]}
         aria-describedby={describedBy(fieldId, hint, error, props["aria-describedby"])}
       />

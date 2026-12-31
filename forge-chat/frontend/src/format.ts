@@ -14,7 +14,7 @@ const commonEfforts = ["low", "medium", "high", "xhigh"];
 const effortsByClient: Record<string, readonly string[]> = {
   agy: ["none", ...commonEfforts, "max"],
   claude: [...commonEfforts, "max"],
-  codex: ["none", "minimal", ...commonEfforts],
+  codex: ["none", "minimal", ...commonEfforts, "max", "ultra"],
   gemini: [],
 };
 

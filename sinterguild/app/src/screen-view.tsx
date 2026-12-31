@@ -1,70 +1,52 @@
 import { useEffect, useRef, useState } from "react";
-import { loadRepositorySelection } from "../../connection/src/repository-picker.js";
+import type { AuthUser } from "./auth-api.js";
 import { AuthLoginView, BootstrapView } from "./auth-entry-view.js";
-import { canAccessAdmin } from "./auth-state.js";
+import { canAccessAdmin, isAdmin } from "./auth-state.js";
 import type { AuthSession } from "./auth-state.js";
 import { ChatWorkspace } from "./chat-workspace.js";
-import { ClientSetup } from "./client-setup-view.js";
-import { ConnectionView } from "./connection-view.js";
 import { InviteCreation, InviteRedemption } from "./invite-view.js";
-import { MachineSetup } from "./machine-view.js";
-import { adminSetupScreen, deploymentId, operatorSetupScreen } from "./main.js";
+import { adminOnboardingScreen, deploymentId, markSetupComplete, operatorSetupScreen } from "./main.js";
 import type { Screen } from "./main.js";
-import { RepositoryView } from "./repository-view.js";
 import { SessionBar } from "./session-bar.js";
 import type { SessionSection } from "./session-bar.js";
+import { SettingsView } from "./settings-view.js";
+import { SetupWizard } from "./setup-wizard.js";
 import { SignIn } from "./sign-in.js";
-import { UsersAdminView } from "./users-admin-view.js";
 import { Workspace } from "./workspace.js";
 import type { WorkspaceScreen } from "./workspace.js";
 
 type Navigate = (screen: Screen) => void;
 
-/** Render the current auth, entry, repository setup, admin, or workspace screen. */
+/** Render the current auth, entry, admin, or workspace screen. */
 export function ScreenView({ screen, navigate }: { screen: Screen; navigate: Navigate }) {
-  const navRequest = useRef<AbortController>(null);
   const [workspaceView, setWorkspaceView] = useState<WorkspaceScreen["view"]>();
-
-  useEffect(() => () => navRequest.current?.abort(), []);
-
   const session = screenSession(screen);
 
   function navigateSection(section: SessionSection) {
     if (!session) return;
-    navRequest.current?.abort();
-    const repositories = loadRepositorySelection(deploymentId);
     if (section === "chats") {
-      navigate({ view: "workspace", repositories, session, initial: "chats" });
+      navigate({ view: "workspace", session, initial: "chats" });
       return;
     }
-    if (!canAccessAdmin(session)) return;
-    if (section === "client-setup") {
-      navigate({ view: "workspace", repositories, session, initial: "client-setup" });
-      return;
-    }
-    if (section === "users") {
-      navigate({ view: "users", session, repositories });
-      return;
-    }
-    const controller = new AbortController();
-    navRequest.current = controller;
-    void adminSetupScreen(session, controller.signal, repositories).then(next => {
-      if (!controller.signal.aborted) navigate(next);
-    }).catch(() => {});
+    navigate({ view: "settings", session, section: "general" });
   }
 
   return (
-    <>
+    <div className="sg-app-frame">
       {session && (
         <SessionBar
           session={session}
           activeSection={activeSectionFor(screen, workspaceView)}
           onNavigate={navigateSection}
-          onSignedOut={() => navigate({ view: "login", providers: session.providers })}
+          onSignedOut={() => navigate({
+            view: "login",
+            providers: session.providers,
+            localAuthEnabled: Boolean(session.localAuthEnabled),
+          })}
         />
       )}
       <ScreenContent screen={screen} navigate={navigate} onWorkspaceView={setWorkspaceView} />
-    </>
+    </div>
   );
 }
 
@@ -77,46 +59,59 @@ function ScreenContent({
   navigate: Navigate;
   onWorkspaceView: (view?: WorkspaceScreen["view"]) => void;
 }) {
+  const onboarding = useRef<AbortController>(null);
+  useEffect(() => () => onboarding.current?.abort(), []);
+
+  function enterAfterLogin(user: AuthUser, providers: AuthSession["providers"], localAuthEnabled: boolean) {
+    const nextSession: AuthSession = { user, providers, localAuthEnabled };
+    if (!isAdmin(user)) {
+      navigate({ view: "workspace", session: nextSession, initial: "chats" });
+      return;
+    }
+    onboarding.current?.abort();
+    const controller = new AbortController();
+    onboarding.current = controller;
+    void adminOnboardingScreen(nextSession, controller.signal).then(next => {
+      if (!controller.signal.aborted) navigate(next);
+    }, () => {
+      if (!controller.signal.aborted) navigate({ view: "workspace", session: nextSession, initial: "chats" });
+    });
+  }
+
   switch (screen.view) {
     case "bootstrap":
-      return <BootstrapView providers={screen.providers} initialError={screen.initialError} />;
+      return (
+        <BootstrapView
+          providers={screen.providers}
+          bootstrapCodeRequired={screen.bootstrapCodeRequired}
+          localAuthEnabled={screen.localAuthEnabled}
+          initialError={screen.initialError}
+          onAuthenticated={user => navigate({
+            view: "workspace",
+            session: { user, providers: screen.providers, localAuthEnabled: screen.localAuthEnabled },
+            initial: "setup",
+            setupStep: "forges",
+          })}
+        />
+      );
     case "login":
-      return <AuthLoginView providers={screen.providers} initialError={screen.initialError} />;
+      return (
+        <AuthLoginView
+          providers={screen.providers}
+          localAuthEnabled={screen.localAuthEnabled}
+          initialError={screen.initialError}
+          onAuthenticated={user => enterAfterLogin(user, screen.providers, screen.localAuthEnabled)}
+        />
+      );
     case "operator":
       return <OperatorEntry navigate={navigate} />;
-    case "connection":
+    case "settings":
       return (
-        <ConnectionView
-          operator={screen.operator}
-          onConnected={() => navigate({ view: "repositories", operator: screen.operator, session: screen.session, connected: true })}
-          onBack={screen.canGoBack ? () => navigate({ view: "repositories", operator: screen.operator, session: screen.session }) : undefined}
-        />
-      );
-    case "repositories":
-      return (
-        <RepositoryView
-          operator={screen.operator}
-          connected={screen.connected}
-          onConfirm={repositories => navigate({
-            view: "workspace",
-            repositories,
-            operator: screen.operator,
-            session: screen.session,
-            initial: screen.session ? "client-setup" : undefined,
-          })}
-          onAdd={() => navigate({ view: "connection", operator: screen.operator, session: screen.session, canGoBack: true })}
-        />
-      );
-    case "users":
-      if (!canAccessAdmin(screen.session)) {
-        return <WorkspaceView entry={{ view: "workspace", repositories: screen.repositories, session: screen.session }}
-          navigate={navigate} onView={onWorkspaceView} />;
-      }
-      return (
-        <UsersAdminView
-          currentUserId={screen.session.user.id}
-          providers={screen.session.providers}
-          onBack={() => navigate({ view: "workspace", repositories: screen.repositories, session: screen.session, initial: "chats" })}
+        <SettingsView
+          session={screen.session}
+          section={screen.section}
+          onSelectSection={section => navigate({ view: "settings", session: screen.session, section })}
+          onBackToChats={() => navigate({ view: "workspace", session: screen.session, initial: "chats" })}
         />
       );
     case "workspace":
@@ -129,7 +124,7 @@ function OperatorEntry({ navigate }: { navigate: Navigate }) {
     <SignIn
       label="Management operator token"
       action="Begin setup"
-      alternates={[{ label: "Sign in to chat", open: () => navigate({ view: "workspace", repositories: [] }) }]}
+      alternates={[{ label: "Sign in to chat", open: () => navigate({ view: "workspace" }) }]}
       open={async (operator, signal) => {
         const next = await operatorSetupScreen(operator, signal);
         if (!next) return false;
@@ -151,20 +146,25 @@ function WorkspaceView({
 }) {
   const [screen, show] = useState<WorkspaceScreen>();
   useEffect(() => {
-    const { repositories, operator, session, initial } = entry;
-    const setup = !session && !repositories.length ? () => navigate({ view: "operator" }) : undefined;
+    const { operator, session, initial, setupStep } = entry;
     const signedOut = () => navigate(session
-      ? { view: "login", providers: session.providers }
-      : { view: "workspace", repositories });
-    const workspace = new Workspace(next => {
-      onView(next.view);
-      show(next);
-    }, repositories, signedOut, operator, setup, session);
+      ? { view: "login", providers: session.providers, localAuthEnabled: Boolean(session.localAuthEnabled) }
+      : { view: "workspace" });
+    const workspace = new Workspace(
+      next => {
+        onView(next.view);
+        show(next);
+      },
+      signedOut,
+      operator,
+      () => markSetupComplete(deploymentId),
+      session,
+    );
     if (session) {
-      if (initial === "client-setup" && canAccessAdmin(session)) workspace.setup(!repositories.length);
+      if (initial === "setup" && canAccessAdmin(session)) workspace.setup(setupStep ?? "forges");
       else workspace.openSessionChats();
     } else if (operator) {
-      workspace.setup(true);
+      workspace.setup(setupStep ?? "forges");
     } else {
       workspace.signIn();
     }
@@ -177,10 +177,8 @@ function WorkspaceView({
   switch (screen?.view) {
     case "sign-in":
       return <SignIn key={screen.options.label} {...screen.options} />;
-    case "client-setup":
-      return <ClientSetup options={screen.options} />;
-    case "machines":
-      return <MachineSetup options={screen.options} />;
+    case "setup":
+      return <SetupWizard options={screen.options} />;
     case "create-invite":
       return <InviteCreation operator={screen.operator} back={screen.back} />;
     case "redeem-invite":
@@ -199,11 +197,8 @@ function screenSession(screen: Screen): AuthSession | undefined {
   return undefined;
 }
 
-function activeSectionFor(screen: Screen, workspaceView?: WorkspaceScreen["view"]): SessionSection {
-  if (screen.view === "users") return "users";
-  if (screen.view === "connection" || screen.view === "repositories") return "repositories";
-  if (screen.view === "workspace" && (workspaceView === "client-setup" || workspaceView === "machines")) {
-    return "client-setup";
-  }
+function activeSectionFor(screen: Screen, workspaceView?: WorkspaceScreen["view"]): SessionSection | undefined {
+  if (screen.view === "settings") return "settings";
+  if (screen.view === "workspace" && workspaceView === "setup") return undefined;
   return "chats";
 }

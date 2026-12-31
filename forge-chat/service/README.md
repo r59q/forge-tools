@@ -92,10 +92,12 @@ legacy chat/operator bearers and `Grpc-Metadata-*` headers) never trust
 gateway identity (`admin` or `member`). Its gRPC
 equivalent is `MachineService.ListChatMachines`. Each entry in `machines`
 has a stable `machineId`, display `name` and `state`. The built-in
-`default` entry has state `configured`, which describes configuration
-without probing Agents. Enrolled workers have 32 lowercase hex digits as
-their ID and appear as `connected` or `offline`. Pending enrollments and
-revoked workers appear only in the operator's enrollment listing.
+`default` entry starts disabled on fresh deployments; once enabled via
+`PUT /v1/machines/default`, it appears with state `configured` (which describes
+configuration without probing Agents). While disabled, calls targeting `default`
+return HTTP 503 with `{"code":"machine_offline"}`. Enrolled workers have 32
+lowercase hex digits as their ID and appear as `connected` or `offline`. Pending
+enrollments and revoked workers appear only in the operator's enrollment listing.
 
 Use the pair `(machineId, agentId)` as the chat identity. Insert
 `/chat-machines/{machineId}` after `/v1` on any agent, client setup or

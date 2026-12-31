@@ -12,6 +12,7 @@ import (
 	"github.com/grpc-ecosystem/grpc-gateway/v2/runtime"
 	"github.com/r59q/forge-tools/forge-agents/library/adapter"
 	"github.com/r59q/forge-tools/forge-agents/library/agent"
+	"github.com/r59q/forge-tools/forge-agents/library/climanager"
 	"github.com/r59q/forge-tools/forge-agents/library/credential"
 	"github.com/r59q/forge-tools/forge-agents/library/workspace"
 	pb "github.com/r59q/forge-tools/forge-agents/service/agentspb"
@@ -41,6 +42,9 @@ var errBadRequest = errors.New("api: invalid request")
 type Config struct {
 	// Manager runs the agents.
 	Manager *agent.Manager
+
+	// CLI inspects and updates configured agent CLIs when present.
+	CLI *climanager.Manager
 
 	// Token is the service token callers must present.
 	Token forgeauth.Credentials
@@ -139,15 +143,15 @@ func code(err error) codes.Code {
 		return servicekit.ForgeCode(err)
 	case errors.Is(err, credential.ErrDenied):
 		return codes.PermissionDenied
-	case errors.Is(err, credential.ErrUnsupported):
+	case errors.Is(err, credential.ErrUnsupported), errors.Is(err, climanager.ErrUnsupported):
 		return codes.Unimplemented
 	case errors.Is(err, credential.ErrMissingKey), errors.Is(err, errBadRequest), errors.Is(err, agent.ErrInvalid),
 		errors.Is(err, workspace.ErrInvalid), errors.Is(err, adapter.ErrInvalid):
 		return codes.InvalidArgument
-	case errors.Is(err, agent.ErrNotFound), errors.Is(err, ErrCheckoutNotFound):
+	case errors.Is(err, agent.ErrNotFound), errors.Is(err, ErrCheckoutNotFound), errors.Is(err, climanager.ErrUnknownClient):
 		return codes.NotFound
 	case errors.Is(err, credential.ErrUnavailable), errors.Is(err, agent.ErrState),
-		errors.Is(err, workspace.ErrUnavailable), errors.Is(err, ErrCheckoutConflict):
+		errors.Is(err, workspace.ErrUnavailable), errors.Is(err, ErrCheckoutConflict), errors.Is(err, climanager.ErrBusy):
 		return codes.FailedPrecondition
 	case errors.Is(err, agent.ErrLimit), errors.Is(err, agent.ErrTranscriptFull), errors.Is(err, ErrCheckoutTooLarge):
 		return codes.ResourceExhausted

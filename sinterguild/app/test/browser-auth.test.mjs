@@ -9,8 +9,12 @@ import {
 import {
   AuthError,
   authErrorMessage,
+  bootstrapLocalAdmin,
   fetchAuthStatus,
+  listMyAuthMethods,
+  loginLocal,
   logoutSession,
+  registerLocalWithInvite,
   startProviderLogin,
 } from "../src/auth-api.ts";
 import {
@@ -41,44 +45,77 @@ const memberUser = {
   id: "usr_member2", role: "member", status: "active",
   displayName: "Bob", login: "bob", email: "bob@example.test", createdAt: "", updatedAt: "",
 };
-const repo = { sourceId: "work", path: "org/repo" };
-
-test("resolveStartupRoute handles legacy fallback, bootstrap, login, admin onboarding, and member chats", () => {
-  assert.deepEqual(resolveStartupRoute({ mode: "disabled" }, [], false), { kind: "legacy-operator" });
-  assert.deepEqual(resolveStartupRoute({ mode: "disabled" }, [repo], false), { kind: "legacy-workspace", repositories: [repo] });
-  assert.deepEqual(resolveStartupRoute({ mode: "disabled" }, [], true), { kind: "legacy-workspace", repositories: [] });
+test("resolveStartupRoute handles legacy fallback, bootstrap, and login routes", () => {
+  assert.deepEqual(resolveStartupRoute({ mode: "disabled" }, false, false), { kind: "legacy-operator" });
+  assert.deepEqual(resolveStartupRoute({ mode: "disabled" }, true, false), { kind: "legacy-workspace" });
+  assert.deepEqual(resolveStartupRoute({ mode: "disabled" }, false, true), { kind: "legacy-workspace" });
 
   assert.deepEqual(
-    resolveStartupRoute({ mode: "enabled", authenticated: false, bootstrapRequired: true, providers }, [], false, "invalid_bootstrap_code"),
-    { kind: "bootstrap", providers, initialError: "The bootstrap code was not accepted. Check the code and try again." },
+    resolveStartupRoute(
+      { mode: "enabled", authenticated: false, bootstrapRequired: true, bootstrapCodeRequired: true, localAuthEnabled: true, providers },
+      false,
+      false,
+      "invalid_bootstrap_code",
+    ),
+    {
+      kind: "bootstrap",
+      providers,
+      bootstrapCodeRequired: true,
+      localAuthEnabled: true,
+      initialError: "The bootstrap code was not accepted. Check the code and try again.",
+    },
   );
   assert.deepEqual(
-    resolveStartupRoute({ mode: "enabled", authenticated: false, bootstrapRequired: false, providers }, [], false, "registration_closed"),
-    { kind: "login", providers, initialError: "Registration is closed. Ask an administrator for an invite or allowlist entry." },
+    resolveStartupRoute(
+      { mode: "enabled", authenticated: false, bootstrapRequired: true, bootstrapCodeRequired: false, localAuthEnabled: true, providers: [] },
+      false,
+      false,
+    ),
+    { kind: "bootstrap", providers: [], bootstrapCodeRequired: false, localAuthEnabled: true, initialError: undefined },
+  );
+  assert.deepEqual(
+    resolveStartupRoute(
+      { mode: "enabled", authenticated: false, bootstrapRequired: false, bootstrapCodeRequired: false, localAuthEnabled: true, providers },
+      false,
+      false,
+      "registration_closed",
+    ),
+    {
+      kind: "login",
+      providers,
+      localAuthEnabled: true,
+      initialError: "Registration is closed. Ask an administrator for an invite or allowlist entry.",
+    },
   );
   // Untrusted error codes are never reflected.
   assert.deepEqual(
-    resolveStartupRoute({ mode: "enabled", authenticated: false, bootstrapRequired: false, providers }, [], false, "secret-value"),
-    { kind: "login", providers, initialError: undefined },
+    resolveStartupRoute(
+      { mode: "enabled", authenticated: false, bootstrapRequired: false, bootstrapCodeRequired: false, localAuthEnabled: false, providers },
+      false,
+      false,
+      "secret-value",
+    ),
+    { kind: "login", providers, localAuthEnabled: false, initialError: undefined },
   );
+});
 
-  const adminFirst = resolveStartupRoute(
-    { mode: "enabled", authenticated: true, bootstrapRequired: false, providers, user: adminUser }, [], false,
-  );
-  assert.equal(adminFirst.kind, "authenticated");
-  assert.equal(adminFirst.needsOnboarding, true);
+test("resolveStartupRoute handles authenticated admin onboarding and member chats", () => {
+  const base = {
+    mode: "enabled", authenticated: true, bootstrapRequired: false,
+    bootstrapCodeRequired: false, localAuthEnabled: true, providers,
+  };
+  const adminDefault = resolveStartupRoute({ ...base, user: adminUser }, false, false);
+  assert.equal(adminDefault.kind, "authenticated");
+  assert.equal(adminDefault.checkOnboarding, true);
+  assert.equal(adminDefault.session.localAuthEnabled, true);
 
-  const adminReturning = resolveStartupRoute(
-    { mode: "enabled", authenticated: true, bootstrapRequired: false, providers, user: adminUser }, [repo], false,
-  );
-  assert.equal(adminReturning.kind, "authenticated");
-  assert.equal(adminReturning.needsOnboarding, false);
+  const adminBookmarked = resolveStartupRoute({ ...base, localAuthEnabled: false, user: adminUser }, false, true);
+  assert.equal(adminBookmarked.kind, "authenticated");
+  assert.equal(adminBookmarked.checkOnboarding, false);
 
-  const member = resolveStartupRoute(
-    { mode: "enabled", authenticated: true, bootstrapRequired: false, providers, user: memberUser }, [], false,
-  );
+  const member = resolveStartupRoute({ ...base, user: memberUser }, false, false);
   assert.equal(member.kind, "authenticated");
-  assert.equal(member.needsOnboarding, false);
+  assert.equal(member.checkOnboarding, false);
 });
 
 test("role gating, last-admin protection, invite states, provider helpers, and query error parsing", () => {
@@ -99,37 +136,69 @@ test("role gating, last-admin protection, invite states, provider helpers, and q
   const linked = [{ id: "id1", userId: adminUser.id, providerId: "oidc", subject: "sub1", issuer: "", displayName: "", login: "", email: "", linkedAt: "" }];
   assert.deepEqual(unlinkedProviders(providers, linked).map(p => p.id), ["github"]);
   assert.equal(formatProviderLabels(linked, providers), "Pocket ID");
+  assert.equal(formatProviderLabels(linked, providers, true), "Password, Pocket ID");
+  assert.equal(formatProviderLabels([], providers, true), "Password");
   assert.equal(extractAuthErrorCode("?authError=registration_closed"), "registration_closed");
   assert.equal(extractAuthErrorCode("?authError=leaked-secret"), undefined);
 });
 
-test("auth API parses status, login start, logout, admin actions, and maps safe errors", async t => {
+function mockAuthReply(url, init, callIndex) {
+  const routes = {
+    "/api/auth/local/bootstrap": () => Response.json({ user: adminUser }, { status: 201 }),
+    "/api/auth/local/register": () => Response.json({ user: memberUser }, { status: 201 }),
+    "/api/auth/me/identities": () => Response.json({ identities: [], hasLocalPassword: true }),
+    "/api/auth/login/github": () => Response.json({ authUrl: "javascript:alert(1)" }),
+    "/api/auth/logout": () => new Response(null, { status: 204 }),
+    "/api/auth/admin/users": () => Response.json({ users: [adminUser, memberUser] }),
+    "/api/auth/admin/users/usr_member2/role": () => Response.json({ user: { ...memberUser, role: "admin" } }),
+    "/api/auth/admin/invites": () => Response.json({
+      invite: { id: "inv_1", role: "member", note: "team", createdBy: adminUser.id, createdAt: "", expiresAt: "2027-01-01T00:00:00Z" },
+      token: "tok_1",
+    }, { status: 201 }),
+    "/api/auth/admin/allowlist": () => Response.json({
+      entry: { id: "alw_1", providerId: "oidc", subject: "sub-2", issuer: "", role: "member", note: "", createdBy: adminUser.id, createdAt: "" },
+    }, { status: 201 }),
+  };
+  if (url === "/api/auth/status") {
+    if (callIndex === 1) return new Response("", { status: 404 });
+    return Response.json({
+      authenticated: true, bootstrapRequired: false, bootstrapCodeRequired: false,
+      localAuthEnabled: true, providers, user: adminUser,
+    });
+  }
+  if (url === "/api/auth/local/login") {
+    return init.body?.includes("wrong")
+      ? Response.json({ error: "invalid_credentials" }, { status: 401 })
+      : Response.json({ user: adminUser });
+  }
+  if (url === "/api/auth/login/oidc") {
+    return init.body?.includes("bad")
+      ? Response.json({ error: "invalid_bootstrap_code", detail: "bad-secret" }, { status: 403 })
+      : Response.json({ authUrl: "https://idp.example.test/auth" });
+  }
+  return Object.hasOwn(routes, url) ? routes[url]() : new Response("", { status: 404 });
+}
+
+test("auth API parses status, local auth, login start, logout, admin actions, and maps safe errors", async t => {
   const requests = [];
   t.mock.method(globalThis, "fetch", async (url, init) => {
     requests.push({ url, method: init.method, credentials: init.credentials, body: init.body });
-    if (url === "/api/auth/status" && requests.length === 1) return new Response("", { status: 404 });
-    if (url === "/api/auth/status") return Response.json({ authenticated: true, bootstrapRequired: false, providers, user: adminUser });
-    if (url === "/api/auth/login/oidc" && init.body?.includes("bad")) {
-      return Response.json({ error: "invalid_bootstrap_code", detail: "bad-secret" }, { status: 403 });
-    }
-    if (url === "/api/auth/login/oidc") return Response.json({ authUrl: "https://idp.example.test/auth" });
-    if (url === "/api/auth/login/github") return Response.json({ authUrl: "javascript:alert(1)" });
-    if (url === "/api/auth/logout") return new Response(null, { status: 204 });
-    if (url === "/api/auth/admin/users") return Response.json({ users: [adminUser, memberUser] });
-    if (url === "/api/auth/admin/users/usr_member2/role") return Response.json({ user: { ...memberUser, role: "admin" } });
-    if (url === "/api/auth/admin/invites") {
-      return Response.json({ invite: { id: "inv_1", role: "member", note: "team", createdBy: adminUser.id, createdAt: "", expiresAt: "2027-01-01T00:00:00Z" }, token: "tok_1" }, { status: 201 });
-    }
-    if (url === "/api/auth/admin/allowlist") {
-      return Response.json({ entry: { id: "alw_1", providerId: "oidc", subject: "sub-2", issuer: "", role: "member", note: "", createdBy: adminUser.id, createdAt: "" } }, { status: 201 });
-    }
-    return new Response("", { status: 404 });
+    return mockAuthReply(url, init, requests.length);
   });
 
   assert.deepEqual(await fetchAuthStatus(), { mode: "disabled" });
   const enabled = await fetchAuthStatus();
   assert.equal(enabled.mode, "enabled");
   assert.equal(enabled.authenticated, true);
+  assert.equal(enabled.bootstrapCodeRequired, false);
+  assert.equal(enabled.localAuthEnabled, true);
+
+  assert.equal((await bootstrapLocalAdmin({ username: "ada", password: "strong-password-1" })).role, "admin");
+  assert.equal((await loginLocal({ username: "ada", password: "strong-password-1" })).id, adminUser.id);
+  await assert.rejects(loginLocal({ username: "ada", password: "wrong-password" }), error =>
+    error instanceof AuthError && authErrorMessage(error) === "Invalid username or password.");
+  assert.equal((await registerLocalWithInvite({ inviteCode: "tok_1", username: "bob", password: "member-password-1" })).role, "member");
+  assert.deepEqual(await listMyAuthMethods(), { identities: [], hasLocalPassword: true });
 
   await assert.rejects(startProviderLogin("oidc", { bootstrapCode: "bad-secret" }), error =>
     error instanceof AuthError && !authErrorMessage(error).includes("bad-secret")

@@ -2,15 +2,16 @@
 
 Forge Chat serves the REST API below and the equivalent gRPC
 [MachineService](proto/forge/chat/v1/machines.proto). SinterGuild exposes
-the four operator operations under `/api/setup` and the two worker operations
+the operator operations under `/api/setup` and the two worker operations
 under `/api/worker`. Use HTTPS, or HTTP on loopback for local testing.
 
 | Caller | Method and Forge Chat path | Request | Success response |
 | --- | --- | --- | --- |
+| Operator | `PUT /v1/machines/default` | `{"name":"Built-in server"}` (optional) | `{"machineId":"default","name":"Built-in server","state":"configured"}` |
 | Operator | `POST /v1/machines` | `{"name":"Build worker","connectionIds":["approved-id"]}` | `machineId`, `enrollmentCode`, `expiresAt` |
 | Operator | `GET /v1/machines` | Empty | `{"machines":[{"machineId":"…","name":"Build worker","state":"waiting","connectionIds":["approved-id"]}]}` |
 | Operator | `POST /v1/machines/{machineId}/retry` | Empty | Fresh enrollment with the same `machineId` |
-| Operator | `DELETE /v1/machines/{machineId}` | Empty | `{}` |
+| Operator | `DELETE /v1/machines/{machineId}` | Empty | `{}` (removes `default` when `machineId` is `default`, or revokes a paired worker) |
 | Worker | `POST /v1/machine-enrollments/exchange` | `{"enrollmentCode":"…","machineId":"…"}`, with optional expected ID | `machineId`, `machineToken`, and for scoped workers `checkoutProxyUrl` and `checkoutToken` |
 | Worker | `GET /v1/machines/{machineId}/connect` | WebSocket upgrade with machine bearer | HTTP 101, subprotocol `forge-agents-h2-v1` |
 
@@ -26,6 +27,7 @@ in JSON bodies and omit query parameters. Responses use `Cache-Control: no-store
 
 | State | Meaning and operator action |
 | --- | --- |
+| `configured` | The built-in server (`default`) is enabled. Remove (`DELETE /v1/machines/default`) to disable it. |
 | `waiting` | The current code is redeemable. Retry replaces it immediately. |
 | `expired` | The code timed out. Retry issues a new one. |
 | `offline` | A credential was issued and no live connection is observed. If the exchange response was lost, retry invalidates that credential and issues a new code. |

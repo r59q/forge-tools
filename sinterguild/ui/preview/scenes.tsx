@@ -1,5 +1,8 @@
 import { useState } from "react";
-import { Alert, Button, CodeBlock, CopyField, Dialog, Menu, SelectField, StatusBadge, TextField } from "../src/index.js";
+import {
+  Alert, Button, CodeBlock, CopyField, Dialog, Menu, Message, MessageContent, MessageResponse, SelectField,
+  StatusBadge, TextField, Tool, Trace,
+} from "../src/index.js";
 
 const demoToken = "fixture-chat-token";
 
@@ -116,7 +119,24 @@ export function Chat() {
           { id: "close", label: "Close chat", onSelect: () => setView("empty") },
         ]} />
       </div>
-      {view === "chat" && <Alert title="Machine offline" tone="error">The sample chat will resume when the worker reconnects.</Alert>}
+      {view === "chat" && (
+        <div className="grid gap-3">
+          <Message from="user">
+            <MessageContent from="user">
+              <MessageResponse text="Check the field notes build status." plain />
+            </MessageContent>
+          </Message>
+          <Trace summary="Read · field-notes.md" status="completed">
+            <Tool name="Read" preview="field-notes.md" status="completed" input="field-notes.md" output="All checks green." />
+          </Trace>
+          <Message from="assistant">
+            <MessageContent from="assistant">
+              <MessageResponse text="The notes build cleanly with `npm test`." />
+            </MessageContent>
+          </Message>
+          <Alert title="Machine offline" tone="error">The sample chat will resume when the worker reconnects.</Alert>
+        </div>
+      )}
       {view === "worktree" && <Alert title="Worktree">acme/field-notes · preview/review-notes</Alert>}
       {view === "empty" && <Alert title="No chat open">Open the sample chat to inspect its status.</Alert>}
       {view !== "chat" && <Button className="justify-self-start" onClick={() => setView("chat")}>Open sample chat</Button>}

@@ -28,6 +28,7 @@ import {
 const memberAllowed = [
   ["GET", "/api/chat/v1/chat-metadata"],
   ["GET", "/api/chat/v1/chat-machines"],
+  ["GET", "/api/chat/v1/repositories"],
   ["POST", "/api/chat/v1/agents", '{"prompt":"hi"}'],
   ["POST", "/api/chat/v1/subscriber-invites/redeem", '{"inviteCode":"c"}'],
   ["GET", "/api/setup/v1/chat-machines"],
@@ -43,6 +44,8 @@ const memberForbidden = [
   ["GET", "/api/management/v1/repositories"],
   ["GET", "/api/setup/v1/machines"],
   ["POST", "/api/setup/v1/machines"],
+  ["PUT", "/api/setup/v1/machines/default"],
+  ["DELETE", "/api/setup/v1/machines/default"],
   ["DELETE", `/api/setup/v1/machines/${machineId}`],
   ["POST", `/api/setup/v1/machines/${machineId}/retry`],
   ["POST", "/api/setup/v1/subscribers"],

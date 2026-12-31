@@ -247,6 +247,7 @@ func TestOpenConfigValidationAndValidUserID(t *testing.T) {
 		{name: "negative session ttl", cfg: users.Config{DataDir: tmp, SessionTTL: -time.Second}},
 		{name: "negative invite ttl", cfg: users.Config{DataDir: tmp, InviteTTL: -time.Second}},
 		{name: "negative flow ttl", cfg: users.Config{DataDir: tmp, FlowTTL: -time.Second}},
+		{name: "low password iterations", cfg: users.Config{DataDir: tmp, PasswordIterations: 500}},
 		{name: "whitespace bootstrap code", cfg: users.Config{DataDir: tmp, BootstrapCode: " padded "}},
 		{name: "nil provider", cfg: users.Config{DataDir: tmp, Providers: []users.Provider{nil}}},
 		{

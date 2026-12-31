@@ -10,6 +10,7 @@ import (
 	"net"
 	"net/url"
 	"os"
+	"slices"
 	"time"
 
 	"github.com/r59q/forge-tools/forge-chat/service/api"
@@ -128,14 +129,7 @@ func serve(ctx context.Context, s settings, ready func(grpcAddr, httpAddr net.Ad
 		proxy.Delegation.Gateway = gatewayToken
 		apiOpts = append(apiOpts, api.WithGatewayToken(gatewayToken))
 	}
-	var grants machines.CheckoutGrants
-	if s.managementURL != nil {
-		grants, err = openCheckoutManagement(s.managementURL, proxy.Delegation.Operator)
-		if err != nil {
-			return err
-		}
-	}
-	registry, err := machines.OpenWithCheckouts(ctx, s.data, grants)
+	registry, err := openMachineRegistry(ctx, s.data, s.managementURL, proxy)
 	if err != nil {
 		return err
 	}
@@ -143,10 +137,16 @@ func serve(ctx context.Context, s settings, ready func(grpcAddr, httpAddr net.Ad
 
 	gateway := workerlink.NewGateway(registry)
 	proxy.Dispatch = gateway.Dispatch
+	proxy.DefaultEnabled = registry.DefaultEnabled
 	proxy.CheckoutConnections = registry.CheckoutConnections
+	proxy.ArchiveAgent = func(ctx context.Context, machineID, agentID string) {
+		archived := true
+		_, _ = data.Patch(ctx, &pb.UpdateChatMetadataRequest{MachineId: machineID, Id: agentID, Archived: &archived})
+	}
 
 	metadata := api.NewMetadata(data, token, s.Timeout, apiOpts...)
-	machineAPI := api.NewMachines(registry, token, proxy.Delegation.Operator, s.Timeout, apiOpts...)
+	machineOpts := append(slices.Clone(apiOpts), api.WithMachineSpecs(proxy.HostSpecs))
+	machineAPI := api.NewMachines(registry, token, proxy.Delegation.Operator, s.Timeout, machineOpts...)
 	rest, err := api.REST(ctx, metadata, machineAPI)
 	if err != nil {
 		return err
@@ -162,6 +162,21 @@ func serve(ctx context.Context, s settings, ready func(grpcAddr, httpAddr net.Ad
 		WriteTimeout: s.Timeout + 10*time.Second,
 		Ready:        ready,
 	}).Run(ctx)
+}
+
+func openMachineRegistry(
+	ctx context.Context, dataDir string, managementURL *url.URL, proxy *web.AgentProxy,
+) (*machines.Registry, error) {
+	var grants machines.CheckoutGrants
+	if managementURL != nil {
+		mgmt, err := openCheckoutManagement(managementURL, proxy.Delegation.Operator)
+		if err != nil {
+			return nil, err
+		}
+		grants = mgmt
+		proxy.Repositories = mgmt.Repositories
+	}
+	return machines.OpenWithCheckouts(ctx, dataDir, grants)
 }
 
 func main() {

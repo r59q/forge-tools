@@ -1,10 +1,15 @@
-import { Button, TextField } from "@r59q/sinterguild-ui/source";
-import { memo, useLayoutEffect, useRef, useState } from "react";
+import {
+  Alert, Button, Confirmation, ConfirmationActions, ConfirmationBody, Conversation, ConversationContent,
+  ConversationEmptyState, IconSparkles, Message, MessageActions, MessageContent, MessageCopyAction,
+  MessageResponse, Reasoning, TextField, Tool, Trace, UsageSummary,
+} from "@r59q/sinterguild-ui/source";
+import { memo, useState } from "react";
 import type { FormEvent } from "react";
-import { messageParts } from "../../../forge-chat/frontend/src/format.js";
 import type { ChatSession, OpenSession } from "../../../forge-chat/frontend/src/session.js";
 import type { Activity, Transcript } from "../../../forge-chat/frontend/src/transcript.js";
 import type { InputAnswer, TranscriptEvent } from "../../../forge-chat/frontend/src/types.js";
+import { buildTrace, groupTranscriptTurns, visibleResultNote } from "./transcript-model.js";
+import type { TraceItem, TurnGroup, TurnUsage } from "./transcript-model.js";
 
 interface TranscriptProps {
   session: ChatSession;
@@ -12,80 +17,235 @@ interface TranscriptProps {
   cursor: string;
 }
 
-/** Display streamed blocks, keeping the reader's scroll position when reviewing earlier events. */
+/** Display streamed messages, collapsible traces, hover-revealed token usage, and approval prompts. */
 export const ChatTranscript = memo(function ChatTranscript({ session, current, cursor }: TranscriptProps) {
-  const region = useRef<HTMLElement>(null);
-  const follow = useRef(true);
   const { transcript } = current;
-  useLayoutEffect(() => {
-    if (follow.current && region.current) region.current.scrollTop = region.current.scrollHeight;
-  }, [cursor]);
+  const turns = groupTranscriptTurns(transcript.blocks, transcript);
 
   return (
-    <section aria-label="Transcript" tabIndex={0} className="transcript chat-stack sg-focus" ref={region}
-      onScroll={({ currentTarget: el }) => { follow.current = el.scrollHeight - el.clientHeight - el.scrollTop < 64; }}>
-      {!transcript.blocks.length && <p role="status">No messages yet.</p>}
-      <div role="log" aria-label="Chat events" className="chat-stack">
-        {transcript.blocks.map(block => {
-          if ("entries" in block) return <ActivityGroup key={block.entries[0]!.seq} entries={block.entries} transcript={transcript}
-            title={block.title} count={block.entries.length} />;
-          const pending = Boolean(block.requestId && transcript.pending.get(block.requestId) === block);
-          return <EventCard key={block.seq} event={block} pending={pending} session={session} current={current}
-            repeat={block.kind === "result" && transcript.repeatsMessage(block)} />;
-        })}
-      </div>
-    </section>
+    <Conversation cursor={cursor} label="Transcript">
+      <ConversationContent>
+        {!turns.length && (
+          <ConversationEmptyState
+            icon={<IconSparkles />}
+            title="No messages yet."
+            description="Send a message below to get started in this worktree."
+          />
+        )}
+        {turns.map(group => (
+          <TurnGroupView
+            key={group.key}
+            group={group}
+            transcript={transcript}
+            session={session}
+            current={current}
+          />
+        ))}
+      </ConversationContent>
+    </Conversation>
   );
 });
 
-const ActivityGroup = memo(function ActivityGroup(
-  { entries, title, transcript, count }: Activity & { transcript: Transcript; count: number },
+function TurnGroupView({
+  group, transcript, session, current,
+}: Pick<TranscriptProps, "session" | "current"> & { group: TurnGroup; transcript: Transcript }) {
+  const unanchoredUsage = group.usage && !group.usageAnchorSeq ? group.usage : undefined;
+  const standaloneUsage = Boolean(unanchoredUsage && !group.blocks.length);
+
+  return (
+    <div className="chat-turn" data-turn={group.turn}>
+      {group.blocks.map(block => {
+        if ("entries" in block) {
+          return (
+            <TraceBlock
+              key={block.entries[0]!.seq}
+              activity={block}
+              transcript={transcript}
+              count={block.entries.length}
+            />
+          );
+        }
+        const pending = Boolean(block.requestId && transcript.pending.get(block.requestId) === block);
+        const usage = group.usageAnchorSeq === block.seq ? group.usage : undefined;
+        return (
+          <EventItem
+            key={block.seq}
+            event={block}
+            pending={pending}
+            session={session}
+            current={current}
+            repeat={block.kind === "result" && transcript.repeatsMessage(block)}
+            usage={usage}
+          />
+        );
+      })}
+      {unanchoredUsage && (
+        <UsageSummary
+          inputTokens={unanchoredUsage.inputTokens}
+          outputTokens={unanchoredUsage.outputTokens}
+          cachedTokens={unanchoredUsage.cachedTokens}
+          costUsd={unanchoredUsage.costUsd}
+          className={standaloneUsage ? undefined : "chat-turn-usage"}
+        />
+      )}
+    </div>
+  );
+}
+
+const TraceBlock = memo(function TraceBlock(
+  { activity, transcript }: { activity: Activity; transcript: Transcript; count: number },
 ) {
+  const trace = buildTrace(activity, transcript);
+  if (!trace.items.length) return null;
   return (
-    <details className="chat-card">
-      <summary>{title}</summary>
-      <ol aria-label={`Activity, ${count} events`}>{entries.map(event => (
-        <li key={event.seq}><strong>{transcript.title(event)}</strong>
-          {(event.input || event.text) && <pre>{event.input || event.text}</pre>}
-          {event.usage && <p>{event.usage.inputTokens ?? "0"} input · {event.usage.outputTokens ?? "0"} output · {
-            event.usage.cachedTokens ?? "0"} cached</p>}
-          {event.truncated && <small>Truncated by forge-agents</small>}
-        </li>
-      ))}</ol>
-    </details>
+    <Trace summary={trace.summary} status={trace.status} count={trace.stepCount}>
+      {trace.items.map(item => <TraceStepView key={item.key} item={item} />)}
+    </Trace>
   );
 });
 
-function eventLabel(event: TranscriptEvent) {
-  switch (event.kind) {
-    case "message": return event.role === "user" ? "You" : "Agent";
-    case "input_request": return event.requestKind === "permission" ? `Permission request · ${event.toolName || "Tool"}` : "Question";
-    case "input_answer": return "Your answer";
-    case "result": return `Turn ${event.turn} · ${event.status || "ended"}`;
-    case "error": return "Error";
-    default: return event.kind.replaceAll("_", " ");
+function TraceStepView({ item }: { item: TraceItem }) {
+  switch (item.kind) {
+    case "reasoning":
+      return <Reasoning text={item.text} />;
+    case "tool":
+      return (
+        <Tool
+          name={item.name}
+          preview={item.preview}
+          status={item.status}
+          input={item.input}
+          output={item.output}
+          truncated={item.truncated}
+        />
+      );
+    case "note":
+      return <Reasoning title={item.title} text={item.text ?? ""} />;
   }
 }
 
-const EventCard = memo(function EventCard({ event, pending, session, current, repeat }: Pick<TranscriptProps, "session" | "current"> & {
-  event: TranscriptEvent; pending: boolean; repeat: boolean;
+const EventItem = memo(function EventItem({
+  event, pending, session, current, repeat, usage,
+}: Pick<TranscriptProps, "session" | "current"> & {
+  event: TranscriptEvent;
+  pending: boolean;
+  repeat: boolean;
+  usage?: TurnUsage;
 }) {
-  let text = event.text ?? "";
-  if (event.kind === "input_answer" && !text) text = event.allow ? "Allowed" : "Denied";
+  if (event.kind === "message") return <ChatMessageItem event={event} usage={usage} />;
+  if (event.kind === "input_request") {
+    return <InputRequestItem event={event} pending={pending} session={session} current={current} />;
+  }
+  if (event.kind === "input_answer") return <InputAnswerItem event={event} />;
+  if (event.kind === "result") return <ResultItem event={event} repeat={repeat} usage={usage} />;
+  if (event.kind === "error") {
+    return <Alert tone="error" title="Error">{event.text && <p className="message-text">{event.text}</p>}</Alert>;
+  }
+  if (!event.text && !event.input) return null;
   return (
-    <article className="chat-card chat-stack" data-role={event.role}>
-      <h3>{eventLabel(event)}</h3>
-      {text && !repeat && <p className="message-text">{messageParts(text).map((part, i) => typeof part === "string" ? part :
-        <a key={i} href={part.href} target="_blank" rel="noopener noreferrer">{part.label}</a>)}</p>}
-      {event.input && <pre>{event.input}</pre>}
-      {event.requestId && pending && <RequestForm permission={event.requestKind === "permission"}
-        answer={reply => session.answer(current.address, event.requestId!, reply)} />}
-    </article>
+    <Message from="assistant">
+      <MessageContent from="assistant">
+        <MessageResponse text={event.text ?? event.input ?? ""} />
+      </MessageContent>
+    </Message>
   );
 });
 
+function ChatMessageItem({ event, usage }: { event: TranscriptEvent; usage?: TurnUsage }) {
+  const text = event.text ?? "";
+  if (!text && !event.input) return null;
+  const from = event.role === "user" ? "user" : "assistant";
+  const showCopy = from === "assistant" && Boolean(text);
+  return (
+    <Message from={from}>
+      <MessageContent from={from}>
+        {text && <MessageResponse text={text} plain={from === "user"} />}
+        {event.input && <pre className="chat-event-pre">{event.input}</pre>}
+      </MessageContent>
+      {(showCopy || usage) && (
+        <MessageActions className="gap-x-3 gap-y-1">
+          {showCopy && <MessageCopyAction text={text} />}
+          {usage && <HoverUsage usage={usage} />}
+        </MessageActions>
+      )}
+    </Message>
+  );
+}
+
+function HoverUsage({ usage }: { usage: TurnUsage }) {
+  return (
+    <UsageSummary
+      inputTokens={usage.inputTokens}
+      outputTokens={usage.outputTokens}
+      cachedTokens={usage.cachedTokens}
+      costUsd={usage.costUsd}
+      className="chat-turn-usage"
+    />
+  );
+}
+
+function InputRequestItem({
+  event, pending, session, current,
+}: Pick<TranscriptProps, "session" | "current"> & { event: TranscriptEvent; pending: boolean }) {
+  const permission = event.requestKind === "permission";
+  const title = permission ? `Permission request · ${event.toolName || "Tool"}` : "Question";
+  return (
+    <Confirmation title={title} status={pending ? "pending" : "answered"} badgeLabel={pending ? "Action required" : "Resolved"}>
+      <ConfirmationBody>
+        {event.text && <MessageResponse text={event.text} />}
+        {event.input && <pre className="chat-event-pre">{event.input}</pre>}
+        {event.requestId && pending && (
+          <RequestForm
+            permission={permission}
+            answer={reply => session.answer(current.address, event.requestId!, reply)}
+          />
+        )}
+      </ConfirmationBody>
+    </Confirmation>
+  );
+}
+
+function InputAnswerItem({ event }: { event: TranscriptEvent }) {
+  const text = event.text?.trim() ?? "";
+  if (event.allow !== undefined) {
+    const decision = event.allow ? "Allowed" : "Denied";
+    return (
+      <Confirmation title="Permission decision" status={event.allow ? "allowed" : "denied"} badgeLabel={decision}>
+        {text && <ConfirmationBody><p className="message-text">{text}</p></ConfirmationBody>}
+      </Confirmation>
+    );
+  }
+  const reply = text || "Answered";
+  return (
+    <Message from="user">
+      <MessageContent from="user">
+        <MessageResponse text={reply} plain />
+      </MessageContent>
+    </Message>
+  );
+}
+
+function ResultItem({ event, repeat, usage }: { event: TranscriptEvent; repeat: boolean; usage?: TurnUsage }) {
+  const note = visibleResultNote(event, repeat);
+  if (!note) return null;
+  if (note.tone === "error") return <Alert tone="error" title={note.text} />;
+  return (
+    <Message from="assistant">
+      <MessageContent from="assistant">
+        <MessageResponse text={note.text} />
+      </MessageContent>
+      {usage && (
+        <MessageActions className="gap-x-3 gap-y-1">
+          <HoverUsage usage={usage} />
+        </MessageActions>
+      )}
+    </Message>
+  );
+}
+
 function RequestForm({ permission, answer }: { permission: boolean; answer: (reply: InputAnswer) => Promise<boolean> }) {
   const [waiting, setWaiting] = useState(false);
+
   async function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     if (waiting) return;
@@ -100,12 +260,19 @@ function RequestForm({ permission, answer }: { permission: boolean; answer: (rep
   }
 
   return (
-    <form onSubmit={submit} className="chat-stack">
-      <TextField name="reply" label={permission ? "Denial reason (optional)" : "Answer"} required={!permission} readOnly={waiting} />
-      <div className="setup-actions">
-        <Button type="submit" disabled={waiting}>{permission ? "Deny" : "Answer"}</Button>
-        {permission && <Button type="submit" variant="secondary" value="allow" disabled={waiting}>Allow</Button>}
-      </div>
+    <form onSubmit={submit} className="setup-fields">
+      <TextField
+        name="reply"
+        label={permission ? "Denial reason (optional)" : "Answer"}
+        required={!permission}
+        readOnly={waiting}
+      />
+      <ConfirmationActions>
+        {permission && <Button type="submit" value="allow" disabled={waiting}>Allow</Button>}
+        <Button type="submit" variant={permission ? "secondary" : "primary"} disabled={waiting}>
+          {permission ? "Deny" : "Answer"}
+        </Button>
+      </ConfirmationActions>
     </form>
   );
 }

@@ -326,7 +326,7 @@ func TestClientListingProjectsAgyAndRejectsInvalidEntries(t *testing.T) {
 }
 
 func TestAgySetupRoutesEnforceAccessAndProjectResponses(t *testing.T) {
-	const pending = `{"phase":"pending","instruction":"Complete Antigravity sign-in"}`
+	const pending = `{"phase":"pending","instruction":"Complete Antigravity sign-in","acceptsInput":true}`
 	var calls int
 	var mode string
 	upstream := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
@@ -356,10 +356,17 @@ func TestAgySetupRoutesEnforceAccessAndProjectResponses(t *testing.T) {
 				t.Error("agy sign-in missing verified subscriber")
 			}
 			body, err := io.ReadAll(r.Body)
+			if strings.HasSuffix(r.URL.Path, "/sign-in/complete") {
+				if err != nil || string(body) != `{"input":"oauth-code-123"}` {
+					t.Errorf("agy sign-in complete payload = %q (%v)", string(body), err)
+				}
+				_, _ = fmt.Fprintf(w, `{"phase":"completed","instruction":%q,"acceptsInput":true,"stdout":%q}`, privateOutput, privateOutput)
+				return
+			}
 			if err != nil || len(body) != 0 {
 				t.Error("unexpected agy sign-in payload")
 			}
-			_, _ = fmt.Fprintf(w, `{"phase":"pending","instruction":"Complete Antigravity sign-in","stdout":%q,"session":%q}`, privateOutput, aliceToken)
+			_, _ = fmt.Fprintf(w, `{"phase":"pending","instruction":"Complete Antigravity sign-in","acceptsInput":true,"stdout":%q,"session":%q}`, privateOutput, aliceToken)
 			return
 		}
 		if r.Header.Get("X-Forge-Subscriber") != "" {
@@ -376,6 +383,7 @@ func TestAgySetupRoutesEnforceAccessAndProjectResponses(t *testing.T) {
 		{"DELETE", "key", ""},
 		{"PUT", "source", `{"source":"environment"}`},
 		{"POST", "sign-in/start", `{"subscriber":"bob"}`},
+		{"POST", "sign-in/complete", `{"input":"oauth-code-123"}`},
 		{"GET", "sign-in", ""},
 		{"POST", "sign-in/cancel", "{}"},
 		{"POST", "sign-in/sign-out", "{}"},
@@ -408,7 +416,9 @@ func TestAgySetupRoutesEnforceAccessAndProjectResponses(t *testing.T) {
 
 			result := checkNoStoreResponse(t, h, accessRequest(tc.method, path, tc.body, operatorToken, proof), 200)
 			want := "{}"
-			if signIn {
+			if tc.suffix == "sign-in/complete" {
+				want = `{"phase":"completed"}`
+			} else if signIn {
 				want = pending
 			}
 			if result != want || calls != before+1 {
@@ -446,5 +456,36 @@ func TestAgySetupRoutesEnforceAccessAndProjectResponses(t *testing.T) {
 	}
 	if calls != before {
 		t.Fatal("unrelated agy route reached upstream")
+	}
+}
+
+func TestClientListingProjectsAndValidatesModels(t *testing.T) {
+	validBody := fmt.Sprintf(`{"clients":[`+
+		`{"client":"codex","source":"account","state":"ready","deploymentKey":false,"canSaveKey":true,"canSignIn":true,`+
+		`"models":[{"id":"gpt-6-astra","displayName":"GPT-6-Astra","description":"Frontier model","efforts":["low","high","max"],"defaultEffort":"high","secret":%q}]}]}`,
+		privateOutput)
+	wantValid := `{"clients":[` +
+		`{"client":"codex","source":"account","state":"ready","deploymentKey":false,"canSaveKey":true,"canSignIn":true,` +
+		`"models":[{"id":"gpt-6-astra","displayName":"GPT-6-Astra","description":"Frontier model","efforts":["low","high","max"],"defaultEffort":"high"}]}]}`
+
+	replyBody := validBody
+	upstream := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		_, _ = io.WriteString(w, replyBody)
+	}))
+	defer upstream.Close()
+	h, _ := handler(t, upstream.URL, delegated(t))
+
+	got := checkNoStoreResponse(t, h, accessRequest("GET", "/v1/clients?source=account", "", browserToken, aliceToken), 200)
+	if got != wantValid {
+		t.Fatalf("projected models = %s, want %s", got, wantValid)
+	}
+
+	for _, invalid := range []string{
+		`{"clients":[{"client":"codex","source":"account","state":"ready","models":[{"id":"-flag"}]}]}`,
+		`{"clients":[{"client":"codex","source":"account","state":"ready","models":[{"id":"ok","efforts":["low"],"defaultEffort":"high"}]}]}`,
+		`{"clients":[{"client":"codex","source":"account","state":"ready","models":[{"id":"ok","displayName":"bad\nname"}]}]}`,
+	} {
+		replyBody = invalid
+		checkNoStoreResponse(t, h, accessRequest("GET", "/v1/clients?source=account", "", browserToken, aliceToken), 502)
 	}
 }

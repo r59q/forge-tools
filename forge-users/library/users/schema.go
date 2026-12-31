@@ -6,7 +6,7 @@ import (
 	"fmt"
 )
 
-const currentSchemaVersion = 1
+const currentSchemaVersion = 2
 
 const schemaV1SQL = `
 CREATE TABLE users (
@@ -99,6 +99,21 @@ CREATE INDEX idx_auth_flows_expires_at ON auth_flows(expires_at);
 PRAGMA user_version = 1;
 `
 
+const schemaV2SQL = `
+CREATE TABLE local_credentials (
+	user_id TEXT PRIMARY KEY REFERENCES users(id) ON DELETE CASCADE,
+	username TEXT NOT NULL UNIQUE,
+	password_hash BLOB NOT NULL CHECK(length(password_hash) = 32),
+	password_salt BLOB NOT NULL CHECK(length(password_salt) = 16),
+	password_iter INTEGER NOT NULL CHECK(password_iter >= 10000),
+	created_at INTEGER NOT NULL,
+	updated_at INTEGER NOT NULL,
+	last_login_at INTEGER
+) STRICT;
+
+PRAGMA user_version = 2;
+`
+
 func (s *Store) migrate(ctx context.Context) error {
 	return s.writeTx(ctx, func(tx *sql.Tx) error {
 		var version int
@@ -111,8 +126,16 @@ func (s *Store) migrate(ctx context.Context) error {
 		case version > currentSchemaVersion:
 			return fmt.Errorf("%w: unsupported schema version %d", ErrStorage, version)
 		}
-		if _, err := tx.ExecContext(ctx, schemaV1SQL); err != nil {
-			return fmt.Errorf("%w: apply schema v1: %w", ErrStorage, err)
+		if version == 0 {
+			if _, err := tx.ExecContext(ctx, schemaV1SQL); err != nil {
+				return fmt.Errorf("%w: apply schema v1: %w", ErrStorage, err)
+			}
+			version = 1
+		}
+		if version == 1 {
+			if _, err := tx.ExecContext(ctx, schemaV2SQL); err != nil {
+				return fmt.Errorf("%w: apply schema v2: %w", ErrStorage, err)
+			}
 		}
 		return nil
 	})

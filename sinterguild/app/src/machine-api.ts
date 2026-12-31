@@ -1,8 +1,23 @@
+import type { MachineSpecs } from "../../../forge-chat/frontend/src/types.js";
+import { parseMachineSpecs } from "./machine-specs.js";
 import { requestAuth } from "./request-auth.js";
 import { SetupError } from "./setup-api.js";
 
 const machinesPath = "/api/setup/v1/machines";
-const states = ["waiting", "expired", "offline", "connected", "revoked"] as const;
+const states = ["configured", "waiting", "expired", "offline", "connected", "revoked"] as const;
+
+/** Stable machine ID representing the deployment's built-in server. */
+export const defaultMachineId = "default";
+
+/** Report whether a machine ID refers to the deployment's built-in server. */
+export function isDefaultMachine(id: string): boolean {
+  return id === defaultMachineId;
+}
+
+/** Report whether a machine is active and ready to configure AI providers. */
+export function isMachineReady(machine: Pick<Machine, "state">): boolean {
+  return machine.state === "configured" || machine.state === "connected";
+}
 
 /** An operator-visible pairing and its authenticated connection state. */
 export interface Machine {
@@ -10,6 +25,7 @@ export interface Machine {
   name: string;
   state: typeof states[number];
   connectionIds?: readonly string[];
+  specs?: MachineSpecs;
 }
 
 /** Setup material produced for the operator by an enrollment service. */
@@ -32,7 +48,8 @@ function isMachineId(id: unknown): id is string {
   return typeof id === "string" && /^[0-9a-f]{32}$/.test(id);
 }
 
-function machinePath(id: string): string {
+function machinePath(id: string, allowDefault = false): string {
+  if (allowDefault && id === defaultMachineId) return `${machinesPath}/${defaultMachineId}`;
   if (!isMachineId(id)) throw new Error("Invalid machine ID");
   return `${machinesPath}/${id}`;
 }
@@ -53,10 +70,18 @@ export class MachineAPI {
     return machines;
   }
 
-  /** Register a new machine and issue an enrollment code. */
+  /** Register a new external machine and issue an enrollment code. */
   async create(name: string, connectionIds: string[] = []): Promise<MachineEnrollment> {
     const body = connectionIds.length ? { name, connectionIds } : { name };
     return parseEnrollment(await this.request(machinesPath, "POST", this.signal, body));
+  }
+
+  /** Enable or rename the deployment's built-in server as an active machine. */
+  async enableDefault(name = "Built-in server"): Promise<Machine> {
+    const response = await this.request(`${machinesPath}/${defaultMachineId}`, "PUT", this.signal, { name });
+    const machine = parseMachine(await response.json());
+    if (machine.machineId !== defaultMachineId) throw new Error("Mismatched machine ID");
+    return machine;
   }
 
   /** Replace the credentials for a machine that has no live connection. */
@@ -66,9 +91,9 @@ export class MachineAPI {
     return enrollment;
   }
 
-  /** Retire the given machine identity. */
+  /** Retire the given machine identity, or disable the built-in server. */
   async revoke(id: string): Promise<void> {
-    const response = await this.request(machinePath(id), "DELETE", this.signal);
+    const response = await this.request(machinePath(id, true), "DELETE", this.signal);
     await response.body?.cancel();
   }
 
@@ -90,17 +115,19 @@ export class MachineAPI {
 }
 
 function parseMachine(value: unknown): Machine {
-  const { machineId, name, state, connectionIds } = (value ?? {}) as Machine;
-  if (!isMachineId(machineId) || typeof name !== "string" || !name.trim() || !states.includes(state)) {
+  const { machineId, name, state, connectionIds, specs } = (value ?? {}) as Machine;
+  const validId = machineId === defaultMachineId ? state === "configured" : isMachineId(machineId) && state !== "configured";
+  if (!validId || typeof name !== "string" || !name.trim() || !states.includes(state)) {
     throw new Error("Invalid machine status");
   }
+  const parsedSpecs = parseMachineSpecs(specs);
   if (connectionIds !== undefined) {
     if (!Array.isArray(connectionIds) || connectionIds.some(id => typeof id !== "string" || !id.trim())) {
       throw new Error("Invalid machine status");
     }
-    return { machineId, name, state, connectionIds };
+    return parsedSpecs ? { machineId, name, state, connectionIds, specs: parsedSpecs } : { machineId, name, state, connectionIds };
   }
-  return { machineId, name, state };
+  return parsedSpecs ? { machineId, name, state, specs: parsedSpecs } : { machineId, name, state };
 }
 
 async function parseEnrollment(response: Response): Promise<MachineEnrollment> {

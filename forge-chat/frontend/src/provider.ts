@@ -42,12 +42,17 @@ export interface HTTPOptions {
   subscriberToken?: () => string;
   /** Paired machines to include in agent and metadata listings alongside the configured upstream. */
   machineIds?: readonly string[];
+  /** Include the built-in default upstream in agent and metadata listings (defaults to true). */
+  includeDefault?: boolean;
 }
 
 /** Create a data source for forge-chat's REST and NDJSON API. */
 export function httpChat(options: HTTPOptions): ChatProvider {
   const request = chatRequest(options);
-  const machines = [undefined, ...new Set(options.machineIds)];
+  const machines = [
+    ...(options.includeDefault === false ? [] : [undefined]),
+    ...new Set(options.machineIds),
+  ];
   const agents = "/agents";
   const metadata = "/chat-metadata";
   const agentPath = (id: string) => agents + "/" + encodeURIComponent(id);

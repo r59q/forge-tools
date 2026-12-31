@@ -1,6 +1,8 @@
 import { ChatRequestError, defaultMachine, isPairedMachineId } from "../../../forge-chat/frontend/src/index.js";
 import type { ChatMachine, ChatProvider, ChatReadiness, NewAgent } from "../../../forge-chat/frontend/src/index.js";
 import { readyClients } from "./client-status.js";
+import { parseMachineSpecs } from "./machine-specs.js";
+import type { MachineSelectionCandidate } from "./machine-specs.js";
 import { requestAuth } from "./request-auth.js";
 import { SetupAPI, SetupError, setupDenied } from "./setup-api.js";
 
@@ -24,22 +26,40 @@ export async function chatMachines(token?: string, signal?: AbortSignal): Promis
   }
   const { machines } = await response.json() as { machines?: Record<string, unknown>[] };
   if (!Array.isArray(machines)) throw new Error("Invalid chat machine listing");
-  const targets = new Map<string, ChatMachine>([[defaultMachine, configured]]);
-  for (const { machineId, name, connectionIds } of machines) {
-    if (isPairedMachineId(machineId) && typeof name === "string" && name.trim()) {
-      const scopeIds = parseConnectionIds(connectionIds);
-      targets.set(machineId, scopeIds ? { id: machineId, label: name, connectionIds: scopeIds } : { id: machineId, label: name });
-    }
-  }
-  const names = new Set<string>();
-  const repeated = new Set<string>();
-  for (const { label } of targets.values()) {
-    if (names.has(label)) repeated.add(label);
-    names.add(label);
-  }
+  const targets = parseChatTargets(machines);
+  const repeated = duplicateLabels(targets);
   return [...targets.values()].map(machine => repeated.has(machine.label)
     ? { ...machine, label: `${machine.label} · ${machine.id}` }
     : machine);
+}
+
+function parseChatTargets(machines: Record<string, unknown>[]): Map<string, ChatMachine> {
+  const targets = new Map<string, ChatMachine>();
+  for (const { machineId, name, connectionIds, specs } of machines) {
+    if (typeof name !== "string" || !name.trim()) continue;
+    const label = name.trim();
+    const parsedSpecs = parseMachineSpecs(specs);
+    if (machineId === defaultMachine) {
+      targets.set(defaultMachine, parsedSpecs ? { id: defaultMachine, label, specs: parsedSpecs } : { id: defaultMachine, label });
+    } else if (isPairedMachineId(machineId)) {
+      const scopeIds = parseConnectionIds(connectionIds);
+      const entry: ChatMachine = { id: machineId, label };
+      if (scopeIds) entry.connectionIds = scopeIds;
+      if (parsedSpecs) entry.specs = parsedSpecs;
+      targets.set(machineId, entry);
+    }
+  }
+  return targets;
+}
+
+function duplicateLabels(targets: Map<string, ChatMachine>): Set<string> {
+  const seen = new Set<string>();
+  const repeated = new Set<string>();
+  for (const { label } of targets.values()) {
+    if (seen.has(label)) repeated.add(label);
+    seen.add(label);
+  }
+  return repeated;
 }
 
 function parseConnectionIds(value: unknown): string[] | undefined {
@@ -93,6 +113,61 @@ export async function acceptChatSubscriber(
     }
   }
   throw failure;
+}
+
+/** Decision returned by the auto-select machine pre-prompt endpoint. */
+export interface MachineSelectionResult {
+  machineId: string;
+  reason: string;
+}
+
+/** Input passed to the server-side auto-select machine pre-prompt endpoint. */
+export interface MachineSelectionInput {
+  prompt: string;
+  repository?: string;
+  customInstructions?: string;
+  candidates: readonly MachineSelectionCandidate[];
+}
+
+/** Run the pre-prompt on Forge Chat to pick the best eligible machine for a task. */
+export async function selectChatMachine(
+  token: string | undefined,
+  subscriber: string | undefined,
+  input: MachineSelectionInput,
+  signal: AbortSignal,
+): Promise<MachineSelectionResult> {
+  const timeout = AbortSignal.timeout(45_000);
+  const scope = AbortSignal.any([signal, timeout]);
+  const { headers, credentials } = requestAuth(token, token?.trim() ? subscriber : undefined);
+  headers.set("Content-Type", "application/json");
+  const response = await fetch("/api/chat/v1/chat-machines/select", {
+    method: "POST",
+    headers,
+    body: JSON.stringify({
+      prompt: input.prompt,
+      repository: input.repository ?? "",
+      customInstructions: input.customInstructions ?? "",
+      candidates: input.candidates.map(({ machineId, name, client, credentialSource, model }) => ({
+        machineId, name, client, credentialSource, model,
+      })),
+    }),
+    signal: scope,
+    cache: "no-store",
+    credentials,
+    redirect: "error",
+  });
+  if (!response.ok) {
+    await response.body?.cancel();
+    throw new ChatRequestError(response.status);
+  }
+  const data = await response.json() as { machineId?: unknown; reason?: unknown };
+  if (typeof data?.machineId !== "string" || !data.machineId.trim()) {
+    throw new Error("Invalid machine selection response");
+  }
+  const reason = typeof data.reason === "string" && data.reason.trim()
+    ? data.reason.trim()
+    : "Selected automatically based on machine specs.";
+  return { machineId: data.machineId, reason };
 }
 
 /** Recheck the chosen billing method on the same machine before creating the session. */

@@ -15,9 +15,18 @@ export function managementTransport(token?: string, signal?: AbortSignal): typeo
   };
 }
 
+/** Public forge connection details reported by management. */
+export interface ForgeConnection {
+  id: string;
+  name?: string;
+  forge?: string;
+  host?: string;
+  status?: string;
+}
+
 /** Connections and optional machine checkout proxy readiness reported by management. */
 export interface ConnectionListing {
-  connections: unknown[];
+  connections: ForgeConnection[];
   machineCheckoutProxyConfigured?: boolean;
 }
 
@@ -36,10 +45,26 @@ export async function listConnectionListing(
   if (!Array.isArray(listing?.connections)) throw new Error("Invalid connection listing");
   const machineCheckoutProxyConfigured = typeof listing.machineCheckoutProxyConfigured === "boolean"
     ? listing.machineCheckoutProxyConfigured : undefined;
-  return { connections: listing.connections, machineCheckoutProxyConfigured };
+  return { connections: listing.connections.map(readConnection), machineCheckoutProxyConfigured };
 }
 
 /** Authenticate an operator and check whether any forge connections exist. */
-export async function listConnections(managementFetch: typeof fetch, signal?: AbortSignal): Promise<unknown[] | undefined> {
+export async function listConnections(managementFetch: typeof fetch, signal?: AbortSignal): Promise<ForgeConnection[] | undefined> {
   return (await listConnectionListing(managementFetch, signal))?.connections;
+}
+
+function readConnection(entry: unknown): ForgeConnection {
+  if (typeof entry !== "object" || entry === null) return { id: "" };
+  const record = entry as Record<string, unknown>;
+  return {
+    id: readString(record.id) ?? "",
+    name: readString(record.name),
+    forge: readString(record.forge),
+    host: readString(record.host),
+    status: readString(record.status),
+  };
+}
+
+function readString(value: unknown): string | undefined {
+  return typeof value === "string" && value.trim() ? value : undefined;
 }

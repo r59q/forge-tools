@@ -244,6 +244,17 @@ func TestGatewayServiceEndToEndAndRotation(t *testing.T) {
 		return resp.StatusCode
 	}
 
+	// Built-in server starts disabled until an operator/admin enables it.
+	if code := doHTTP("POST", "/v1/agents", `{"client":"codex","credentialSource":"account"}`, gwInitial, "member_1", "member"); code != http.StatusServiceUnavailable {
+		t.Fatalf("member agent call before enabling built-in = %d, want 503", code)
+	}
+	if code := doHTTP("PUT", "/v1/machines/default", `{"name":"Built-in"}`, gwInitial, "member_1", "member"); code != http.StatusForbidden {
+		t.Fatalf("member enable built-in = %d, want 403", code)
+	}
+	if code := doHTTP("PUT", "/v1/machines/default", `{"name":"Built-in"}`, gwInitial, "admin_1", "admin"); code != http.StatusOK {
+		t.Fatalf("admin enable built-in = %d, want 200", code)
+	}
+
 	// Admin and member HTTP routes.
 	if code := doHTTP("POST", "/v1/agents", `{"client":"codex","credentialSource":"account"}`, gwInitial, "member_1", "member"); code != http.StatusOK || seenOp != "" || seenSub != "member_1" {
 		t.Fatalf("member agent call: code=%d op=%q sub=%q", code, seenOp, seenSub)

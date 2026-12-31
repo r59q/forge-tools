@@ -11,7 +11,10 @@ export async function createInvite(page, subscriberId) {
   await page.getByLabel("Stable subscriber ID").fill(subscriberId);
   const { inviteCode } = await submitEnrollment(page, "Create invite", `/api/setup${invitesPath}`);
   const code = await assertCopied(page, "Invite code", "Copy invite code", inviteCode);
-  await action(page, "Back to client setup").tap();
+  await Promise.all([
+    page.waitForResponse(reply => new URL(reply.url()).pathname === "/api/setup/v1/clients" && reply.ok()),
+    action(page, "Back to client setup").tap(),
+  ]);
   return code;
 }
 
@@ -128,21 +131,21 @@ export async function signIn(page, label, actionName, token) {
 }
 
 export async function assertChatCannotOpenSetup(page) {
-  await action(page, "Set up agent clients").tap();
-  await signIn(page, "Management operator token", "Open client setup", chatToken);
+  await action(page, "Setup").tap();
+  await signIn(page, "Management operator token", "Open setup", chatToken);
   await page.getByRole("alert").getByText("The service did not accept this token.").waitFor();
 }
 
 export async function reopenSetup(page) {
   await assertChatCannotOpenSetup(page);
-  await signIn(page, "Management operator token", "Open client setup", operatorToken);
-  await page.getByRole("heading", { name: "Set up agent clients" }).waitFor();
+  await signIn(page, "Management operator token", "Open setup", operatorToken);
+  await page.getByRole("heading", { name: /^AI providers for / }).waitFor();
 }
 
 export async function reloadChats(page) {
   await page.reload();
   await signIn(page, "Chat service token", "Open chats", chatToken);
-  await page.getByText("No active chats.").waitFor();
+  await page.getByText("Chat access expired.").waitFor();
   await action(page, "Connect Forge subscriber").waitFor();
 }
 

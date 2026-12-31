@@ -22,6 +22,7 @@ const (
 	MachineService_ListChatMachines_FullMethodName          = "/forge.chat.v1.MachineService/ListChatMachines"
 	MachineService_CreateMachine_FullMethodName             = "/forge.chat.v1.MachineService/CreateMachine"
 	MachineService_ListMachines_FullMethodName              = "/forge.chat.v1.MachineService/ListMachines"
+	MachineService_EnableDefaultMachine_FullMethodName      = "/forge.chat.v1.MachineService/EnableDefaultMachine"
 	MachineService_RetryMachineEnrollment_FullMethodName    = "/forge.chat.v1.MachineService/RetryMachineEnrollment"
 	MachineService_RevokeMachine_FullMethodName             = "/forge.chat.v1.MachineService/RevokeMachine"
 	MachineService_ExchangeMachineEnrollment_FullMethodName = "/forge.chat.v1.MachineService/ExchangeMachineEnrollment"
@@ -40,6 +41,8 @@ type MachineServiceClient interface {
 	CreateMachine(ctx context.Context, in *CreateMachineRequest, opts ...grpc.CallOption) (*CreateMachineResponse, error)
 	// ListMachines lists machine identities and their observed states.
 	ListMachines(ctx context.Context, in *ListMachinesRequest, opts ...grpc.CallOption) (*ListMachinesResponse, error)
+	// EnableDefaultMachine registers the deployment's built-in server as an active machine.
+	EnableDefaultMachine(ctx context.Context, in *EnableDefaultMachineRequest, opts ...grpc.CallOption) (*EnableDefaultMachineResponse, error)
 	// RetryMachineEnrollment replaces an unused code or an offline credential.
 	RetryMachineEnrollment(ctx context.Context, in *RetryMachineEnrollmentRequest, opts ...grpc.CallOption) (*RetryMachineEnrollmentResponse, error)
 	// RevokeMachine permanently retires the identity and signals its connection.
@@ -80,6 +83,16 @@ func (c *machineServiceClient) ListMachines(ctx context.Context, in *ListMachine
 	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
 	out := new(ListMachinesResponse)
 	err := c.cc.Invoke(ctx, MachineService_ListMachines_FullMethodName, in, out, cOpts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
+func (c *machineServiceClient) EnableDefaultMachine(ctx context.Context, in *EnableDefaultMachineRequest, opts ...grpc.CallOption) (*EnableDefaultMachineResponse, error) {
+	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
+	out := new(EnableDefaultMachineResponse)
+	err := c.cc.Invoke(ctx, MachineService_EnableDefaultMachine_FullMethodName, in, out, cOpts...)
 	if err != nil {
 		return nil, err
 	}
@@ -129,6 +142,8 @@ type MachineServiceServer interface {
 	CreateMachine(context.Context, *CreateMachineRequest) (*CreateMachineResponse, error)
 	// ListMachines lists machine identities and their observed states.
 	ListMachines(context.Context, *ListMachinesRequest) (*ListMachinesResponse, error)
+	// EnableDefaultMachine registers the deployment's built-in server as an active machine.
+	EnableDefaultMachine(context.Context, *EnableDefaultMachineRequest) (*EnableDefaultMachineResponse, error)
 	// RetryMachineEnrollment replaces an unused code or an offline credential.
 	RetryMachineEnrollment(context.Context, *RetryMachineEnrollmentRequest) (*RetryMachineEnrollmentResponse, error)
 	// RevokeMachine permanently retires the identity and signals its connection.
@@ -153,6 +168,9 @@ func (UnimplementedMachineServiceServer) CreateMachine(context.Context, *CreateM
 }
 func (UnimplementedMachineServiceServer) ListMachines(context.Context, *ListMachinesRequest) (*ListMachinesResponse, error) {
 	return nil, status.Errorf(codes.Unimplemented, "method ListMachines not implemented")
+}
+func (UnimplementedMachineServiceServer) EnableDefaultMachine(context.Context, *EnableDefaultMachineRequest) (*EnableDefaultMachineResponse, error) {
+	return nil, status.Errorf(codes.Unimplemented, "method EnableDefaultMachine not implemented")
 }
 func (UnimplementedMachineServiceServer) RetryMachineEnrollment(context.Context, *RetryMachineEnrollmentRequest) (*RetryMachineEnrollmentResponse, error) {
 	return nil, status.Errorf(codes.Unimplemented, "method RetryMachineEnrollment not implemented")
@@ -238,6 +256,24 @@ func _MachineService_ListMachines_Handler(srv interface{}, ctx context.Context, 
 	return interceptor(ctx, in, info, handler)
 }
 
+func _MachineService_EnableDefaultMachine_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(EnableDefaultMachineRequest)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(MachineServiceServer).EnableDefaultMachine(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: MachineService_EnableDefaultMachine_FullMethodName,
+	}
+	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
+		return srv.(MachineServiceServer).EnableDefaultMachine(ctx, req.(*EnableDefaultMachineRequest))
+	}
+	return interceptor(ctx, in, info, handler)
+}
+
 func _MachineService_RetryMachineEnrollment_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
 	in := new(RetryMachineEnrollmentRequest)
 	if err := dec(in); err != nil {
@@ -310,6 +346,10 @@ var MachineService_ServiceDesc = grpc.ServiceDesc{
 		{
 			MethodName: "ListMachines",
 			Handler:    _MachineService_ListMachines_Handler,
+		},
+		{
+			MethodName: "EnableDefaultMachine",
+			Handler:    _MachineService_EnableDefaultMachine_Handler,
 		},
 		{
 			MethodName: "RetryMachineEnrollment",

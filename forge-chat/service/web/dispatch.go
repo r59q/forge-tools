@@ -32,6 +32,12 @@ func (p *AgentProxy) transport(machine string, delegated bool) roundTripFunc {
 		}
 	}
 	return func(r *http.Request) (*http.Response, error) {
+		if p.DefaultEnabled != nil {
+			enabled, err := p.DefaultEnabled(r.Context())
+			if err != nil || !enabled {
+				return nil, ErrMachineOffline
+			}
+		}
 		source := p.token
 		if delegated {
 			source = p.Delegation.Token

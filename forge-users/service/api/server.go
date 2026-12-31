@@ -89,7 +89,7 @@ func statusCode(err error) codes.Code {
 		return codes.Canceled
 	case errors.Is(err, context.DeadlineExceeded):
 		return codes.DeadlineExceeded
-	case errors.Is(err, users.ErrInvalidSession):
+	case errors.Is(err, users.ErrInvalidSession), errors.Is(err, users.ErrInvalidCredentials):
 		return codes.Unauthenticated
 	case errors.Is(err, users.ErrInvalid), errors.Is(err, users.ErrInvalidFlow):
 		return codes.InvalidArgument

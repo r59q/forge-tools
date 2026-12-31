@@ -43,24 +43,32 @@ func (s settings) clientVariable(name string) string {
 
 func (s settings) credentials(ctx context.Context, dir string, resolved map[string]agent.Client) (*credential.Runtime, func(), error) {
 	clients := make(map[string]credential.Client, len(resolved))
-	closeProviders := func() {}
+	var closers []func()
+	closeProviders := func() {
+		for _, fn := range closers {
+			fn()
+		}
+	}
 	for name, client := range resolved {
 		reg := registrations[name]
 		setup := reg.setup
 		switch name {
 		case agy.Name:
-			setup.Provider = agy.NewProvider()
+			p := agy.NewAccountProvider(ctx, client.Path, s.clientEnv()).WithPathResolver(client.ResolvePath)
+			setup.Provider = p
+			setup.Account = s.agyAccountLogin && s.delegationFile != "" && p.SupportsAccountLogin(ctx, dir)
+			closers = append(closers, p.Close)
 		case claude.Name:
-			p := claude.NewProvider(client.Path, s.clientEnv())
+			p := claude.NewProvider(client.Path, s.clientEnv()).WithPathResolver(client.ResolvePath)
 			setup.Provider = p
 			setup.Account = s.claudeAssistedLogin && s.delegationFile != "" && p.SupportsLogin(ctx, dir)
 		case codex.Name:
-			p := codex.NewProvider(ctx, client.Path, s.clientEnv())
+			p := codex.NewProvider(ctx, client.Path, s.clientEnv()).WithPathResolver(client.ResolvePath)
 			setup.Provider = p
 			setup.Account = s.codexDeviceAuth && s.delegationFile != "" && p.SupportsDeviceAuth(ctx, dir)
-			closeProviders = p.Close
+			closers = append(closers, p.Close)
 		case gemini.Name:
-			setup.Provider = gemini.NewProvider(s.geminiSettings)
+			setup.Provider = gemini.NewProvider(s.geminiSettings).WithCLI(client.Path, s.clientEnv()).WithPathResolver(client.ResolvePath)
 		}
 		clients[name] = setup
 	}

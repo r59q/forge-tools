@@ -16,8 +16,8 @@ test("two paired Codex machines keep separate chats through reopening and reconn
   await pairMachine(page, chat, betaId, "Review machine", { retry: true });
   assert.equal(chat.provisions.length, 1);
 
-  await action(page, "Back to client setup").click();
-  await action(page, "Continue to chat sign-in").click();
+  await action(page, "Next: AI providers").click();
+  await action(page, "Open SinterGuild").click();
   await signIn(page, "Chat service token", "Open chats", chatToken);
   const build = { id: alphaId, machine: chat.machines.get(alphaId), message: "Run the build tests" };
   const review = { id: betaId, machine: chat.machines.get(betaId), message: "Review the release notes" };
@@ -45,9 +45,8 @@ test("two paired Codex machines keep separate chats through reopening and reconn
 async function openMachineSetup(page) {
   await signIn(page, "Management operator token", "Begin setup", operatorToken);
   await signIn(page, "Access token", "Connect forge", forgeToken);
-  await page.getByRole("checkbox", { name: new RegExp(target.path) }).check();
-  await action(page, "Confirm selection").click();
-  await action(page, "Add a machine").click();
+  await page.getByRole("status").getByText("Forge connected", { exact: true }).waitFor();
+  await action(page, "Next: Machines").click();
 }
 
 async function pairMachine(page, chat, id, name, { retry = false, expectProvision = false } = {}) {
@@ -73,7 +72,7 @@ async function pairMachine(page, chat, id, name, { retry = false, expectProvisio
   await row.getByText("Connected", { exact: true }).waitFor();
   assert.equal(await page.getByLabel("Enrollment code").count(), 0);
   await action(row, "Open client setup").click();
-  await page.getByText(`Client readiness for ${name}`, { exact: true }).waitFor();
+  await page.getByRole("heading", { name: `AI providers for ${name}` }).waitFor();
   const token = await approveCodex(page, chat.machines.get(id), expectProvision);
   await action(page, "Back to machines").click();
   assert.equal(await page.getByLabel("Forge subscriber token").count(), 0);
@@ -102,6 +101,7 @@ async function approveCodex(page, machine, expectProvision) {
   await action(page, "Use subscription").click();
   let token;
   if (expectProvision) {
+    await page.getByText("Save subscriber token for later sessions (optional)").click();
     token = await assertCopied(page, "Forge subscriber token", "Copy subscriber token", "fixture-subscriber-paired-subscriber-1");
   } else {
     await action(page, "Start provider sign-in").waitFor();
@@ -117,13 +117,14 @@ async function approveCodex(page, machine, expectProvision) {
 }
 
 async function createChat(page, url, { id, machine, message }) {
-  await page.getByText("New chat", { exact: true }).click();
-  const chooser = page.getByLabel("Machine", { exact: true });
-  await chooser.selectOption({ label: machine.name });
-  assert.equal(await chooser.inputValue(), id);
-  const billing = page.getByLabel("Client and billing method");
-  await billing.selectOption({ label: "Codex · Provider account" });
-  await page.getByRole("radio", { name: new RegExp(target.path) }).check();
+  const newChatButton = page.getByRole("button", { name: "New chat", exact: true });
+  if (await page.getByRole("heading", { name: "Start a new chat" }).count() === 0) await newChatButton.click();
+  await page.getByRole("button", { name: /^Machine/ }).click();
+  await page.getByRole("region", { name: "Machine selector" }).getByRole("option", { name: new RegExp(machine.name) }).click();
+  await page.getByRole("button", { name: `Machine: ${machine.name}` }).waitFor();
+  await page.getByRole("button", { name: "Model: Codex" }).waitFor();
+  await page.getByRole("button", { name: "Select repository" }).click();
+  await page.getByRole("radio", { name: new RegExp(target.path) }).click();
   await action(page, "Create chat").click();
   await transcript(page, `Transcript from ${machine.worktree}`).waitFor();
   assert.equal(page.url(), `${url}/#chat/${id}/${sharedId}`);

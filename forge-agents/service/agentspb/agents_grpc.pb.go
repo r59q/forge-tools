@@ -19,12 +19,17 @@ import (
 const _ = grpc.SupportPackageIsVersion9
 
 const (
+	AgentsService_GetHostInfo_FullMethodName     = "/forge.agents.v1.AgentsService/GetHostInfo"
+	AgentsService_ListClientCLIs_FullMethodName  = "/forge.agents.v1.AgentsService/ListClientCLIs"
+	AgentsService_UpdateClientCLI_FullMethodName = "/forge.agents.v1.AgentsService/UpdateClientCLI"
+	AgentsService_ResetClientCLI_FullMethodName  = "/forge.agents.v1.AgentsService/ResetClientCLI"
 	AgentsService_ListClients_FullMethodName     = "/forge.agents.v1.AgentsService/ListClients"
 	AgentsService_VerifyKey_FullMethodName       = "/forge.agents.v1.AgentsService/VerifyKey"
 	AgentsService_SaveKey_FullMethodName         = "/forge.agents.v1.AgentsService/SaveKey"
 	AgentsService_RemoveKey_FullMethodName       = "/forge.agents.v1.AgentsService/RemoveKey"
 	AgentsService_SelectKeySource_FullMethodName = "/forge.agents.v1.AgentsService/SelectKeySource"
 	AgentsService_StartSignIn_FullMethodName     = "/forge.agents.v1.AgentsService/StartSignIn"
+	AgentsService_CompleteSignIn_FullMethodName  = "/forge.agents.v1.AgentsService/CompleteSignIn"
 	AgentsService_GetSignIn_FullMethodName       = "/forge.agents.v1.AgentsService/GetSignIn"
 	AgentsService_CancelSignIn_FullMethodName    = "/forge.agents.v1.AgentsService/CancelSignIn"
 	AgentsService_SignOut_FullMethodName         = "/forge.agents.v1.AgentsService/SignOut"
@@ -51,6 +56,14 @@ const (
 // Key and source operations require operator authority. Native sign-in
 // requires both assertions. Account-backed agents require their subscriber.
 type AgentsServiceClient interface {
+	// GetHostInfo reports hardware resources available to agents on this host.
+	GetHostInfo(ctx context.Context, in *GetHostInfoRequest, opts ...grpc.CallOption) (*GetHostInfoResponse, error)
+	// ListClientCLIs reports installed versions and update status for configured agent CLIs.
+	ListClientCLIs(ctx context.Context, in *ListClientCLIsRequest, opts ...grpc.CallOption) (*ListClientCLIsResponse, error)
+	// UpdateClientCLI starts an asynchronous update for the named agent CLI.
+	UpdateClientCLI(ctx context.Context, in *UpdateClientCLIRequest, opts ...grpc.CallOption) (*UpdateClientCLIResponse, error)
+	// ResetClientCLI reverts the named agent CLI back to its image-bundled binary.
+	ResetClientCLI(ctx context.Context, in *ResetClientCLIRequest, opts ...grpc.CallOption) (*ResetClientCLIResponse, error)
 	// ListClients lists enabled clients and readiness for the selected scope.
 	ListClients(ctx context.Context, in *ListClientsRequest, opts ...grpc.CallOption) (*ListClientsResponse, error)
 	// VerifyKey checks a candidate API key without saving it.
@@ -63,6 +76,8 @@ type AgentsServiceClient interface {
 	SelectKeySource(ctx context.Context, in *SelectKeySourceRequest, opts ...grpc.CallOption) (*SelectKeySourceResponse, error)
 	// StartSignIn starts native sign-in for the verified subscriber.
 	StartSignIn(ctx context.Context, in *StartSignInRequest, opts ...grpc.CallOption) (*StartSignInResponse, error)
+	// CompleteSignIn submits a user-pasted code or callback URL to finish a pending native sign-in.
+	CompleteSignIn(ctx context.Context, in *CompleteSignInRequest, opts ...grpc.CallOption) (*CompleteSignInResponse, error)
 	// GetSignIn reads native sign-in progress for the verified subscriber.
 	GetSignIn(ctx context.Context, in *GetSignInRequest, opts ...grpc.CallOption) (*GetSignInResponse, error)
 	// CancelSignIn cancels the verified subscriber's pending sign-in.
@@ -113,6 +128,46 @@ type agentsServiceClient struct {
 
 func NewAgentsServiceClient(cc grpc.ClientConnInterface) AgentsServiceClient {
 	return &agentsServiceClient{cc}
+}
+
+func (c *agentsServiceClient) GetHostInfo(ctx context.Context, in *GetHostInfoRequest, opts ...grpc.CallOption) (*GetHostInfoResponse, error) {
+	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
+	out := new(GetHostInfoResponse)
+	err := c.cc.Invoke(ctx, AgentsService_GetHostInfo_FullMethodName, in, out, cOpts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
+func (c *agentsServiceClient) ListClientCLIs(ctx context.Context, in *ListClientCLIsRequest, opts ...grpc.CallOption) (*ListClientCLIsResponse, error) {
+	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
+	out := new(ListClientCLIsResponse)
+	err := c.cc.Invoke(ctx, AgentsService_ListClientCLIs_FullMethodName, in, out, cOpts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
+func (c *agentsServiceClient) UpdateClientCLI(ctx context.Context, in *UpdateClientCLIRequest, opts ...grpc.CallOption) (*UpdateClientCLIResponse, error) {
+	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
+	out := new(UpdateClientCLIResponse)
+	err := c.cc.Invoke(ctx, AgentsService_UpdateClientCLI_FullMethodName, in, out, cOpts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
+func (c *agentsServiceClient) ResetClientCLI(ctx context.Context, in *ResetClientCLIRequest, opts ...grpc.CallOption) (*ResetClientCLIResponse, error) {
+	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
+	out := new(ResetClientCLIResponse)
+	err := c.cc.Invoke(ctx, AgentsService_ResetClientCLI_FullMethodName, in, out, cOpts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
 }
 
 func (c *agentsServiceClient) ListClients(ctx context.Context, in *ListClientsRequest, opts ...grpc.CallOption) (*ListClientsResponse, error) {
@@ -169,6 +224,16 @@ func (c *agentsServiceClient) StartSignIn(ctx context.Context, in *StartSignInRe
 	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
 	out := new(StartSignInResponse)
 	err := c.cc.Invoke(ctx, AgentsService_StartSignIn_FullMethodName, in, out, cOpts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
+func (c *agentsServiceClient) CompleteSignIn(ctx context.Context, in *CompleteSignInRequest, opts ...grpc.CallOption) (*CompleteSignInResponse, error) {
+	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
+	out := new(CompleteSignInResponse)
+	err := c.cc.Invoke(ctx, AgentsService_CompleteSignIn_FullMethodName, in, out, cOpts...)
 	if err != nil {
 		return nil, err
 	}
@@ -334,6 +399,14 @@ func (c *agentsServiceClient) GetTurnOutput(ctx context.Context, in *GetTurnOutp
 // Key and source operations require operator authority. Native sign-in
 // requires both assertions. Account-backed agents require their subscriber.
 type AgentsServiceServer interface {
+	// GetHostInfo reports hardware resources available to agents on this host.
+	GetHostInfo(context.Context, *GetHostInfoRequest) (*GetHostInfoResponse, error)
+	// ListClientCLIs reports installed versions and update status for configured agent CLIs.
+	ListClientCLIs(context.Context, *ListClientCLIsRequest) (*ListClientCLIsResponse, error)
+	// UpdateClientCLI starts an asynchronous update for the named agent CLI.
+	UpdateClientCLI(context.Context, *UpdateClientCLIRequest) (*UpdateClientCLIResponse, error)
+	// ResetClientCLI reverts the named agent CLI back to its image-bundled binary.
+	ResetClientCLI(context.Context, *ResetClientCLIRequest) (*ResetClientCLIResponse, error)
 	// ListClients lists enabled clients and readiness for the selected scope.
 	ListClients(context.Context, *ListClientsRequest) (*ListClientsResponse, error)
 	// VerifyKey checks a candidate API key without saving it.
@@ -346,6 +419,8 @@ type AgentsServiceServer interface {
 	SelectKeySource(context.Context, *SelectKeySourceRequest) (*SelectKeySourceResponse, error)
 	// StartSignIn starts native sign-in for the verified subscriber.
 	StartSignIn(context.Context, *StartSignInRequest) (*StartSignInResponse, error)
+	// CompleteSignIn submits a user-pasted code or callback URL to finish a pending native sign-in.
+	CompleteSignIn(context.Context, *CompleteSignInRequest) (*CompleteSignInResponse, error)
 	// GetSignIn reads native sign-in progress for the verified subscriber.
 	GetSignIn(context.Context, *GetSignInRequest) (*GetSignInResponse, error)
 	// CancelSignIn cancels the verified subscriber's pending sign-in.
@@ -398,6 +473,18 @@ type AgentsServiceServer interface {
 // pointer dereference when methods are called.
 type UnimplementedAgentsServiceServer struct{}
 
+func (UnimplementedAgentsServiceServer) GetHostInfo(context.Context, *GetHostInfoRequest) (*GetHostInfoResponse, error) {
+	return nil, status.Errorf(codes.Unimplemented, "method GetHostInfo not implemented")
+}
+func (UnimplementedAgentsServiceServer) ListClientCLIs(context.Context, *ListClientCLIsRequest) (*ListClientCLIsResponse, error) {
+	return nil, status.Errorf(codes.Unimplemented, "method ListClientCLIs not implemented")
+}
+func (UnimplementedAgentsServiceServer) UpdateClientCLI(context.Context, *UpdateClientCLIRequest) (*UpdateClientCLIResponse, error) {
+	return nil, status.Errorf(codes.Unimplemented, "method UpdateClientCLI not implemented")
+}
+func (UnimplementedAgentsServiceServer) ResetClientCLI(context.Context, *ResetClientCLIRequest) (*ResetClientCLIResponse, error) {
+	return nil, status.Errorf(codes.Unimplemented, "method ResetClientCLI not implemented")
+}
 func (UnimplementedAgentsServiceServer) ListClients(context.Context, *ListClientsRequest) (*ListClientsResponse, error) {
 	return nil, status.Errorf(codes.Unimplemented, "method ListClients not implemented")
 }
@@ -415,6 +502,9 @@ func (UnimplementedAgentsServiceServer) SelectKeySource(context.Context, *Select
 }
 func (UnimplementedAgentsServiceServer) StartSignIn(context.Context, *StartSignInRequest) (*StartSignInResponse, error) {
 	return nil, status.Errorf(codes.Unimplemented, "method StartSignIn not implemented")
+}
+func (UnimplementedAgentsServiceServer) CompleteSignIn(context.Context, *CompleteSignInRequest) (*CompleteSignInResponse, error) {
+	return nil, status.Errorf(codes.Unimplemented, "method CompleteSignIn not implemented")
 }
 func (UnimplementedAgentsServiceServer) GetSignIn(context.Context, *GetSignInRequest) (*GetSignInResponse, error) {
 	return nil, status.Errorf(codes.Unimplemented, "method GetSignIn not implemented")
@@ -477,6 +567,78 @@ func RegisterAgentsServiceServer(s grpc.ServiceRegistrar, srv AgentsServiceServe
 		t.testEmbeddedByValue()
 	}
 	s.RegisterService(&AgentsService_ServiceDesc, srv)
+}
+
+func _AgentsService_GetHostInfo_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(GetHostInfoRequest)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(AgentsServiceServer).GetHostInfo(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: AgentsService_GetHostInfo_FullMethodName,
+	}
+	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
+		return srv.(AgentsServiceServer).GetHostInfo(ctx, req.(*GetHostInfoRequest))
+	}
+	return interceptor(ctx, in, info, handler)
+}
+
+func _AgentsService_ListClientCLIs_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(ListClientCLIsRequest)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(AgentsServiceServer).ListClientCLIs(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: AgentsService_ListClientCLIs_FullMethodName,
+	}
+	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
+		return srv.(AgentsServiceServer).ListClientCLIs(ctx, req.(*ListClientCLIsRequest))
+	}
+	return interceptor(ctx, in, info, handler)
+}
+
+func _AgentsService_UpdateClientCLI_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(UpdateClientCLIRequest)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(AgentsServiceServer).UpdateClientCLI(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: AgentsService_UpdateClientCLI_FullMethodName,
+	}
+	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
+		return srv.(AgentsServiceServer).UpdateClientCLI(ctx, req.(*UpdateClientCLIRequest))
+	}
+	return interceptor(ctx, in, info, handler)
+}
+
+func _AgentsService_ResetClientCLI_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(ResetClientCLIRequest)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(AgentsServiceServer).ResetClientCLI(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: AgentsService_ResetClientCLI_FullMethodName,
+	}
+	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
+		return srv.(AgentsServiceServer).ResetClientCLI(ctx, req.(*ResetClientCLIRequest))
+	}
+	return interceptor(ctx, in, info, handler)
 }
 
 func _AgentsService_ListClients_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
@@ -583,6 +745,24 @@ func _AgentsService_StartSignIn_Handler(srv interface{}, ctx context.Context, de
 	}
 	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
 		return srv.(AgentsServiceServer).StartSignIn(ctx, req.(*StartSignInRequest))
+	}
+	return interceptor(ctx, in, info, handler)
+}
+
+func _AgentsService_CompleteSignIn_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(CompleteSignInRequest)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(AgentsServiceServer).CompleteSignIn(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: AgentsService_CompleteSignIn_FullMethodName,
+	}
+	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
+		return srv.(AgentsServiceServer).CompleteSignIn(ctx, req.(*CompleteSignInRequest))
 	}
 	return interceptor(ctx, in, info, handler)
 }
@@ -840,6 +1020,22 @@ var AgentsService_ServiceDesc = grpc.ServiceDesc{
 	HandlerType: (*AgentsServiceServer)(nil),
 	Methods: []grpc.MethodDesc{
 		{
+			MethodName: "GetHostInfo",
+			Handler:    _AgentsService_GetHostInfo_Handler,
+		},
+		{
+			MethodName: "ListClientCLIs",
+			Handler:    _AgentsService_ListClientCLIs_Handler,
+		},
+		{
+			MethodName: "UpdateClientCLI",
+			Handler:    _AgentsService_UpdateClientCLI_Handler,
+		},
+		{
+			MethodName: "ResetClientCLI",
+			Handler:    _AgentsService_ResetClientCLI_Handler,
+		},
+		{
 			MethodName: "ListClients",
 			Handler:    _AgentsService_ListClients_Handler,
 		},
@@ -862,6 +1058,10 @@ var AgentsService_ServiceDesc = grpc.ServiceDesc{
 		{
 			MethodName: "StartSignIn",
 			Handler:    _AgentsService_StartSignIn_Handler,
+		},
+		{
+			MethodName: "CompleteSignIn",
+			Handler:    _AgentsService_CompleteSignIn_Handler,
 		},
 		{
 			MethodName: "GetSignIn",

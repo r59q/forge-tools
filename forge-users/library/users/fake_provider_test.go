@@ -129,6 +129,9 @@ func openTestStore(t *testing.T, cfg users.Config) *users.Store {
 	if cfg.DataDir == "" {
 		cfg.DataDir = t.TempDir()
 	}
+	if cfg.PasswordIterations == 0 {
+		cfg.PasswordIterations = 10_000
+	}
 	store, err := users.Open(t.Context(), cfg)
 	if err != nil {
 		t.Fatalf("Open failed: %v", err)
@@ -143,13 +146,6 @@ func openTestStore(t *testing.T, cfg users.Config) *users.Store {
 
 func bootstrapAdmin(t *testing.T, store *users.Store, code string) users.AuthResult {
 	t.Helper()
-	if code == "" {
-		var ok bool
-		code, ok = store.TakeBootstrapCode()
-		if !ok {
-			t.Fatal("expected generated bootstrap code")
-		}
-	}
 	res, err := store.ClaimBootstrap(t.Context(), code, users.ExternalIdentity{
 		ProviderID:  "oidc",
 		Issuer:      "https://idp.example",

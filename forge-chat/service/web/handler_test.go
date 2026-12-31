@@ -229,3 +229,51 @@ func TestMetadataUsesMachineFromPath(t *testing.T) {
 		}
 	}
 }
+
+func TestRepositoriesRoute(t *testing.T) {
+	unconfigured, _ := handler(t, "http://127.0.0.1")
+	if w := call(unconfigured, "GET", "/v1/repositories", "", ""); w.Code != http.StatusUnauthorized {
+		t.Fatalf("unauthenticated repositories = %d", w.Code)
+	}
+	w := call(unconfigured, "GET", "/v1/repositories", "", browserToken)
+	if w.Code != http.StatusOK || w.Body.String() != `{"configured":false,"repositories":[]}` {
+		t.Fatalf("unconfigured repositories = %d %s", w.Code, w.Body)
+	}
+
+	const gatewayToken = "gateway-test-token"
+	var fail bool
+	h, _ := handler(t, "http://127.0.0.1", func(p *web.AgentProxy) {
+		p.Delegation.Operator = forgeauth.StaticToken("operator-only-token")
+		p.Delegation.Gateway = forgeauth.StaticToken(gatewayToken)
+		p.Repositories = func(context.Context) ([]byte, error) {
+			if fail {
+				return nil, io.ErrUnexpectedEOF
+			}
+			return []byte(`{"configured":true,"repositories":[{"sourceId":"github","path":"org/repo"}]}`), nil
+		}
+	})
+	if w := call(h, "GET", "/v1/repositories", "", "operator-only-token"); w.Code != http.StatusUnauthorized {
+		t.Fatalf("operator-only repositories = %d", w.Code)
+	}
+	if w := call(h, "GET", "/v1/repositories?x=1", "", browserToken); w.Code != http.StatusBadRequest {
+		t.Fatalf("query repositories = %d", w.Code)
+	}
+	w = call(h, "GET", "/v1/repositories", "", browserToken)
+	if w.Code != http.StatusOK || !strings.Contains(w.Body.String(), `"path":"org/repo"`) {
+		t.Fatalf("chat bearer repositories = %d %s", w.Code, w.Body)
+	}
+
+	req := request("GET", "/v1/repositories", "", gatewayToken)
+	req.Header.Set("X-Forge-User-Id", "member_1")
+	req.Header.Set("X-Forge-User-Role", "member")
+	rec := httptest.NewRecorder()
+	h.ServeHTTP(rec, req)
+	if rec.Code != http.StatusOK || !strings.Contains(rec.Body.String(), `"sourceId":"github"`) {
+		t.Fatalf("gateway member repositories = %d %s", rec.Code, rec.Body)
+	}
+
+	fail = true
+	if w := call(h, "GET", "/v1/repositories", "", browserToken); w.Code != http.StatusBadGateway {
+		t.Fatalf("failing repositories = %d", w.Code)
+	}
+}

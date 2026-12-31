@@ -108,6 +108,11 @@ export function createUsersMock() {
       res.setHeader("Cache-Control", "public, max-age=60");
       return json(res, 200, { authUrl: "https://idp.example.test/authorize", path: req.url, body });
     }
+    if (req.url.startsWith("/auth/local/") && req.method === "POST") {
+      res.setHeader("Set-Cookie", [`forge_users_session=${adminCookie}; Path=/; HttpOnly; SameSite=Lax`]);
+      res.setHeader("Cache-Control", "public, max-age=60");
+      return json(res, 200, { method: req.method, url: req.url, body });
+    }
     if (req.url === "/auth/logout" && req.method === "POST") {
       res.setHeader("Set-Cookie", ["forge_users_session=; Path=/; Max-Age=0; HttpOnly"]);
       return res.writeHead(204).end();

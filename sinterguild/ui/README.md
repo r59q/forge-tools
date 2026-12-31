@@ -1,8 +1,10 @@
 # SinterGuild UI
 
-Shared shadcn/ui-style React controls with Radix primitives for dialogs and
-menus, native form controls, and a Tailwind v4 theme based on the SinterGuild
-and Forge Chat palettes.
+Shared shadcn/ui-style React controls built on Radix UI and `cmdk` primitives
+(`Button`, `Card`, `Badge`, `Dialog`, `DropdownMenu`, `Popover`, `Command`,
+`Switch`, `Checkbox`, `Tabs`, `Collapsible`, `Separator`, `Avatar`, `Label`,
+`Input`, `Textarea`), AI Elements for chat interfaces, and a Tailwind v4
+**Nordic Frost** theme with automatic light and dark modes (`prefers-color-scheme`).
 
 ## Build and test
 
@@ -44,5 +46,11 @@ It compiles `@r59q/sinterguild-ui/source` and processes
   feedback and `StatusBadge` for a visible state.
 - Give `Dialog` a title, description, and a ref-capable trigger such as
   `<Button>Settings</Button>`. `Menu` takes a visible label and a list of actions.
+  Use `Popover`, `PopoverTrigger`, `PopoverContent`, and `PopoverAnchor` for
+  trigger-anchored floating panels with automatic viewport collision handling.
 - Use `CopyField` for single-line values and `CodeBlock` for multiline text.
   Both copy the original string and select the field if clipboard access fails.
+- Use AI Elements (`Conversation`, `Message`, `MessageResponse`, `Trace`,
+  `Reasoning`, `Tool`, `UsageSummary`, `Confirmation`, and `PromptInput`) to
+  compose chat threads, agent execution traces, approval prompts, and prompt
+  composers.

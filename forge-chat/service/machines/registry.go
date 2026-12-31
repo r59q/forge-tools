@@ -9,11 +9,8 @@ import (
 	"encoding/hex"
 	"encoding/json"
 	"errors"
-	"strings"
 	"sync"
 	"time"
-	"unicode"
-	"unicode/utf8"
 
 	pb "github.com/r59q/forge-tools/forge-chat/service/chatpb"
 	"github.com/r59q/forge-tools/forge-chat/service/internal/privatedb"
@@ -58,6 +55,9 @@ func OpenWithCheckouts(ctx context.Context, dir string, grants CheckoutGrants) (
 	) STRICT;
 	CREATE TABLE IF NOT EXISTS checkout_scopes (
 		machine_id TEXT PRIMARY KEY, connections TEXT NOT NULL
+	) STRICT;
+	CREATE TABLE IF NOT EXISTS default_machine (
+		id INTEGER PRIMARY KEY CHECK (id = 1), name TEXT NOT NULL
 	) STRICT`)
 	if err != nil {
 		_ = db.Close()
@@ -78,12 +78,9 @@ func (r *Registry) Close() error {
 
 // Create assigns a stable machine ID and issues its first ten-minute enrollment.
 func (r *Registry) Create(ctx context.Context, name string, connections ...string) (*pb.MachineEnrollment, error) {
-	if strings.ContainsFunc(name, unicode.IsControl) {
-		return nil, ErrName
-	}
-	name = strings.TrimSpace(name)
-	if name == "" || !utf8.ValidString(name) || utf8.RuneCountInString(name) > 80 {
-		return nil, ErrName
+	valid, err := validateMachineName(name)
+	if err != nil {
+		return nil, err
 	}
 	if err := r.validateScope(connections); err != nil {
 		return nil, err
@@ -91,7 +88,7 @@ func (r *Registry) Create(ctx context.Context, name string, connections ...strin
 	var raw [16]byte
 	_, _ = rand.Read(raw[:])
 	id := hex.EncodeToString(raw[:])
-	return r.create(ctx, id, name, connections)
+	return r.create(ctx, id, valid, connections)
 }
 
 func (r *Registry) create(ctx context.Context, id, name string, connections []string) (*pb.MachineEnrollment, error) {
@@ -164,7 +161,11 @@ func (r *Registry) ExchangeFor(ctx context.Context, code, expected string) (*pb.
 }
 
 // Revoke retires the identity permanently, invalidates its secrets and signals its connection.
+// Revoking the built-in machine disables it until re-enabled.
 func (r *Registry) Revoke(ctx context.Context, id string) error {
+	if id == DefaultID {
+		return r.DisableDefault(ctx)
+	}
 	r.mu.Lock()
 	defer r.mu.Unlock()
 	if err := r.withdrawCheckout(ctx, id); err != nil {
@@ -192,6 +193,14 @@ func rowError(err, missing error) error {
 func (r *Registry) List(ctx context.Context) ([]*pb.Machine, error) {
 	r.mu.Lock()
 	defer r.mu.Unlock()
+	var machines []*pb.Machine
+	builtIn, ok, err := r.defaultMachineLocked(ctx)
+	if err != nil {
+		return nil, err
+	}
+	if ok {
+		machines = append(machines, builtIn)
+	}
 	rows, err := r.db.QueryContext(ctx, `SELECT machines.id, machines.name, CASE
 		WHEN machines.digest IS NULL THEN 'revoked' WHEN machines.expires IS NULL THEN 'offline'
 		WHEN machines.expires <= unixepoch() THEN 'expired' ELSE 'waiting' END,
@@ -202,7 +211,6 @@ func (r *Registry) List(ctx context.Context) ([]*pb.Machine, error) {
 		return nil, ErrStorage
 	}
 	defer func() { _ = rows.Close() }()
-	var machines []*pb.Machine
 	for rows.Next() {
 		var machine pb.Machine
 		var scope string

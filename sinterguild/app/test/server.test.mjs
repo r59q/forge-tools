@@ -15,6 +15,8 @@ test("the gateway retains separate service authorization, including streams", as
     ["/api/management/v1/connections", operator, 200],
     ["/api/chat/v1/chat-metadata", operator, 401],
     ["/api/chat/v1/chat-metadata", chatAccess, 200],
+    ["/api/chat/v1/repositories", operator, 401],
+    ["/api/chat/v1/repositories", chatAccess, 200],
     [`/api/chat/v1/agents/${agentId}/stream?after=0`, {}, 401],
     [`/api/chat/v1/agents/${agentId}/stream?after=0`, operator, 401],
     ["/api/management/v1/chat-metadata", operator, 404],
@@ -29,8 +31,11 @@ test("the gateway retains separate service authorization, including streams", as
     assert.equal(response.status, status, path);
   }
   assert.equal(management.requests.length, 3);
-  assert.equal(chat.requests.length, 4);
-  for (const { headers } of [...management.requests, ...chat.requests.filter(r => r.url === "/v1/chat-metadata")]) {
+  assert.equal(chat.requests.length, 6);
+  for (const { headers } of [
+    ...management.requests,
+    ...chat.requests.filter(r => r.url === "/v1/chat-metadata" || r.url === "/v1/repositories"),
+  ]) {
     assert.equal(headers["x-forge-subscriber-token"], undefined);
   }
   for (const { headers } of [...management.requests, ...chat.requests]) {
@@ -115,6 +120,9 @@ test("the public gateway enforces the route and method allowlists before forward
     ["GET", "/api/setup/v1/clients/codex/sign-in/cancel"],
     ["POST", "/api/setup/v1/agents/known/messages"],
     ["PUT", "/api/management/v1/clients/claude/key"],
+    ["POST", "/api/chat/v1/repositories"],
+    ["GET", "/api/chat/v1/repositories?x=1"],
+    ["GET", "/api/setup/v1/repositories"],
   ];
   for (const [method, path] of cases) {
     const reply = await fetch(url + path, { method });

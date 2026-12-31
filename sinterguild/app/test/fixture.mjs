@@ -23,6 +23,9 @@ export const reply = "The repository uses npm test.";
 
 export async function startFixture(t, chat = chatFixture(), publicURL, authOptions) {
   const management = managementFixture(authOptions?.managementGatewayToken);
+  if (typeof chat.setRepositories === "function") {
+    chat.setRepositories(() => management.connections.length ? management.listRepositories() : [target, personal]);
+  }
   const managementURL = await serve(t, management.server);
   const chatURL = await serve(t, chat.server);
   const url = await serve(t, createSinterGuild({ managementURL, chatURL, publicURL, ...authOptions }));
@@ -55,17 +58,17 @@ export function fixtureServer(token, handler, extraHandler, gatewayToken) {
 function managementFixture(gatewayToken) {
   const attempts = [];
   const connections = [];
+  const listRepositories = () => [personal, target, ignored].filter(repo => connections.some(({ id }) => id === repo.sourceId));
   const service = fixtureServer(operatorToken, async (req, res) => {
     if (isForbiddenGatewayAdmin(req, gatewayToken)) return send(res, 403, {});
     if (req.url === "/v1/connections" && req.method === "GET") return send(res, 200, { configured: true, connections });
     if (req.url === "/v1/connections" && req.method === "POST") return addManagementConnection(req, res, attempts, connections);
     if (req.url === "/v1/repositories" && req.method === "GET") {
-      const repositories = [personal, target, ignored].filter(repo => connections.some(({ id }) => id === repo.sourceId));
-      return send(res, 200, { configured: true, repositories });
+      return send(res, 200, { configured: true, repositories: listRepositories() });
     }
     return send(res, 404, {});
   }, undefined, gatewayToken);
-  return { ...service, attempts };
+  return { ...service, attempts, connections, listRepositories };
 }
 
 function isForbiddenGatewayAdmin(req, gatewayToken) {
@@ -99,10 +102,14 @@ export function chatFixture(gatewayToken) {
     const proof = req.headers["x-forge-subscriber-token"];
     return enrollment.tokens.has(proof) ? proof : undefined;
   };
-  const subscriber = req => Boolean(subscriberIdOf(req));
   const setup = setupFixture(subscriberIdOf, isGateway);
+  const machines = machinesFixture(isGateway);
+  let getRepositories = () => [personal, target];
   const service = fixtureServer(chatToken, async (req, res) => {
     if (req.url === "/v1/chat-metadata") return send(res, 200, { chats: [] });
+    if (req.url === "/v1/repositories" && req.method === "GET") {
+      return send(res, 200, { configured: true, repositories: getRepositories() });
+    }
     if (req.url === "/v1/agents" && req.method === "GET") {
       const caller = subscriberIdOf(req);
       return send(res, 200, {
@@ -124,10 +131,16 @@ export function chatFixture(gatewayToken) {
     }
     return openAgent(req, res);
   }, req => {
+    if (machines.matches(req.url)) return machines.handle;
     if (req.url.startsWith("/v1/clients")) return setup.handle;
     if ([subscribersPath, invitesPath, redeemPath].includes(req.url)) return enrollment.handle;
   }, gatewayToken);
-  return { ...service, creates, messages, streams, setup, enrollment };
+  return {
+    ...service, creates, messages, streams, setup, enrollment,
+    setRepositories(loader) { getRepositories = loader; },
+    enableDefault: machines.enableDefault,
+    disableDefault: machines.disableDefault,
+  };
 
   async function openAgent(req, res) {
     const agent = agents.find(({ id }) => req.url === `/v1/agents/${id}`
@@ -151,6 +164,43 @@ export function chatFixture(gatewayToken) {
       streams.forEach(stream => events.forEach(entry => stream.write(entry)));
       Object.assign(agent, { state: "idle", turns: 1 });
       return send(res, 200, agent);
+    }
+    return send(res, 404, {});
+  }
+}
+
+function machinesFixture(isGateway) {
+  let builtIn = null;
+  const isOperatorOrAdmin = req => req.headers.authorization === `Bearer ${operatorToken}`
+    || (isGateway(req) && req.headers["x-forge-user-role"] === "admin");
+  const list = () => (builtIn ? [builtIn] : []);
+  return {
+    matches: url => url === "/v1/chat-machines" || url === "/v1/machines" || url === "/v1/machines/default",
+    enableDefault(name = "Built-in server") { builtIn = { machineId: "default", name, state: "configured" }; },
+    disableDefault() { builtIn = null; },
+    async handle(req, res) {
+      if (req.url === "/v1/chat-machines" && req.method === "GET") {
+        const ok = req.headers.authorization === `Bearer ${chatToken}` || isOperatorOrAdmin(req) || isGateway(req);
+        return ok ? send(res, 200, { machines: list() }) : send(res, 401, {});
+      }
+      if (!isOperatorOrAdmin(req)) return send(res, isGateway(req) ? 403 : 401, {});
+      if (req.url === "/v1/machines" && req.method === "GET") return send(res, 200, { machines: list() });
+      if (req.url === "/v1/machines/default") return handleDefaultMachine(req, res);
+      return send(res, 404, {});
+    },
+  };
+
+  async function handleDefaultMachine(req, res) {
+    if (req.method === "PUT") {
+      const body = await readJSON(req);
+      const name = typeof body?.name === "string" && body.name.trim() ? body.name.trim() : "Built-in server";
+      builtIn = { machineId: "default", name, state: "configured" };
+      return send(res, 200, builtIn);
+    }
+    if (req.method === "DELETE") {
+      if (!builtIn) return send(res, 400, {});
+      builtIn = null;
+      return send(res, 200, {});
     }
     return send(res, 404, {});
   }

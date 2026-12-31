@@ -4,6 +4,7 @@ import { ClientSetupSession, subscriberAccess } from "./client-setup.js";
 import type { SetupState } from "./client-setup.js";
 import { readyClients } from "./client-status.js";
 import type { Client } from "./client-status.js";
+import { isDefaultMachine } from "./machine-api.js";
 import type { Machine } from "./machine-api.js";
 import {
   initialStepperState,
@@ -12,196 +13,169 @@ import {
   scopeChanged,
   selectClient,
   selectMethod,
-  stepBack,
 } from "./setup-stepper.js";
-import type { AuthMethod, SetupStep, StepperScope, StepperState } from "./setup-stepper.js";
-import { ClientSelectionStep, CompleteSetupStep, MethodSelectionStep } from "./setup-view.js";
+import type { AuthMethod, ProviderSetupState, StepperScope } from "./setup-stepper.js";
+import { ProviderConfigPanel, ProviderGrid } from "./setup-view.js";
 
-/** Access and navigation handoffs for the default or selected machine's client setup. */
+/** Access and navigation handoffs for the default or selected machine's AI provider setup. */
 export interface SetupOptions {
   operator?: string;
   sessionUserId?: string;
   subscriber?: string;
-  onboarding: boolean;
   machine?: Machine;
-  openMachines: () => void;
+  backToMachines?: () => void;
   createInvite?: () => void;
   connectSubscriber?: () => void;
   bindSubscriber?: (token: string) => void;
   disconnectSubscriber?: () => void;
   changeOperator?: () => void;
-  back: () => void;
+  onReadyChange?: (count: number) => void;
 }
 
 interface SetupUpdate {
-  options: SetupOptions;
+  scopeKey: string;
   session: ClientSetupSession;
   state: SetupState;
 }
 
-interface ScopedStepper {
-  options: SetupOptions;
+interface ScopedState {
   scope: StepperScope;
-  state: StepperState;
+  state: ProviderSetupState;
 }
 
-const stepperSteps: { step: SetupStep; label: string }[] = [
-  { step: 1, label: "1. Choose client" },
-  { step: 2, label: "2. Choose method" },
-  { step: 3, label: "3. Complete setup" },
-];
-
-/** Render guided three-step client setup and cancel updates when the step or scope changes. */
+/** Render flat AI provider configuration for the default server or a paired machine. */
 export function ClientSetup({ options }: { options: SetupOptions }) {
-  const heading = useRef<HTMLHeadingElement>(null);
-  const stepHeading = useRef<HTMLHeadingElement>(null);
-  const moveStepFocus = useRef(false);
+  const panelHeading = useRef<HTMLHeadingElement>(null);
+  const moveFocus = useRef(false);
+  const callbacks = useRef({ bindSubscriber: options.bindSubscriber, onReadyChange: options.onReadyChange });
+  callbacks.current = { bindSubscriber: options.bindSubscriber, onReadyChange: options.onReadyChange };
   const [update, setUpdate] = useState<SetupUpdate>();
-  const [scopedStepper, setScopedStepper] = useState<ScopedStepper>();
+  const [scoped, setScoped] = useState<ScopedState>();
+
+  const { operator, sessionUserId, subscriber, machine } = options;
+  const targetMachineId = machine && !isDefaultMachine(machine.machineId) ? machine.machineId : undefined;
+  const scopeKey = scopeIdentity(operator, sessionUserId, targetMachineId, subscriber);
 
   useEffect(() => {
-    const { operator, sessionUserId, subscriber, machine, bindSubscriber } = options;
-    const effectScope: StepperScope = { operator, sessionUserId, machineId: machine?.machineId, subscriber };
+    const effectScope: StepperScope = { operator, sessionUserId, machineId: targetMachineId, subscriber };
     const session = new ClientSetupSession(
-      { operator, sessionUserId, subscriber, machineId: machine?.machineId, bindSubscriber },
+      {
+        operator, sessionUserId, subscriber, machineId: targetMachineId,
+        bindSubscriber: token => callbacks.current.bindSubscriber?.(token),
+      },
       state => {
-      setUpdate({ options, session, state });
-      if (state.shared) {
-        setScopedStepper(prev => reconcileScopedStepper(prev, options, effectScope, state));
-      }
-    });
-    moveStepFocus.current = false;
-    heading.current?.focus();
+        setUpdate({ scopeKey, session, state });
+        if (state.shared) {
+          callbacks.current.onReadyChange?.(readyClients(state.shared, state.account).length);
+          setScoped(prev => reconcileScoped(prev, effectScope, state));
+        }
+      },
+    );
+    moveFocus.current = false;
     void session.refresh();
     return () => session.dispose();
-  }, [options]);
+  }, [operator, sessionUserId, targetMachineId, subscriber, scopeKey]);
 
-  const current = update?.options === options ? update : undefined;
-  const scope: StepperScope = {
-    operator: options.operator,
-    sessionUserId: options.sessionUserId,
-    machineId: options.machine?.machineId,
-    subscriber: options.subscriber,
-  };
-  const stepper = resolveStepper(scopedStepper, options, scope, current?.state);
+  const current = update?.scopeKey === scopeKey ? update : undefined;
+  const scope: StepperScope = { operator, sessionUserId, machineId: targetMachineId, subscriber };
+  const viewState = resolveViewState(scoped, scope, current?.state);
 
   useEffect(() => {
-    if (!moveStepFocus.current) return;
-    moveStepFocus.current = false;
-    stepHeading.current?.focus();
-  }, [stepper.step, stepper.client, stepper.method]);
+    if (!moveFocus.current) return;
+    moveFocus.current = false;
+    panelHeading.current?.focus();
+  }, [viewState]);
 
-  function transition(next: StepperState) {
+  function transition(next: ProviderSetupState, focus = true) {
     current?.session.resetStep();
-    moveStepFocus.current = true;
-    setScopedStepper({ options, scope, state: next });
-    if (next.step === 3 && next.method === "subscription" && next.client) {
+    moveFocus.current = focus;
+    setScoped({ scope, state: next });
+    if (next.view === "configure" && next.method === "subscription") {
       void current?.session.ensureSubscriber(next.client);
     }
   }
 
-  const inlineFeedback = hasInlineFeedback(stepper, current?.state);
-  const { machine } = options;
+  const inlineFeedback = hasInlineFeedback(viewState, current?.state);
+  const pairedMachine = machine && !isDefaultMachine(machine.machineId) ? machine : undefined;
   return (
-    <main className="client-setup-screen">
+    <section className="setup-step-section" aria-labelledby="ai-providers-heading">
       <header>
-        <h1 className="sg-focus" ref={heading} tabIndex={-1}>Set up agent clients</h1>
-        {machine && (
-          <>
-            <p>Client readiness for {machine.name}</p>
-            <small>{machine.machineId}</small>
-          </>
+        <h2 id="ai-providers-heading">{machine ? `AI providers for ${machine.name}` : "Set up AI providers"}</h2>
+        {pairedMachine ? (
+          <small className="setup-hint">{pairedMachine.machineId}</small>
+        ) : (
+          <p className="setup-hint">Configure one or more AI providers with an API key or provider account.</p>
         )}
       </header>
-      <SetupActions options={options} current={current} />
+      <SetupToolbar options={options} current={current} />
       {!inlineFeedback && <SetupFeedback state={current?.state} />}
       {current?.state.shared && (
-        <>
-          <StepperNav active={stepper.step} />
-          <ActiveStep
-            current={current}
-            stepper={stepper}
-            headingRef={stepHeading}
-            onSelectClient={client => transition(selectClient(client, current.state.shared, current.state.account))}
-            onSelectMethod={method => {
-              const next = selectMethod(
-                stepper, method, current.state.shared, current.state.account, subscriberAccess(current.state),
-              );
-              if (next !== stepper) transition(next);
-            }}
-            onBack={() => transition(stepBack(stepper))}
-            onReset={() => transition(resetToClientSelection())}
-          />
-        </>
+        <ProviderContent
+          current={current}
+          viewState={viewState}
+          headingRef={panelHeading}
+          onSelectClient={client => {
+            const access = subscriberAccess(current.state);
+            transition(selectClient(client, current.state.shared, current.state.account, access));
+          }}
+          onSelectMethod={method => {
+            const next = selectMethod(
+              viewState, method, current.state.shared, current.state.account, subscriberAccess(current.state),
+            );
+            if (next !== viewState) transition(next, false);
+          }}
+          onBack={() => transition(resetToClientSelection())}
+        />
       )}
-    </main>
+    </section>
   );
 }
 
-function StepperNav({ active }: { active: SetupStep }) {
-  return (
-    <nav aria-label="Client setup steps">
-      <ol className="setup-steps">
-        {stepperSteps.map(({ step, label }) => {
-          const state = stepState(step, active);
-          return (
-            <li key={step} className="setup-step" data-state={state} aria-current={step === active ? "step" : undefined}>
-              {label}
-            </li>
-          );
-        })}
-      </ol>
-    </nav>
-  );
+function scopeIdentity(operator?: string, sessionUserId?: string, machineId?: string, subscriber?: string): string {
+  return JSON.stringify([operator ?? "", sessionUserId ?? "", machineId ?? "", subscriber ?? ""]);
 }
 
-function stepState(step: SetupStep, active: SetupStep): "done" | "active" | "upcoming" {
-  if (step === active) return "active";
-  return step < active ? "done" : "upcoming";
-}
-
-function resolveStepper(
-  scoped: ScopedStepper | undefined,
-  options: SetupOptions,
+function resolveViewState(
+  scoped: ScopedState | undefined,
   scope: StepperScope,
   state?: SetupState,
-): StepperState {
+): ProviderSetupState {
   if (!state?.shared) return initialStepperState();
-  const sameSession = scoped && scoped.options === options && !scopeChanged(scoped.scope, scope);
+  const sameSession = scoped && !scopeChanged(scoped.scope, scope);
   const raw = sameSession ? scoped.state : initialStepperState();
   return reconcileStepperState(raw, state.shared, state.account, subscriberAccess(state));
 }
 
-function reconcileScopedStepper(
-  scoped: ScopedStepper | undefined,
-  options: SetupOptions,
+function reconcileScoped(
+  scoped: ScopedState | undefined,
   scope: StepperScope,
   state: SetupState,
-): ScopedStepper | undefined {
-  if (!scoped || scoped.options !== options || scopeChanged(scoped.scope, scope)) return scoped;
+): ScopedState | undefined {
+  if (!scoped || scopeChanged(scoped.scope, scope)) return scoped;
   const next = reconcileStepperState(scoped.state, state.shared, state.account, subscriberAccess(state));
   return next === scoped.state ? scoped : { ...scoped, state: next };
 }
 
-function hasInlineFeedback(stepper: StepperState, state?: SetupState): boolean {
-  return stepper.step === 3 && Boolean(stepper.client) && state?.feedbackClient === stepper.client;
+function hasInlineFeedback(viewState: ProviderSetupState, state?: SetupState): boolean {
+  return viewState.view === "configure" && state?.feedbackClient === viewState.client;
 }
 
-interface ActiveStepProps {
+interface ProviderContentProps {
   current: SetupUpdate;
-  stepper: StepperState;
+  viewState: ProviderSetupState;
   headingRef: React.RefObject<HTMLHeadingElement | null>;
   onSelectClient: (client: Client) => void;
   onSelectMethod: (method: AuthMethod) => void;
   onBack: () => void;
-  onReset: () => void;
 }
 
-function ActiveStep({ current, stepper, headingRef, onSelectClient, onSelectMethod, onBack, onReset }: ActiveStepProps) {
+function ProviderContent({
+  current, viewState, headingRef, onSelectClient, onSelectMethod, onBack,
+}: ProviderContentProps) {
   const { session, state } = current;
-  if (stepper.step === 1 || !stepper.client) {
+  if (viewState.view === "list") {
     return (
-      <ClientSelectionStep
+      <ProviderGrid
         headingRef={headingRef}
         shared={state.shared}
         account={state.account}
@@ -210,30 +184,17 @@ function ActiveStep({ current, stepper, headingRef, onSelectClient, onSelectMeth
       />
     );
   }
-  const client = stepper.client;
+  const client = viewState.client;
   const shared = state.shared?.find(status => status.client === client);
   const account = state.account.find(status => status.client === client);
-  if (stepper.step === 2 || !stepper.method) {
-    return (
-      <MethodSelectionStep
-        headingRef={headingRef}
-        client={client}
-        shared={shared}
-        account={account}
-        subscriber={subscriberAccess(state)}
-        busy={Boolean(state.working)}
-        onSelectMethod={onSelectMethod}
-        onBack={onBack}
-      />
-    );
-  }
   return (
-    <CompleteSetupStep
+    <ProviderConfigPanel
       headingRef={headingRef}
       client={client}
-      method={stepper.method}
+      method={viewState.method}
       shared={shared}
       account={account}
+      subscriber={subscriberAccess(state)}
       hasSubscriber={state.hasSubscriber}
       subscriberVerified={state.subscriberVerified}
       provisionedToken={state.provisionedToken}
@@ -241,31 +202,28 @@ function ActiveStep({ current, stepper, headingRef, onSelectClient, onSelectMeth
       canEdit={state.active?.progress.phase !== "pending"}
       busy={Boolean(state.working)}
       feedback={state.feedbackClient === client && <SetupFeedback state={state} />}
+      onSelectMethod={onSelectMethod}
       changeKey={(action, key) => void session.key(client, action, key)}
       changeSource={source => void session.source(client, source)}
-      signIn={action => void session.native(client, action)}
+      signIn={(action, input) => void session.native(client, action, input)}
       retrySubscriber={() => void session.ensureSubscriber(client)}
       onBack={onBack}
-      onReset={onReset}
     />
   );
 }
 
-function SetupActions({ options, current }: { options: SetupOptions; current?: SetupUpdate }) {
-  const { machine, onboarding, sessionUserId, back, openMachines, subscriber } = options;
+function SetupToolbar({ options, current }: { options: SetupOptions; current?: SetupUpdate }) {
+  const { machine, backToMachines, sessionUserId, subscriber } = options;
+  const paired = Boolean(machine && !isDefaultMachine(machine.machineId));
   const { state, session } = current ?? {};
-  const ready = Boolean(state && readyClients(state.shared ?? [], state.account).length > 0);
   const busy = !state || Boolean(state.working);
   const pending = state?.active?.progress.phase === "pending";
   const hasSubscriber = state?.hasSubscriber ?? Boolean(subscriber);
   return (
     <div className="setup-actions">
-      {!machine && (
-        <Button disabled={onboarding && (!ready || busy)} onClick={back}>
-          {setupBackLabel(onboarding, Boolean(sessionUserId))}
-        </Button>
+      {paired && backToMachines && (
+        <Button variant="secondary" onClick={backToMachines}>Back to machines</Button>
       )}
-      <Button variant="secondary" onClick={openMachines}>{machine ? "Back to machines" : "Add a machine"}</Button>
       <Button
         variant="secondary" disabled={pending} aria-disabled={busy} onClick={() => void session?.refresh()}
       >
@@ -291,11 +249,6 @@ function LegacySetupControls({ options, hasSubscriber }: { options: SetupOptions
       )}
     </>
   );
-}
-
-function setupBackLabel(onboarding: boolean, sessionMode: boolean): string {
-  if (!onboarding) return "Back to chats";
-  return sessionMode ? "Continue to chats" : "Continue to chat sign-in";
 }
 
 function subscriberMenuActions(

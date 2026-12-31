@@ -1,4 +1,4 @@
-import { Alert, Button, TextField } from "@r59q/sinterguild-ui/source";
+import { Alert, Button, Card, TextField } from "@r59q/sinterguild-ui/source";
 import { useEffect, useRef, useState } from "react";
 import type { FormEvent } from "react";
 
@@ -62,26 +62,32 @@ export function AccessForm({
   }
 
   return (
-    <form className="access-panel" autoComplete="off" onSubmit={send}>
-      <h1>{heading}</h1>
-      {description && <p>{description}</p>}
-      <TextField
-        ref={field}
-        label={label}
-        hint={hint}
-        pattern={pattern}
-        type={pattern ? "text" : "password"}
-        required
-        readOnly={pending}
-        autoComplete="off"
-        autoCapitalize="none"
-        spellCheck={false}
-      />
-      <Button type="submit" pending={pending} pendingLabel={pendingLabel}>{action}</Button>
-      {error && <Alert tone="error" title={error} />}
-      {alternates?.map(({ label: name, open }) => (
-        <Button key={name} variant="secondary" disabled={pending} onClick={open}>{name}</Button>
-      ))}
-    </form>
+    <div className="access-stage">
+      <Card className="access-card">
+        <form className="setup-fields" autoComplete="off" onSubmit={send}>
+          <header className="grid gap-1.5">
+            <h1 className="text-2xl font-bold tracking-tight">{heading}</h1>
+            {description && <p className="text-sm text-muted-foreground">{description}</p>}
+          </header>
+          <TextField
+            ref={field}
+            label={label}
+            hint={hint}
+            pattern={pattern}
+            type={pattern ? "text" : "password"}
+            required
+            readOnly={pending}
+            autoComplete="off"
+            autoCapitalize="none"
+            spellCheck={false}
+          />
+          <Button type="submit" pending={pending} pendingLabel={pendingLabel}>{action}</Button>
+          {error && <Alert tone="error" title={error} />}
+          {alternates?.map(({ label: name, open }) => (
+            <Button key={name} variant="secondary" disabled={pending} onClick={open}>{name}</Button>
+          ))}
+        </form>
+      </Card>
+    </div>
   );
 }

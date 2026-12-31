@@ -176,22 +176,8 @@ func (s *Store) redeemInviteHashTx(
 		return AuthResult{}, err
 	}
 
-	res, err := tx.ExecContext(
-		ctx,
-		`UPDATE invites
-		 SET used_at = ?, used_by_user_id = ?
-		 WHERE id = ? AND used_at IS NULL AND revoked_at IS NULL AND expires_at > ?`,
-		now, user.ID, inv.ID, now,
-	)
-	if err != nil {
-		return AuthResult{}, fmt.Errorf("%w: mark invite redeemed: %w", ErrStorage, err)
-	}
-	affected, err := res.RowsAffected()
-	if err != nil {
-		return AuthResult{}, fmt.Errorf("%w: invite rows affected: %w", ErrStorage, err)
-	}
-	if affected != 1 {
-		return AuthResult{}, ErrInvalidInvite
+	if err := markInviteRedeemedTx(ctx, tx, inv.ID, user.ID, now); err != nil {
+		return AuthResult{}, err
 	}
 
 	session, err := createSessionTx(ctx, tx, user.ID, now, s.sessionTTL)
@@ -205,6 +191,27 @@ func (s *Store) redeemInviteHashTx(
 		Session:  session,
 		Created:  true,
 	}, nil
+}
+
+func markInviteRedeemedTx(ctx context.Context, tx *sql.Tx, inviteID, userID string, now int64) error {
+	res, err := tx.ExecContext(
+		ctx,
+		`UPDATE invites
+		 SET used_at = ?, used_by_user_id = ?
+		 WHERE id = ? AND used_at IS NULL AND revoked_at IS NULL AND expires_at > ?`,
+		now, userID, inviteID, now,
+	)
+	if err != nil {
+		return fmt.Errorf("%w: mark invite redeemed: %w", ErrStorage, err)
+	}
+	affected, err := res.RowsAffected()
+	if err != nil {
+		return fmt.Errorf("%w: invite rows affected: %w", ErrStorage, err)
+	}
+	if affected != 1 {
+		return ErrInvalidInvite
+	}
+	return nil
 }
 
 func validateInviteHashTx(ctx context.Context, tx *sql.Tx, tokenHash []byte, now int64) (Invite, error) {

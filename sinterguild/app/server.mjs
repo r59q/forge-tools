@@ -1,5 +1,6 @@
 import { createAuthGateway, safeRedirectLocation } from "./auth-gateway.mjs";
 import { contentPolicy, loadProduct } from "./product.mjs";
+import { readFile } from "node:fs/promises";
 import { createServer, request as httpRequest } from "node:http";
 import { request as httpsRequest } from "node:https";
 import { pipeline } from "node:stream/promises";
@@ -8,6 +9,8 @@ import { workerUpgrade } from "./worker-ingress.mjs";
 
 const id = "[A-Za-z0-9_-]{1,64}";
 const directory = "/v1/chat-machines";
+const selectMachine = "/v1/chat-machines/select";
+const repositories = "/v1/repositories";
 const machinePrefix = new RegExp(`^${directory}/(?:default|[0-9a-f]{32})(?=/)`);
 const chatRoutes = {
   GET: new RegExp(`^/v1/(?:chat-metadata|agents(?:/${id}(?:/(?:events|stream))?)?)$`),
@@ -15,13 +18,15 @@ const chatRoutes = {
   PATCH: new RegExp(`^/v1/chat-metadata/${id}$`),
 };
 const client = "/v1/clients/(?:agy|claude|codex|gemini)";
+const cliClient = "/v1/cli/(?:agy|claude|codex|gemini)";
 const setupRoutes = {
-  GET: new RegExp(`^(?:/v1/clients|${client}/sign-in)$`),
-  POST: new RegExp(`^${client}/(?:key/verify|sign-in/(?:start|cancel|sign-out))$`),
+  GET: new RegExp(`^(?:/v1/clients|/v1/cli|${client}/sign-in)$`),
+  POST: new RegExp(`^(?:${client}/(?:key/verify|sign-in/(?:start|complete|cancel|sign-out))|${cliClient}/update)$`),
   PUT: new RegExp(`^${client}/(?:key|source)$`),
-  DELETE: new RegExp(`^${client}/key$`),
+  DELETE: new RegExp(`^(?:${client}/key|${cliClient})$`),
 };
 const machines = "/api/setup/v1/machines";
+const defaultMachinePath = `${machines}/default`;
 const machinePath = new RegExp(`^${machines}/[0-9a-f]{32}$`);
 const retryMachine = new RegExp(`^${machines}/[0-9a-f]{32}/retry$`);
 const exchange = "/v1/machine-enrollments/exchange";
@@ -30,8 +35,8 @@ const invites = "/v1/subscriber-invites";
 const redeemInvite = `${invites}/redeem`;
 const sharedHeaders = ["content-type", "content-length", "accept", "host", "origin", "sec-fetch-site"];
 const chatPrefixes = [
-  ["/api/chat/", chatRoutes, [redeemInvite]],
-  ["/api/setup/", setupRoutes, [subscribers, invites, redeemInvite]],
+  ["/api/chat/", chatRoutes, [directory, repositories], [redeemInvite, selectMachine]],
+  ["/api/setup/", setupRoutes, [directory], [subscribers, invites, redeemInvite]],
 ];
 
 /** Serve SinterGuild and forward its API calls to the configured services. */
@@ -72,28 +77,39 @@ async function dispatch(req, res, { management, chat, origin, product, auth }) {
   }
   const machineAPI = machineEndpoint(req.url, method);
   if (machineAPI) return forwardMachine(req, res, new URL(machineAPI, chat), origin, auth);
-  for (const [prefix, routes, enrollment] of chatPrefixes) {
-    if (!pathname.startsWith(prefix)) continue;
-    const path = pathname.slice(prefix.length - 1);
-    if (!search && localChatRoute(method, path, enrollment)) {
-      const adminOnly = path === subscribers || path === invites;
-      return forwardAuthorized(req, res, new URL(path, chat), { auth, service: "chat", adminOnly });
-    }
-    const operation = path.replace(machinePrefix, "/v1");
-    if (Object.hasOwn(routes, method) && routes[method].test(operation)) {
-      const adminOnly = prefix === "/api/setup/" && !(method === "GET" && operation === "/v1/clients");
-      return forwardAuthorized(req, res, new URL(path + search, chat), {
-        auth, service: "chat", adminOnly, subscriber: !operation.startsWith("/v1/chat-metadata"),
-      });
-    }
-  }
+  const handled = dispatchChatPrefix(req, res, { pathname, search, method, chat, auth });
+  if (handled) return handled;
 
   if (pathname.startsWith("/api/")) return res.writeHead(404).end();
   return product(req, res, pathname);
 }
 
-function localChatRoute(method, path, enrollment) {
-  if (method === "GET") return path === directory;
+function dispatchChatPrefix(req, res, { pathname, search, method, chat, auth }) {
+  for (const [prefix, routes, localGets, enrollment] of chatPrefixes) {
+    if (!pathname.startsWith(prefix)) continue;
+    const path = pathname.slice(prefix.length - 1);
+    if (!search && localChatRoute(method, path, localGets, enrollment)) {
+      const adminOnly = path === subscribers || path === invites;
+      return forwardAuthorized(req, res, new URL(path, chat), {
+        auth, service: "chat", adminOnly, subscriber: path === selectMachine,
+      });
+    }
+    const operation = path.replace(machinePrefix, "/v1");
+    if (Object.hasOwn(routes, method) && routes[method].test(operation)) {
+      const isCLI = operation === "/v1/cli" || operation.startsWith("/v1/cli/");
+      if (isCLI && search) return res.writeHead(404).end();
+      const adminOnly = prefix === "/api/setup/" && !(method === "GET" && operation === "/v1/clients");
+      const subscriber = !operation.startsWith("/v1/chat-metadata") && !isCLI;
+      return forwardAuthorized(req, res, new URL(path + search, chat), {
+        auth, service: "chat", adminOnly, subscriber,
+      });
+    }
+  }
+  return undefined;
+}
+
+function localChatRoute(method, path, localGets, enrollment) {
+  if (method === "GET") return localGets.includes(path);
   return method === "POST" && enrollment.includes(path);
 }
 
@@ -104,6 +120,7 @@ function machineEndpoint(path, method) {
 
 function machineRoute(path, method) {
   if (path === machines) return method === "GET" || method === "POST";
+  if (path === defaultMachinePath) return method === "PUT" || method === "DELETE";
   if (method === "DELETE") return machinePath.test(path);
   return method === "POST" && retryMachine.test(path);
 }
@@ -201,11 +218,51 @@ function forward(req, res, target, options = {}) {
   });
 }
 
+async function loadDevAuthDefaults(env) {
+  if (env.SINTERGUILD_USERS_URL !== undefined) return {};
+  let raw;
+  try {
+    raw = await readFile(new URL("../../examples/fullstack/.env", import.meta.url), "utf8");
+  } catch {
+    return {};
+  }
+  const values = parseEnvValues(raw);
+  const usersToken = env.SINTERGUILD_USERS_TOKEN ?? values.FORGE_USERS_TOKEN;
+  const managementGatewayToken = env.SINTERGUILD_MANAGEMENT_GATEWAY_TOKEN ?? values.FORGE_MANAGEMENT_GATEWAY_TOKEN;
+  const chatGatewayToken = env.SINTERGUILD_CHAT_GATEWAY_TOKEN ?? values.FORGE_CHAT_GATEWAY_TOKEN;
+  if (!usersToken && !env.SINTERGUILD_USERS_TOKEN_FILE) return {};
+  return {
+    usersURL: "http://127.0.0.1:8100",
+    usersToken: env.SINTERGUILD_USERS_TOKEN_FILE ? undefined : usersToken,
+    managementGatewayToken: env.SINTERGUILD_MANAGEMENT_GATEWAY_TOKEN_FILE ? undefined : managementGatewayToken,
+    chatGatewayToken: env.SINTERGUILD_CHAT_GATEWAY_TOKEN_FILE ? undefined : chatGatewayToken,
+  };
+}
+
+function parseEnvValues(raw) {
+  const values = {};
+  for (const line of raw.split(/\r?\n/)) {
+    const trimmed = line.trim();
+    if (!trimmed || trimmed.startsWith("#")) continue;
+    const sep = trimmed.indexOf("=");
+    if (sep <= 0) continue;
+    const key = trimmed.slice(0, sep).trim();
+    let value = trimmed.slice(sep + 1).trim();
+    if ((value.startsWith("\"") && value.endsWith("\"")) || (value.startsWith("'") && value.endsWith("'"))) {
+      value = value.slice(1, -1);
+    }
+    if (value) values[key] = value;
+  }
+  return values;
+}
+
 if (import.meta.main) {
   const host = process.env.SINTERGUILD_HOST ?? "127.0.0.1";
   const port = Number(process.env.SINTERGUILD_PORT ?? 8098);
+  const isDev = process.argv.includes("--dev");
+  const devAuth = isDev ? await loadDevAuthDefaults(process.env) : {};
   let devHandler;
-  if (process.argv.includes("--dev")) {
+  if (isDev) {
     const { default: next } = await import("next");
     const app = next({ dev: true, webpack: true, hostname: host, port });
     await app.prepare();
@@ -220,13 +277,13 @@ if (import.meta.main) {
     managementURL: process.env.SINTERGUILD_MANAGEMENT_URL ?? "http://127.0.0.1:8083",
     chatURL: process.env.SINTERGUILD_CHAT_URL ?? "http://127.0.0.1:8097",
     publicURL: process.env.SINTERGUILD_PUBLIC_URL,
-    usersURL: process.env.SINTERGUILD_USERS_URL,
-    usersToken: process.env.SINTERGUILD_USERS_TOKEN,
+    usersURL: process.env.SINTERGUILD_USERS_URL ?? devAuth.usersURL,
+    usersToken: process.env.SINTERGUILD_USERS_TOKEN ?? devAuth.usersToken,
     usersTokenFile: process.env.SINTERGUILD_USERS_TOKEN_FILE,
     usersCookieName: process.env.SINTERGUILD_USERS_COOKIE_NAME,
-    managementGatewayToken: process.env.SINTERGUILD_MANAGEMENT_GATEWAY_TOKEN,
+    managementGatewayToken: process.env.SINTERGUILD_MANAGEMENT_GATEWAY_TOKEN ?? devAuth.managementGatewayToken,
     managementGatewayTokenFile: process.env.SINTERGUILD_MANAGEMENT_GATEWAY_TOKEN_FILE,
-    chatGatewayToken: process.env.SINTERGUILD_CHAT_GATEWAY_TOKEN,
+    chatGatewayToken: process.env.SINTERGUILD_CHAT_GATEWAY_TOKEN ?? devAuth.chatGatewayToken,
     chatGatewayTokenFile: process.env.SINTERGUILD_CHAT_GATEWAY_TOKEN_FILE,
   });
   server.listen(port, host, () => {

@@ -45,3 +45,31 @@ test("a retry validates the response identity and keeps the code separate from c
   await assert.rejects(api.retry(machineId), /^Error: Invalid SinterGuild URL$/);
   await assert.rejects(api.retry(machineId), /^Error: Invalid machine instructions$/);
 });
+
+test("built-in server enable, listing, and removal use /v1/machines/default cleanly", async t => {
+  const calls = [];
+  const specs = { cpuCores: 16, ramBytes: "34359738368", ramAvailableBytes: "25769803776", gpuAvailable: true, gpuName: "RTX 4090" };
+  const replies = [
+    { machineId: "default", name: "Built-in server", state: "configured" },
+    { machines: [{ machineId: "default", name: "Built-in server", state: "configured", specs }] },
+    {},
+  ];
+  t.mock.method(globalThis, "fetch", async (path, options) => {
+    calls.push([path, options.method, options.body]);
+    return Response.json(replies.shift());
+  });
+  const api = new MachineAPI("operator", new AbortController().signal);
+  const builtIn = await api.enableDefault("Built-in server");
+  assert.deepEqual(builtIn, { machineId: "default", name: "Built-in server", state: "configured" });
+  assert.deepEqual(await api.list(new AbortController().signal), [{
+    ...builtIn,
+    specs: { cpuCores: 16, ramBytes: 34359738368, ramAvailableBytes: 25769803776, gpuAvailable: true, gpuName: "RTX 4090" },
+  }]);
+  await api.revoke("default");
+  await assert.rejects(api.retry("default"), /^Error: Invalid machine ID$/);
+  assert.deepEqual(calls, [
+    ["/api/setup/v1/machines/default", "PUT", '{"name":"Built-in server"}'],
+    ["/api/setup/v1/machines", "GET", undefined],
+    ["/api/setup/v1/machines/default", "DELETE", undefined],
+  ]);
+});

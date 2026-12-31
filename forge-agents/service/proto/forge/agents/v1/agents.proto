@@ -13,6 +13,29 @@ option go_package = "github.com/r59q/forge-tools/forge-agents/service/agentspb";
 // Key and source operations require operator authority. Native sign-in
 // requires both assertions. Account-backed agents require their subscriber.
 service AgentsService {
+  // GetHostInfo reports hardware resources available to agents on this host.
+  rpc GetHostInfo(GetHostInfoRequest) returns (GetHostInfoResponse) {
+    option (google.api.http) = {get: "/v1/host"};
+  }
+  // ListClientCLIs reports installed versions and update status for configured agent CLIs.
+  rpc ListClientCLIs(ListClientCLIsRequest) returns (ListClientCLIsResponse) {
+    option (google.api.http) = {get: "/v1/cli"};
+  }
+  // UpdateClientCLI starts an asynchronous update for the named agent CLI.
+  rpc UpdateClientCLI(UpdateClientCLIRequest) returns (UpdateClientCLIResponse) {
+    option (google.api.http) = {
+      post: "/v1/cli/{client}/update"
+      body: "*"
+      response_body: "cli"
+    };
+  }
+  // ResetClientCLI reverts the named agent CLI back to its image-bundled binary.
+  rpc ResetClientCLI(ResetClientCLIRequest) returns (ResetClientCLIResponse) {
+    option (google.api.http) = {
+      delete: "/v1/cli/{client}"
+      response_body: "cli"
+    };
+  }
   // ListClients lists enabled clients and readiness for the selected scope.
   rpc ListClients(ListClientsRequest) returns (ListClientsResponse) {
     option (google.api.http) = {get: "/v1/clients"};
@@ -46,6 +69,14 @@ service AgentsService {
   rpc StartSignIn(StartSignInRequest) returns (StartSignInResponse) {
     option (google.api.http) = {
       post: "/v1/clients/{client}/sign-in/start"
+      body: "*"
+      response_body: "progress"
+    };
+  }
+  // CompleteSignIn submits a user-pasted code or callback URL to finish a pending native sign-in.
+  rpc CompleteSignIn(CompleteSignInRequest) returns (CompleteSignInResponse) {
+    option (google.api.http) = {
+      post: "/v1/clients/{client}/sign-in/complete"
       body: "*"
       response_body: "progress"
     };
@@ -403,8 +434,74 @@ message GetTurnOutputResponse {
   TurnOutput output = 1;
 }
 
+// HostSpecs describes hardware resources available to agents on this host.
+message HostSpecs {
+  int32 cpu_cores = 1;
+  int64 ram_bytes = 2;
+  int64 ram_available_bytes = 3;
+  bool gpu_available = 4;
+  string gpu_name = 5;
+}
+
+// GetHostInfoRequest asks for the host's hardware specifications.
+message GetHostInfoRequest {}
+
+// GetHostInfoResponse carries the observed host specifications.
+message GetHostInfoResponse {
+  HostSpecs specs = 1;
+}
+
+// ClientCLI describes the installed version and runtime update state of one agent CLI.
+message ClientCLI {
+  string client = 1;
+  string version = 2;
+  string bundled_version = 3;
+  bool managed = 4;
+  bool updating = 5;
+  bool can_update = 6;
+  string error = 7;
+}
+
+// ListClientCLIsRequest lists configured agent CLIs on this host.
+message ListClientCLIsRequest {}
+
+// ListClientCLIsResponse carries version and update status for each enabled client CLI.
+message ListClientCLIsResponse {
+  repeated ClientCLI clients = 1;
+}
+
+// UpdateClientCLIRequest triggers an asynchronous update for the selected agent CLI.
+message UpdateClientCLIRequest {
+  string client = 1;
+}
+
+// UpdateClientCLIResponse carries the client's updated CLI status.
+message UpdateClientCLIResponse {
+  ClientCLI cli = 1;
+}
+
+// ResetClientCLIRequest reverts the selected agent CLI to its image-bundled binary.
+message ResetClientCLIRequest {
+  string client = 1;
+}
+
+// ResetClientCLIResponse carries the client's reverted CLI status.
+message ResetClientCLIResponse {
+  ClientCLI cli = 1;
+}
+
+// ClientModelInfo describes one model a configured client can run.
+message ClientModelInfo {
+  string id = 1;
+  string display_name = 2;
+  string description = 3;
+  repeated string efforts = 4;
+  string default_effort = 5;
+}
+
 // ClientStatus describes one enabled client. Source is environment, saved or account.
 // State is ready, needs_setup or needs_attention. DeploymentKey indicates presence.
+// Models lists available models discovered from the client when ready.
 message ClientStatus {
   string client = 1;
   string source = 2;
@@ -412,13 +509,15 @@ message ClientStatus {
   bool deployment_key = 4;
   bool can_save_key = 5;
   bool can_sign_in = 6;
+  repeated ClientModelInfo models = 7;
 }
 
 // SignInProgress reports pending, completed, cancelled, expired or denied.
-// Only a pending flow may include a provider-approved instruction.
+// Only a pending flow may include a provider-approved instruction and input prompt flag.
 message SignInProgress {
   string phase = 1;
   optional string instruction = 2;
+  bool accepts_input = 3;
 }
 
 // ListClientsRequest lists enabled clients and readiness for the selected scope.
@@ -468,6 +567,16 @@ message StartSignInRequest {
 }
 // StartSignInResponse carries progress for the initiating subscriber.
 message StartSignInResponse {
+  SignInProgress progress = 1;
+}
+
+// CompleteSignInRequest submits a user-pasted code or callback URL for a pending sign-in.
+message CompleteSignInRequest {
+  string client = 1;
+  string input = 2;
+}
+// CompleteSignInResponse carries progress for the initiating subscriber.
+message CompleteSignInResponse {
   SignInProgress progress = 1;
 }
 

@@ -23,7 +23,7 @@ test("Add a machine warns when checkout proxy is unconfigured and displays machi
     },
   }));
 
-  await action(page, "Add a machine").click();
+  await action(page, "Next: Machines").click();
   await page.getByRole("alert").getByText(/Machine checkout proxy is not configured/).waitFor();
   assert.equal(await page.getByRole("checkbox").count(), 0);
   const noCheckouts = page.getByRole("region", { name: "No Checkouts", exact: true });
@@ -41,10 +41,8 @@ test("New chat indicates missing machine checkout access and surfaces safe check
   t.after(() => browser.close());
   const page = await browser.newPage();
   page.setDefaultTimeout(5_000);
-  await page.addInitScript(repositories => {
-    localStorage.setItem("sinterguild.repository-selection:sinterguild", JSON.stringify(repositories));
-  }, [target, personal]);
   await page.goto(url);
+  await page.getByRole("button", { name: "Sign in to chat" }).click();
   await page.getByLabel("Chat service token").fill(chatToken);
   await page.getByRole("button", { name: "Open chats" }).click();
   await page.getByRole("button", { name: "Connect Forge subscriber" }).click();
@@ -52,20 +50,26 @@ test("New chat indicates missing machine checkout access and surfaces safe check
   await page.getByRole("button", { name: "Connect subscriber" }).click();
   await page.getByRole("button", { name: "Disconnect Forge subscriber" }).waitFor();
 
-  await page.getByText("New chat", { exact: true }).click();
-  const machine = page.getByLabel("Machine", { exact: true });
   const create = page.getByRole("button", { name: "Create chat", exact: true });
+  const selectMachine = async name => {
+    await page.getByRole("button", { name: /^Machine/ }).click();
+    await page.getByRole("region", { name: "Machine selector" }).getByRole("option", { name: new RegExp(name) }).click();
+  };
 
-  await machine.selectOption(alphaId);
+  await selectMachine("Alpha");
+  await page.getByRole("button", { name: "Select repository" }).click();
+  await page.getByRole("radio", { name: new RegExp(target.sourceId) }).waitFor();
   await page.getByRole("alert").getByText(/This machine has no checkout access configured/).waitFor();
-  await page.getByRole("radio", { name: new RegExp(target.sourceId) }).check();
+  await page.getByRole("radio", { name: new RegExp(target.sourceId) }).click();
   assert.ok(await create.isDisabled());
 
-  await machine.selectOption(betaId);
-  await page.getByRole("radio", { name: new RegExp(personal.sourceId) }).check();
+  await selectMachine("Beta");
+  await page.getByRole("button", { name: target.path }).click();
+  await page.getByRole("radio", { name: new RegExp(personal.sourceId) }).click();
   await page.getByRole("alert").getByText(new RegExp(`does not have checkout access to connection ${personal.sourceId}`)).waitFor();
   assert.ok(await create.isDisabled());
 
-  await page.getByRole("radio", { name: new RegExp(target.sourceId) }).check();
+  await page.getByRole("button", { name: personal.path }).click();
+  await page.getByRole("radio", { name: new RegExp(target.sourceId) }).click();
   assert.ok(!await create.isDisabled());
 });

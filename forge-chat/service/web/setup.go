@@ -11,7 +11,10 @@ import (
 	"github.com/r59q/forge-tools/forge-core/forgeapi/forgeauth"
 )
 
-const clientsPath = "/v1/clients"
+const (
+	clientsPath   = "/v1/clients"
+	sourceAccount = "account"
+)
 
 func supportedClient(client string) bool {
 	return client == "agy" || client == "codex" || client == "claude" || client == "gemini"
@@ -21,7 +24,9 @@ func setupPatterns() []string {
 	return []string{
 		"GET /v1/clients", "POST /v1/clients/{client}/key/verify", "PUT /v1/clients/{client}/key",
 		"DELETE /v1/clients/{client}/key", "PUT /v1/clients/{client}/source", "POST /v1/clients/{client}/sign-in/start",
+		"POST /v1/clients/{client}/sign-in/complete",
 		"GET /v1/clients/{client}/sign-in", "POST /v1/clients/{client}/sign-in/cancel", "POST /v1/clients/{client}/sign-in/sign-out",
+		"GET /v1/cli", "POST /v1/cli/{client}/update", "DELETE /v1/cli/{client}",
 	}
 }
 
@@ -34,7 +39,8 @@ func (p *AgentProxy) setupRoutes(mux *http.ServeMux, chat forgeauth.Credentials)
 func (p *AgentProxy) setup(w http.ResponseWriter, r *http.Request, chat forgeauth.Credentials) {
 	w.Header().Set("Cache-Control", "no-store")
 	list := r.URL.Path == clientsPath
-	if r.Method == http.MethodHead || r.URL.RawPath != "" || (!list && !supportedClient(r.PathValue("client"))) {
+	noClientParam := list || r.URL.Path == cliPath
+	if r.Method == http.MethodHead || r.URL.RawPath != "" || (!noClientParam && !supportedClient(r.PathValue("client"))) {
 		http.NotFound(w, r)
 		return
 	}
@@ -76,13 +82,27 @@ func (p *AgentProxy) setup(w http.ResponseWriter, r *http.Request, chat forgeaut
 // Project the typed setup response before writing browser headers. Only the provider
 // can populate instruction, and only the authorized native flow may receive it.
 func setupResponse(path string, r *http.Response) ([]byte, error) {
-	const limit = 64 << 10
-	if path != clientsPath && !strings.Contains(path, "/sign-in") {
+	const limit = 256 << 10
+	if path != clientsPath && !strings.Contains(path, "/sign-in") && !isCLIPath(path) {
 		return []byte("{}"), nil
 	}
 	data, err := io.ReadAll(io.LimitReader(r.Body, limit+1))
 	if err != nil || len(data) > limit {
 		return nil, errors.New("invalid setup response")
+	}
+	if path == cliPath {
+		listing, err := decodeCLIListing(data)
+		if err != nil {
+			return nil, err
+		}
+		return json.Marshal(listing)
+	}
+	if isCLIPath(path) {
+		item, err := decodeCLIItem(data)
+		if err != nil {
+			return nil, err
+		}
+		return json.Marshal(item)
 	}
 	if path == clientsPath {
 		var listing struct {
@@ -99,8 +119,9 @@ func setupResponse(path string, r *http.Response) ([]byte, error) {
 		return json.Marshal(listing)
 	}
 	var progress struct {
-		Phase       string `json:"phase"`
-		Instruction string `json:"instruction,omitempty"`
+		Phase        string `json:"phase"`
+		Instruction  string `json:"instruction,omitempty"`
+		AcceptsInput bool   `json:"acceptsInput,omitempty"`
 	}
 	phases := []string{"pending", "completed", "cancelled", "expired", "denied"}
 	if json.Unmarshal(data, &progress) != nil || !slices.Contains(phases, progress.Phase) {
@@ -108,30 +129,74 @@ func setupResponse(path string, r *http.Response) ([]byte, error) {
 	}
 	if progress.Phase != "pending" {
 		progress.Instruction = ""
+		progress.AcceptsInput = false
 	}
 	return json.Marshal(progress)
 }
 
+type clientModel struct {
+	ID            string   `json:"id"`
+	DisplayName   string   `json:"displayName,omitempty"`
+	Description   string   `json:"description,omitempty"`
+	Efforts       []string `json:"efforts,omitempty"`
+	DefaultEffort string   `json:"defaultEffort,omitempty"`
+}
+
+func (m clientModel) valid() bool {
+	if !validModelToken(m.ID, 128) || len(m.DisplayName) > 160 || len(m.Description) > 400 || len(m.Efforts) > 16 {
+		return false
+	}
+	if hasControlChar(m.DisplayName) || hasControlChar(m.Description) {
+		return false
+	}
+	for _, effort := range m.Efforts {
+		if !validModelToken(effort, 32) {
+			return false
+		}
+	}
+	return m.DefaultEffort == "" || slices.Contains(m.Efforts, m.DefaultEffort)
+}
+
+func validModelToken(s string, maxLen int) bool {
+	if s == "" || len(s) > maxLen || strings.HasPrefix(s, "-") {
+		return false
+	}
+	return !strings.ContainsFunc(s, func(r rune) bool { return r <= ' ' || r == 0x7f })
+}
+
+func hasControlChar(s string) bool {
+	return strings.ContainsFunc(s, func(r rune) bool { return r < ' ' || r == 0x7f })
+}
+
 type clientStatus struct {
-	Client        string `json:"client"`
-	Source        string `json:"source"`
-	State         string `json:"state"`
-	DeploymentKey bool   `json:"deploymentKey"`
-	CanSaveKey    bool   `json:"canSaveKey"`
-	CanSignIn     bool   `json:"canSignIn"`
+	Client        string        `json:"client"`
+	Source        string        `json:"source"`
+	State         string        `json:"state"`
+	DeploymentKey bool          `json:"deploymentKey"`
+	CanSaveKey    bool          `json:"canSaveKey"`
+	CanSignIn     bool          `json:"canSignIn"`
+	Models        []clientModel `json:"models,omitempty"`
 }
 
 func (s clientStatus) valid() bool {
-	return supportedClient(s.Client) && slices.Contains([]string{"", "environment", "saved", "account"}, s.Source) &&
-		slices.Contains([]string{"ready", "needs_attention", "needs_setup"}, s.State)
+	if !supportedClient(s.Client) || !slices.Contains([]string{"", "environment", "saved", sourceAccount}, s.Source) ||
+		!slices.Contains([]string{"ready", "needs_attention", "needs_setup"}, s.State) || len(s.Models) > 200 {
+		return false
+	}
+	for _, m := range s.Models {
+		if !m.valid() {
+			return false
+		}
+	}
+	return true
 }
 
 // Setup replies are small unary messages. Read the final response directly so only
 // the projected JSON reaches the caller, including when Agents sends headers early.
 func forwardSetup(w http.ResponseWriter, out *http.Request, transport http.RoundTripper) {
 	path := out.URL.Path
-	// Only key verification, key storage and shared-source selection take browser data.
-	if out.Method != http.MethodPut && !strings.HasSuffix(path, "/key/verify") {
+	// Only key verification, key storage, shared-source selection and sign-in completion take browser data.
+	if out.Method != http.MethodPut && !strings.HasSuffix(path, "/key/verify") && !strings.HasSuffix(path, "/sign-in/complete") {
 		out.Body = nil
 		out.ContentLength = 0
 		out.TransferEncoding = nil

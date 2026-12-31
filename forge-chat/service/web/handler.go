@@ -21,6 +21,10 @@ func Handler(assets fs.FS, api http.Handler, agents *AgentProxy, token forgeauth
 		routes.Handle("PATCH "+scope+"/chat-metadata/{id}", metadata)
 	}
 	routes.Handle("GET "+chatMachines, api)
+	routes.HandleFunc("POST "+selectMachinePath, func(w http.ResponseWriter, r *http.Request) {
+		agents.serveSelectMachine(w, r, token)
+	})
+	routes.Handle("GET /v1/repositories", agents.Delegation.authorizeChat(token, http.HandlerFunc(agents.serveRepositories)))
 	agents.routes(routes, token)
 	agents.setupRoutes(routes, token)
 	agents.Delegation.subscriberRoutes(routes, token)
@@ -63,7 +67,7 @@ func machineRoutes(api, other http.Handler) http.Handler {
 			http.NotFound(w, r)
 			return
 		}
-		queryForbidden := !chat || clean == chatMachines
+		queryForbidden := !chat || clean == chatMachines || clean == selectMachinePath
 		hasQuery := r.URL.RawQuery != "" || r.URL.ForceQuery
 		if queryForbidden && hasQuery || r.Header.Get("X-HTTP-Method-Override") != "" {
 			http.Error(w, "Invalid machine request", http.StatusBadRequest)

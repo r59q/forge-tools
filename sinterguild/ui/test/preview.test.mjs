@@ -72,7 +72,11 @@ async function checkSignIn(page) {
   const token = page.getByLabel("Chat service token");
   await page.keyboard.press("Tab");
   await expectFocused(page, token);
-  assert.equal(await token.evaluate(input => getComputedStyle(input).outline), "rgb(22, 123, 96) solid 2px");
+  const focus = await token.evaluate(input => {
+    const style = getComputedStyle(input);
+    return { color: style.outlineColor, style: style.outlineStyle, width: style.outlineWidth };
+  });
+  assert.deepEqual(focus, { color: "rgb(65, 98, 124)", style: "solid", width: "2px" });
   await page.keyboard.type("wrong-fixture");
   await page.keyboard.press("Enter");
   await page.getByRole("alert").filter({ hasText: "The sample token was rejected." }).waitFor();

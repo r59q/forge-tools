@@ -135,3 +135,27 @@ test("cookie-session mode omits Authorization and sends same-origin credentials 
   assert.ok(requests.every(req => req.authorization === null));
   assert.ok(requests.every(req => req.subscriber === null));
 });
+
+test("includeDefault false skips the default upstream and returns empty listings when no machines are configured", async t => {
+  const machine = "a".repeat(32);
+  const urls = [];
+  t.mock.method(globalThis, "fetch", async url => {
+    urls.push(url);
+    if (url.endsWith("/agents")) return Response.json({ agents: [{ id: "paired" }] });
+    return Response.json({ chats: [{ id: "paired" }] });
+  });
+  const signal = new AbortController().signal;
+
+  const none = httpChat({ baseURL: "/api/chat", includeDefault: false, machineIds: [] });
+  assert.deepEqual(await none.agents(signal), []);
+  assert.deepEqual(await none.metadata(signal), []);
+  assert.deepEqual(urls, []);
+
+  const pairedOnly = httpChat({ baseURL: "/api/chat", includeDefault: false, machineIds: [machine] });
+  assert.deepEqual(await pairedOnly.agents(signal), [{ id: "paired", machineId: machine }]);
+  assert.deepEqual(await pairedOnly.metadata(signal), [{ id: "paired", machineId: machine }]);
+  assert.deepEqual(urls, [
+    `/api/chat/v1/chat-machines/${machine}/agents`,
+    `/api/chat/v1/chat-machines/${machine}/chat-metadata`,
+  ]);
+});

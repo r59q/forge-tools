@@ -77,16 +77,16 @@ When zero users exist in the SQLite database:
 
 1. If `--bootstrap-code-file`, `--bootstrap-code-env`, or
    `FORGE_USERS_BOOTSTRAP_CODE` supplies a code, the service hashes it at
-   startup and never logs it.
-2. Otherwise, the service generates a one-time high-entropy bootstrap code and
-   logs it once to stderr for the operator.
-3. Submit the bootstrap code in the `POST /auth/login/{provider}` JSON or form
-   body (`bootstrapCode`) and complete the provider callback. The initial
-   account is created with role `admin`, a session cookie is set, and bootstrap
-   is permanently disabled.
-4. Once any user exists, bootstrap is never logged or re-activated, and
-   registration stays closed by default unless an admin issues an invite or
-   adds an allowlist entry.
+   startup (never logging it) and requires it during bootstrap.
+2. Otherwise, first-run bootstrap is open until the initial admin account is
+   created (no bootstrap code required).
+3. Create the initial `admin` via `POST /auth/local/bootstrap` (username and
+   password) or an external provider (`POST /auth/login/{provider}` with
+   `intent: "bootstrap"` and optional `bootstrapCode`). A session cookie is set
+   and bootstrap is permanently disabled.
+4. Once any user exists, bootstrap is never re-activated, and registration
+   stays closed by default unless an admin issues an invite or adds an
+   allowlist entry.
 
 ## OIDC and GitHub app setup
 
@@ -142,7 +142,15 @@ Protected with `Cache-Control: no-store`, `X-Content-Type-Options: nosniff`,
 1 MiB request body cap, and `http.NewCrossOriginProtection()` for
 state-changing requests.
 
-- `GET /auth/status`: returns `{authenticated, bootstrapRequired, providers, user?}`.
+- `GET /auth/status`: returns `{authenticated, bootstrapRequired, bootstrapCodeRequired, localAuthEnabled, providers, user?}`.
+- `POST /auth/local/bootstrap`: creates the initial `admin` account with local
+  `{username, password, displayName?, email?, bootstrapCode?}`, sets the
+  session cookie, and permanently disables bootstrap.
+- `POST /auth/local/login`: authenticates `{username, password}` and sets the
+  session cookie.
+- `POST /auth/local/register`: redeems a single-use invite with
+  `{inviteCode, username, password, displayName?, email?}` and sets the
+  session cookie.
 - `POST /auth/login/{provider}`: starts OIDC or GitHub OAuth2 login. Accepts
   optional `bootstrapCode`, `inviteCode`, `link: true`, and relative
   `redirectTo` in the JSON or form body (secrets in query parameters are

@@ -17,6 +17,7 @@ type Runtime struct {
 	root    string
 	clients map[string]Client
 	getenv  func(string) string
+	models  modelCache
 }
 
 // Open creates or reopens private storage. Its parent must already exist and
@@ -93,7 +94,11 @@ func (r *Runtime) SaveKey(ctx context.Context, client, key string) error {
 	if err := ctx.Err(); err != nil {
 		return err
 	}
-	return writeConfig(r.dir(client), keyConfig{Source: Saved, Key: key})
+	if err := writeConfig(r.dir(client), keyConfig{Source: Saved, Key: key}); err != nil {
+		return err
+	}
+	r.models.invalidate(client, Saved)
+	return nil
 }
 
 // VerifyKey checks a candidate without activating or retaining it.
@@ -162,7 +167,11 @@ func (r *Runtime) updateKey(ctx context.Context, client string, change func(*key
 	if err := change(&config); err != nil {
 		return err
 	}
-	return writeConfig(r.dir(client), config)
+	if err := writeConfig(r.dir(client), config); err != nil {
+		return err
+	}
+	r.models.invalidate(client, "")
+	return nil
 }
 
 // SignIn starts, polls, cancels or signs out of the caller's native profile.
@@ -186,6 +195,43 @@ func (r *Runtime) SignIn(ctx context.Context, client string, action Action) (Pro
 	progress, err := r.clients[client].Provider.SignIn(ctx, home, action)
 	if err != nil {
 		return Progress{}, safeError(err)
+	}
+	if action == SignOut || progress.Phase == Completed {
+		r.models.invalidate(client, Account)
+	}
+	return progress, nil
+}
+
+const maxSignInInputBytes = 4096
+
+// CompleteSignIn delivers a user-supplied completion value, such as an OAuth
+// authorization code or callback URL, to a pending native sign-in flow.
+func (r *Runtime) CompleteSignIn(ctx context.Context, client, input string) (Progress, error) {
+	if !caller(ctx).Operator {
+		return Progress{}, ErrDenied
+	}
+	b, err := r.Bind(ctx, client, Account)
+	if err != nil {
+		return Progress{}, err
+	}
+	ip, ok := r.clients[client].Provider.(InputProvider)
+	if !ok {
+		return Progress{}, ErrUnsupported
+	}
+	trimmed := strings.TrimSpace(input)
+	if trimmed == "" || len(trimmed) > maxSignInInputBytes || strings.ContainsAny(trimmed, "\r\n\x00") {
+		return Progress{}, ErrUnavailable
+	}
+	home := r.profile(client, b.Subscriber)
+	if err := privateDir(home); err != nil {
+		return Progress{}, err
+	}
+	progress, err := ip.CompleteSignIn(ctx, home, trimmed)
+	if err != nil {
+		return Progress{}, safeError(err)
+	}
+	if progress.Phase == Completed {
+		r.models.invalidate(client, Account)
 	}
 	return progress, nil
 }
@@ -235,6 +281,9 @@ func (r *Runtime) status(ctx context.Context, name string, source Source) Status
 	if err == nil {
 		s.Source = b.Source
 		s.State = r.state(ctx, name, b)
+		if s.State == Ready {
+			s.Models = r.listModels(ctx, name, b)
+		}
 	}
 	return s
 }

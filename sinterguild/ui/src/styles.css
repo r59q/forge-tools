@@ -5,6 +5,10 @@
 @source "./";
 
 @layer base {
+  :root {
+    color-scheme: light dark;
+  }
+
   :where(.sg-ui) {
     box-sizing: border-box;
     margin: 0;
@@ -25,7 +29,16 @@
   }
 
   .sg-field-control {
-    @apply min-h-11 w-full min-w-0 rounded-control border border-input bg-card px-3 py-2 text-base text-foreground;
+    @apply min-h-11 w-full min-w-0 rounded-control border border-input bg-card px-3 py-2 text-base text-foreground shadow-xs;
+    @apply placeholder:text-muted-foreground transition-[border-color,box-shadow];
     @apply aria-invalid:border-destructive disabled:cursor-not-allowed disabled:opacity-60;
+  }
+
+  details[data-slot="trace"] > summary {
+    list-style: none;
+  }
+
+  details[data-slot="trace"] > summary::-webkit-details-marker {
+    display: none;
   }
 }

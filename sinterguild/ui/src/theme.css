@@ -1,30 +1,87 @@
 @theme static {
-  --font-sans: system-ui, sans-serif;
-  --font-mono: ui-monospace, monospace;
+  --font-sans: system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+  --font-mono: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
   --spacing: 0.25rem;
   --radius-control: 0.5rem;
   --radius-panel: 0.75rem;
+  --radius-composer: 1rem;
 
-  --color-background: #f7f8f5;
-  --color-foreground: #192a23;
+  /* Nordic Frost — Light */
+  --color-background: #f3f6f8;
+  --color-sidebar: #ebf0f4;
+  --color-foreground: #273544;
   --color-card: #ffffff;
-  --color-muted: #ecf0eb;
-  --color-muted-foreground: #4c6258;
-  --color-border: #d4ddd5;
-  --color-input: #6b7a73;
-  --color-ring: #167b60;
+  --color-popover: #ffffff;
+  --color-muted: #e6eef3;
+  --color-muted-foreground: #586774;
+  --color-code-surface: #edf2f6;
+  --color-border: #dce4e9;
+  --color-input: #c5d3dc;
+  --color-ring: #41627c;
 
-  --color-primary: #185b46;
+  --color-primary: #41627c;
   --color-primary-foreground: #ffffff;
-  --color-primary-hover: #114634;
-  --color-accent: #e5f1e9;
-  --color-destructive: #902c27;
+  --color-primary-hover: #345066;
+
+  --color-secondary: #cadbe4;
+  --color-secondary-foreground: #273544;
+  --color-secondary-hover: #b8cfdc;
+
+  --color-accent: #98cec1;
+  --color-accent-foreground: #173430;
+  --color-accent-soft: #e3f3ef;
+  --color-accent-soft-foreground: #1d423b;
+
+  --color-destructive: #c0393b;
   --color-destructive-foreground: #ffffff;
-  --color-destructive-hover: #72211d;
-  --color-error-surface: #fff1ef;
-  --color-success: #185b46;
-  --color-success-surface: #e5f1e9;
-  --color-pending: #704700;
-  --color-pending-surface: #fff7e5;
-  --color-overlay: #192a2373;
+  --color-destructive-hover: #9e2b2d;
+  --color-error-surface: #fdf2f2;
+
+  --color-success: #236b5b;
+  --color-success-surface: #e4f4f0;
+  --color-pending: #8a5a12;
+  --color-pending-surface: #fdf6e7;
+  --color-overlay: #1822297a;
+}
+
+@media (prefers-color-scheme: dark) {
+  :root,
+  :host {
+    /* Nordic Frost — Dark */
+    --color-background: #182229;
+    --color-sidebar: #1d2830;
+    --color-foreground: #e8eff4;
+    --color-card: #24313b;
+    --color-popover: #24313b;
+    --color-muted: #2b3b47;
+    --color-muted-foreground: #a6b8c6;
+    --color-code-surface: #141d23;
+    --color-border: #394d5c;
+    --color-input: #476171;
+    --color-ring: #9dc8e8;
+
+    --color-primary: #9dc8e8;
+    --color-primary-foreground: #101b23;
+    --color-primary-hover: #b4d7f0;
+
+    --color-secondary: #476171;
+    --color-secondary-foreground: #e8eff4;
+    --color-secondary-hover: #547183;
+
+    --color-accent: #a4dbcb;
+    --color-accent-foreground: #102420;
+    --color-accent-soft: #213d3a;
+    --color-accent-soft-foreground: #a4dbcb;
+
+    --color-destructive: #f07370;
+    --color-destructive-foreground: #240a0b;
+    --color-destructive-hover: #f58e8b;
+    --color-error-surface: #361e22;
+
+    --color-success: #a4dbcb;
+    --color-success-surface: #1f3936;
+    --color-pending: #ebc16b;
+    --color-pending-surface: #332b1d;
+    --color-overlay: #0b1217b3;
+  }
 }

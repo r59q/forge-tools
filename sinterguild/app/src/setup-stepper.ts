@@ -1,23 +1,18 @@
 import { clientLabels } from "./client-status.js";
 import type { Client, ClientStatus } from "./client-status.js";
 
-/** Step number in the guided three-step agent client setup flow. */
-export type SetupStep = 1 | 2 | 3;
-
-/** Authentication and billing method chosen in step 2. */
+/** Authentication and billing method for an AI provider. */
 export type AuthMethod = "api_key" | "subscription";
 
 /** Subscriber authorization state for subscription method availability. */
 export type SubscriberAccess = "none" | "verified" | "denied";
 
-/** Navigation state for the three-step agent client setup stepper. */
-export interface StepperState {
-  step: SetupStep;
-  client?: Client;
-  method?: AuthMethod;
-}
+/** Navigation state for the flat AI providers panel (grid or focused provider config). */
+export type ProviderSetupState =
+  | { view: "list" }
+  | { view: "configure"; client: Client; method?: AuthMethod };
 
-/** Scope identity that resets the setup stepper when changed. */
+/** Scope identity that resets provider selection when changed. */
 export interface StepperScope {
   operator?: string;
   sessionUserId?: string;
@@ -28,7 +23,7 @@ export interface StepperScope {
 /** Visual tone for readiness and availability summaries. */
 export type SummaryTone = "neutral" | "pending" | "success" | "error";
 
-/** Concise readiness summary for one client in step 1. */
+/** Concise readiness summary for one AI provider card. */
 export interface ClientSummary {
   client: Client;
   label: string;
@@ -38,7 +33,7 @@ export interface ClientSummary {
   badge: { label: string; tone: SummaryTone };
 }
 
-/** Availability and guidance for a single auth/billing method in step 2. */
+/** Availability and guidance for a single auth/billing method. */
 export interface MethodOption {
   method: AuthMethod;
   title: string;
@@ -49,7 +44,7 @@ export interface MethodOption {
   reason?: string;
 }
 
-/** Evaluated authentication/billing method options for one client. */
+/** Evaluated authentication/billing method options for one AI provider. */
 export interface ClientMethods {
   apiKey: MethodOption;
   subscription: MethodOption;
@@ -78,12 +73,12 @@ const signInUnavailableBase: Record<Client, string> = {
   agy: "Antigravity account sign-in is unavailable on this deployment.",
 };
 
-/** Return the initial step 1 state for the setup stepper. */
-export function initialStepperState(): StepperState {
-  return { step: 1 };
+/** Return the initial provider-grid state. */
+export function initialStepperState(): ProviderSetupState {
+  return { view: "list" };
 }
 
-/** Return true when the active setup scope changed and the stepper should reset. */
+/** Return true when the active setup scope changed and provider selection should reset. */
 export function scopeChanged(previous: StepperScope, next: StepperScope): boolean {
   return previous.operator !== next.operator
     || previous.sessionUserId !== next.sessionUserId
@@ -91,21 +86,29 @@ export function scopeChanged(previous: StepperScope, next: StepperScope): boolea
     || previous.subscriber !== next.subscriber;
 }
 
-/** Advance to step 2 for a reported client, or stay at step 1 if unavailable. */
-export function selectClient(client: Client, shared?: ClientStatus[], account: ClientStatus[] = []): StepperState {
-  if (!findClient(client, shared) && !findClient(client, account)) return { step: 1 };
-  return { step: 2, client };
+/** Open configuration for a reported provider with its best default available method. */
+export function selectClient(
+  client: Client,
+  shared?: ClientStatus[],
+  account: ClientStatus[] = [],
+  subscriber: SubscriberAccess = "none",
+): ProviderSetupState {
+  const sharedStatus = findClient(client, shared);
+  const accountStatus = findClient(client, account);
+  if (!sharedStatus && !accountStatus) return { view: "list" };
+  const methods = clientMethods(client, sharedStatus, accountStatus, subscriber);
+  return { view: "configure", client, method: defaultMethod(methods, accountStatus, subscriber) };
 }
 
-/** Advance from step 2 to step 3 when the chosen auth method is available. */
+/** Switch authentication method on the currently selected provider when available. */
 export function selectMethod(
-  state: StepperState,
+  state: ProviderSetupState,
   method: AuthMethod,
   shared?: ClientStatus[],
   account: ClientStatus[] = [],
   subscriber: SubscriberAccess = "none",
-): StepperState {
-  if (!state.client) return { step: 1 };
+): ProviderSetupState {
+  if (state.view !== "configure") return state;
   const methods = clientMethods(
     state.client,
     findClient(state.client, shared),
@@ -113,41 +116,40 @@ export function selectMethod(
     subscriber,
   );
   const chosen = method === "api_key" ? methods.apiKey : methods.subscription;
-  if (!chosen.available) return state;
-  return { step: 3, client: state.client, method };
+  if (!chosen.available || state.method === method) return state;
+  return { view: "configure", client: state.client, method };
 }
 
-/** Navigate one step backward in the setup flow. */
-export function stepBack(state: StepperState): StepperState {
-  if (state.step === 3 && state.client) return { step: 2, client: state.client };
-  return { step: 1 };
+/** Return to the AI provider grid. */
+export function resetToClientSelection(): ProviderSetupState {
+  return { view: "list" };
 }
 
-/** Return to step 1 to configure another client. */
-export function resetToClientSelection(): StepperState {
-  return { step: 1 };
-}
-
-/** Reconcile stepper navigation when refreshed readiness removes a client or method capability. */
+/** Reconcile provider config state when refreshed readiness removes a provider or method. */
 export function reconcileStepperState(
-  state: StepperState,
+  state: ProviderSetupState,
   shared?: ClientStatus[],
   account: ClientStatus[] = [],
   subscriber: SubscriberAccess = "none",
-): StepperState {
-  if (state.step === 1 || !state.client) return { step: 1 };
+): ProviderSetupState {
+  if (state.view !== "configure") return state;
   const sharedStatus = findClient(state.client, shared);
   const accountStatus = findClient(state.client, account);
-  if (!sharedStatus && !accountStatus) return { step: 1 };
-  if (state.step === 3 && state.method) {
-    const methods = clientMethods(state.client, sharedStatus, accountStatus, subscriber);
-    const chosen = state.method === "api_key" ? methods.apiKey : methods.subscription;
-    if (!chosen.available) return { step: 2, client: state.client };
-  }
-  return state;
+  if (!sharedStatus && !accountStatus) return { view: "list" };
+  const methods = clientMethods(state.client, sharedStatus, accountStatus, subscriber);
+  const current = methodOptionFor(methods, state.method);
+  if (current?.available) return state;
+  const fallback = defaultMethod(methods, accountStatus, subscriber);
+  return fallback === state.method ? state : { view: "configure", client: state.client, method: fallback };
 }
 
-/** Build concise step 1 summaries for all known clients from live shared and account listings. */
+function methodOptionFor(methods: ClientMethods, method?: AuthMethod): MethodOption | undefined {
+  if (method === "api_key") return methods.apiKey;
+  if (method === "subscription") return methods.subscription;
+  return undefined;
+}
+
+/** Build concise provider summaries from live shared and account listings. */
 export function clientSummaries(
   shared?: ClientStatus[],
   account: ClientStatus[] = [],
@@ -168,7 +170,7 @@ export function clientSummaries(
   });
 }
 
-/** Evaluate API key and subscription availability and guidance for one client. */
+/** Evaluate API key and subscription availability and guidance for one provider. */
 export function clientMethods(
   client: Client,
   shared?: ClientStatus,
@@ -181,9 +183,22 @@ export function clientMethods(
   };
 }
 
-/** Return concise method-specific guidance text for step 3 subscription setup. */
+/** Return concise guidance text for subscription setup. */
 export function subscriptionGuidance(client: Client): string {
   return subscriptionDescriptions[client];
+}
+
+function defaultMethod(
+  methods: ClientMethods,
+  account?: ClientStatus,
+  subscriber: SubscriberAccess = "none",
+): AuthMethod | undefined {
+  if (subscriber === "verified" && account?.state === "ready" && methods.subscription.available) {
+    return "subscription";
+  }
+  if (methods.apiKey.available) return "api_key";
+  if (methods.subscription.available) return "subscription";
+  return undefined;
 }
 
 function findClient(client: Client, statuses?: ClientStatus[]): ClientStatus | undefined {
@@ -227,7 +242,7 @@ function subscriptionOption(
   const reason = subscriptionUnavailableReason(client, supported, subscriber, Boolean(shared?.canSaveKey));
   return {
     method: "subscription",
-    title: "Subscription (provider account)",
+    title: "Subscription",
     supported,
     available,
     badge,

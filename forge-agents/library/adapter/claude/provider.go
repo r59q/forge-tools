@@ -11,14 +11,39 @@ import (
 	"github.com/r59q/forge-tools/forge-agents/library/credential"
 )
 
-const configEnv = "CLAUDE_CONFIG_DIR="
+const (
+	configEnv    = "CLAUDE_CONFIG_DIR="
+	apiURL       = "https://api.anthropic.com"
+	anthropicVer = "2023-06-01"
+)
 
 // Provider verifies Anthropic keys and observes subscriber-owned native logins.
 type Provider struct {
-	path  string
-	env   []string
-	http  *http.Client
-	locks sync.Map // per-profile mutexes serialize setup transitions
+	path        string
+	resolvePath func() string
+	env         []string
+	http        *http.Client
+	locks       sync.Map // per-profile mutexes serialize setup transitions
+}
+
+// WithPathResolver overrides the binary path dynamically when the CLI is updated at runtime.
+func (p *Provider) WithPathResolver(fn func() string) *Provider {
+	if p != nil {
+		p.resolvePath = fn
+	}
+	return p
+}
+
+func (p *Provider) binary() string {
+	if p == nil {
+		return ""
+	}
+	if p.resolvePath != nil {
+		if resolved := p.resolvePath(); resolved != "" {
+			return resolved
+		}
+	}
+	return p.path
 }
 
 // NewProvider uses the resolved Claude executable and neutral process settings.
@@ -59,12 +84,12 @@ func (p *Provider) checkKey(ctx context.Context, key string) (credential.State, 
 	if strings.ContainsAny(key, "\r\n\x00") {
 		return credential.Attention, credential.ErrUnavailable
 	}
-	req, err := http.NewRequestWithContext(ctx, http.MethodGet, "https://api.anthropic.com/v1/models?limit=1", nil)
+	req, err := http.NewRequestWithContext(ctx, http.MethodGet, apiURL+"/v1/models?limit=1", nil)
 	if err != nil {
 		return credential.Attention, credential.ErrUnavailable
 	}
 	req.Header.Set("x-api-key", key)
-	req.Header.Set("anthropic-version", "2023-06-01")
+	req.Header.Set("anthropic-version", anthropicVer)
 	resp, err := p.http.Do(req)
 	if err != nil {
 		return credential.Attention, credential.ErrUnavailable

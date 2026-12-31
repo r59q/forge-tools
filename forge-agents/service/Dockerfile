@@ -28,30 +28,33 @@ RUN --mount=type=cache,target=/go/pkg/mod --mount=type=cache,target=/root/.cache
     go build -trimpath -ldflags="-s -w" -o /out/forge-agents-service ./cmd/forge-agents-service
 
 # The three agent CLIs are Node packages, pinned so an image rebuild never
-# changes the event formats the adapters parse.
-FROM node:24-alpine@sha256:8a32c8cf649a49915a66e81e7a609223c708d0adabf288ee3f4077d765542f85
-RUN apk add --no-cache git ca-certificates ripgrep libgcc libstdc++ && \
+# changes the event formats the adapters parse. Use glibc Debian slim because
+# Google Antigravity CLI releases require glibc.
+FROM node:24-bookworm-slim@sha256:57701ab7c5e907b8a28c043c4ae5dad66156fc2016bc05602f07d688cf2c0202
+RUN apt-get update && \
+    apt-get install -y --no-install-recommends git ca-certificates ripgrep curl && \
+    rm -rf /var/lib/apt/lists/* && \
     npm install -g --no-fund --no-audit \
       @anthropic-ai/claude-code@2.1.326 \
       @openai/codex@0.169.0 \
       @google/gemini-cli@0.68.0 && \
     npm cache clean --force && \
-    addgroup -g 65532 agent && adduser -D -u 65532 -G agent -h /home/agent agent
-# Google's musl builds run on Alpine. Pin the release URL and manifest hash
-# for each architecture so a rebuild cannot pick up a newer CLI.
+    groupadd -g 65532 agent && useradd -u 65532 -g 65532 -m -d /home/agent -s /bin/sh agent
+# Pin the release URL and manifest hash for each architecture so a rebuild
+# cannot pick up a newer Antigravity CLI unexpectedly.
 ARG TARGETARCH
 RUN set -eu; \
-    release=1.5.31-6688508300099584; \
+    release=1.6.7-6098544143237120; \
     case "$TARGETARCH" in \
-      amd64) asset=linux-x64-musl/cli_linux_x64_musl.tar.gz; \
-             sha512=11a0ce133eaa77ecfe392b569a25eea1fda26f2a468d975f466dddb16b943c5699d522681913106d2b36f375af59cc3c2878196385224a9208e1dd60e1b5a0f6 ;; \
-      arm64) asset=linux-arm-musl/cli_linux_arm64_musl.tar.gz; \
-             sha512=7be88be634e9bfa30189c5660c71ef2f0e5b24392c4468ae96b83dbb331880b79b68c7afee190c74f891a7486d52b22da5cea8d9dd71246f30f6ec0269cdb00e ;; \
+      amd64) asset=linux-x64/cli_linux_x64.tar.gz; \
+             sha512=2de21550d8eebf98b21e7c5bbb430dadece3dc66a1ae021cab3feeab2fe42b76fc5729f446f4d7158f645225034b78465dcbdbcda4b7cab20500744de58fba6b ;; \
+      arm64) asset=linux-arm/cli_linux_arm64.tar.gz; \
+             sha512=07912ba513449f8804faf28dccf258482a104121f1c661f517f61dba1518533abcccef3451ef7b0463648a7260745ef2f088964a1c2de82d9727aacbab57eddd ;; \
       *) echo "Antigravity CLI is unavailable for linux/$TARGETARCH" >&2; exit 1 ;; \
     esac; \
     staging=$(mktemp -d); \
     trap 'rm -rf "$staging"' EXIT; \
-    wget -O "$staging/agy.tar.gz" "https://storage.googleapis.com/antigravity-public/antigravity-cli/$release/$asset"; \
+    curl -fsSL -o "$staging/agy.tar.gz" "https://storage.googleapis.com/antigravity-public/antigravity-cli/$release/$asset"; \
     printf '%s  %s\n' "$sha512" "$staging/agy.tar.gz" | sha512sum -c -; \
     tar -xzf "$staging/agy.tar.gz" -C "$staging" antigravity; \
     install -m 0755 "$staging/antigravity" /usr/local/bin/agy

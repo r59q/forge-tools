@@ -132,7 +132,7 @@ func (s *Store) completeBootstrapFlow(
 	code string,
 	ext ExternalIdentity,
 ) (CompleteAuthResult, error) {
-	hash, err := resolveFlowSecretHash(flow.secretHash, code, ErrInvalidBootstrapCode)
+	hash, err := resolveFlowSecretHash(flow.secretHash, code, false, ErrInvalidBootstrapCode)
 	if err != nil {
 		return CompleteAuthResult{}, err
 	}
@@ -149,7 +149,7 @@ func (s *Store) completeInviteFlow(
 	token string,
 	ext ExternalIdentity,
 ) (CompleteAuthResult, error) {
-	hash, err := resolveFlowSecretHash(flow.secretHash, token, ErrInvalidInvite)
+	hash, err := resolveFlowSecretHash(flow.secretHash, token, true, ErrInvalidInvite)
 	if err != nil {
 		return CompleteAuthResult{}, err
 	}
@@ -301,7 +301,7 @@ func (s *Store) loginExistingIdentityTx(
 	}, nil
 }
 
-func resolveFlowSecretHash(storedHash []byte, provided string, mismatchErr error) ([]byte, error) {
+func resolveFlowSecretHash(storedHash []byte, provided string, required bool, mismatchErr error) ([]byte, error) {
 	switch {
 	case len(storedHash) > 0 && provided != "":
 		sum := digestSecret(provided)
@@ -314,6 +314,8 @@ func resolveFlowSecretHash(storedHash []byte, provided string, mismatchErr error
 	case provided != "":
 		sum := digestSecret(provided)
 		return sum[:], nil
+	case !required:
+		return nil, nil
 	default:
 		return nil, mismatchErr
 	}

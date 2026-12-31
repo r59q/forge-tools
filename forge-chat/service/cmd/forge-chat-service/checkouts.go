@@ -53,9 +53,46 @@ func (c *checkoutManagement) Withdraw(ctx context.Context, id string) error {
 	return err
 }
 
+type repositoryListing struct {
+	Configured   bool               `json:"configured"`
+	Repositories []repositoryRecord `json:"repositories"`
+}
+
+type repositoryRecord struct {
+	SourceID string `json:"sourceId"`
+	Path     string `json:"path"`
+}
+
+// Repositories reads public repository identities from Management for chat creation.
+func (c *checkoutManagement) Repositories(ctx context.Context) ([]byte, error) {
+	const limit = 4 << 20
+	target := c.base.JoinPath("v1", "repositories")
+	data, err := c.request(ctx, http.MethodGet, target.String(), nil, limit)
+	if err != nil {
+		return nil, err
+	}
+	var listing repositoryListing
+	if json.Unmarshal(data, &listing) != nil {
+		return nil, machines.ErrCheckout
+	}
+	if listing.Repositories == nil {
+		listing.Repositories = []repositoryRecord{}
+	}
+	return json.Marshal(listing)
+}
+
 func (c *checkoutManagement) call(ctx context.Context, method, id string, body []byte) ([]byte, error) {
-	target := c.base.JoinPath("v1", "machine-checkouts", id)
-	req, err := http.NewRequestWithContext(ctx, method, target.String(), bytes.NewReader(body))
+	const limit = 8192
+	target := c.base.JoinPath("v1", "machine-checkouts", url.PathEscape(id))
+	return c.request(ctx, method, target.String(), body, limit)
+}
+
+func (c *checkoutManagement) request(ctx context.Context, method, target string, body []byte, limit int64) ([]byte, error) {
+	var payload io.Reader
+	if body != nil {
+		payload = bytes.NewReader(body)
+	}
+	req, err := http.NewRequestWithContext(ctx, method, target, payload)
 	if err != nil {
 		return nil, machines.ErrCheckout
 	}
@@ -64,15 +101,17 @@ func (c *checkoutManagement) call(ctx context.Context, method, id string, body [
 		return nil, machines.ErrCheckout
 	}
 	req.Header.Set("Authorization", "Bearer "+token)
-	req.Header.Set("Content-Type", "application/json")
+	req.Header.Set("Accept", "application/json")
+	if body != nil {
+		req.Header.Set("Content-Type", "application/json")
+	}
 	resp, err := c.http.Do(req)
 	if err != nil {
 		return nil, machines.ErrCheckout
 	}
 	defer func() { _ = resp.Body.Close() }()
-	const limit = 8192
 	data, err := io.ReadAll(io.LimitReader(resp.Body, limit+1))
-	if resp.StatusCode != http.StatusOK || err != nil || len(data) > limit {
+	if resp.StatusCode != http.StatusOK || err != nil || int64(len(data)) > limit {
 		return nil, machines.ErrCheckout
 	}
 	return data, nil

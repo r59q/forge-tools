@@ -25,6 +25,18 @@ type Client struct {
 	Adapter adapter.Adapter
 	// Path is the client binary.
 	Path string
+	// ResolvePath optionally resolves the active binary dynamically when CLIs are updated at runtime.
+	ResolvePath func() string
+}
+
+// Executable returns the currently active binary path for this client.
+func (c Client) Executable() string {
+	if c.ResolvePath != nil {
+		if p := c.ResolvePath(); p != "" {
+			return p
+		}
+	}
+	return c.Path
 }
 
 // Config configures a manager.

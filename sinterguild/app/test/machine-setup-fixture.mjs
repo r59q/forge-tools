@@ -1,17 +1,18 @@
 import assert from "node:assert/strict";
 import { chromium } from "playwright";
-import { repositorySelectionKey } from "../../connection/src/repository-selection.ts";
-import { operatorToken, startFixture, subscriberToken, target } from "./fixture.mjs";
+import { setupCompleteKey } from "../src/main.ts";
+import { operatorToken, startFixture, subscriberToken } from "./fixture.mjs";
 import { observeURLs } from "./journey-enrollment.mjs";
 
 export const endpoint = "/api/setup/v1/machines";
 
-export async function openApp(t) {
-  const { url } = await startFixture(t);
+export async function openApp(t, { enableDefault = false } = {}) {
+  const { url, chat } = await startFixture(t);
+  if (enableDefault) chat.enableDefault();
   const browser = await chromium.launch({ executablePath: process.env.CHROMIUM_EXECUTABLE });
   t.after(() => browser.close());
   const context = await browser.newContext({ permissions: ["clipboard-read", "clipboard-write"] });
-  const storage = [repositorySelectionKey("sinterguild"), JSON.stringify([target])];
+  const storage = [setupCompleteKey("sinterguild"), "1"];
   await context.addInitScript(([key, value]) => localStorage.setItem(key, value), storage);
   const page = await context.newPage();
   page.setDefaultTimeout(7_000);
@@ -20,10 +21,10 @@ export async function openApp(t) {
   page.on("console", message => diagnostics.push(message.text()));
   page.on("pageerror", error => diagnostics.push(error.message));
   await page.goto(url);
-  await action(page, "Set up agent clients").click();
+  await action(page, "Setup").click();
   await page.getByLabel("Management operator token").fill(operatorToken);
-  await action(page, "Open client setup").click();
-  return { page, urls, diagnostics };
+  await action(page, "Open setup").click();
+  return { page, urls, diagnostics, chat };
 }
 
 export function routePairings(page, handler) {
@@ -80,6 +81,6 @@ export async function chooseMachine(page, entry, id, name = "Build worker") {
   await action(page, entry).click();
   const row = page.locator(".machine-row").filter({ has: page.getByText(id, { exact: true }) });
   await action(row, "Open client setup").click();
-  await page.getByText(`Client readiness for ${name}`).waitFor();
+  await page.getByRole("heading", { name: `AI providers for ${name}` }).waitFor();
   await page.getByText(id, { exact: true }).waitFor();
 }

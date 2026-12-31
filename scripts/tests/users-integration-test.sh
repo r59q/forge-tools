@@ -43,6 +43,7 @@ stop_service() {
 go build -o "$tmp/fake-providers" "$repo_root/scripts/testdata/users/fake_providers.go"
 
 service_token="synthetic-users-service-token-0123456789abcdef"
+bootstrap_code="synthetic-bootstrap-code-0123456789abcdef"
 oidc_client_id="fake-oidc-client"
 oidc_client_secret="synthetic-oidc-secret-0123456789abcdef"
 github_client_id="fake-github-client"
@@ -71,6 +72,7 @@ mkdir -p -m 700 "$data_dir"
 start_service() {
   log_file=$1
   FORGE_USERS_TOKEN="$service_token" \
+    FORGE_USERS_BOOTSTRAP_CODE="$bootstrap_code" \
     FORGE_USERS_OIDC_CLIENT_SECRET="$oidc_client_secret" \
     FORGE_USERS_GITHUB_CLIENT_SECRET="$github_client_secret" \
     "$tmp/forge-users-service" \
@@ -150,9 +152,14 @@ curl -fsS -H "Authorization: Bearer $service_token" "$svc_url/v1/auth/status" |
   jq -e '.bootstrapRequired == true and (.providers | map(.id) | sort) == ["github", "oidc"]' >/dev/null ||
   fail "unexpected initial /v1/auth/status"
 
-bootstrap_code=$(sed -n 's/^forge-users: first-admin bootstrap code (one-time use): //p' "$tmp/svc1.log" | tr -d '\r\n')
-[ -n "$bootstrap_code" ] || fail "expected startup-logged bootstrap code"
-echo "ok: initial auth status and one-time bootstrap code"
+curl -fsS "$svc_url/auth/status" |
+  jq -e '.authenticated == false and .bootstrapRequired == true and .bootstrapCodeRequired == true and .localAuthEnabled == true' >/dev/null ||
+  fail "unexpected initial /auth/status"
+
+if grep -Fq "$bootstrap_code" "$tmp/svc1.log"; then
+  fail "configured bootstrap code must never be logged"
+fi
+echo "ok: initial auth status and configured bootstrap code"
 
 # 2. Invalid bootstrap code is rejected.
 [ "$(curl -sS -o /dev/null -w '%{http_code}' \

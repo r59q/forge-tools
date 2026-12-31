@@ -1,142 +1,199 @@
-import { Alert, Button, SelectField, TextField } from "@r59q/sinterguild-ui/source";
-import { useEffect, useRef, useState } from "react";
+import { Alert, Button, IconSparkles } from "@r59q/sinterguild-ui/source";
+import { useCallback, useState } from "react";
 import type { FormEvent } from "react";
-import { billingMethod } from "../../../forge-chat/frontend/src/credentials.js";
-import { clientEfforts } from "../../../forge-chat/frontend/src/format.js";
 import type { ChatSession } from "../../../forge-chat/frontend/src/session.js";
-import type { ChatMachine, ChatReadiness, NewAgent } from "../../../forge-chat/frontend/src/types.js";
-import { checkoutAccessProblem } from "./chat-machines.js";
-import type { ChatWorkspaceOptions } from "./chat-workspace.js";
+import { AgentOptionsPanel, CreationComposer, ReadinessRow } from "./chat-creation-controls.js";
+import type { ComposerPanel } from "./chat-creation-controls.js";
+import { buildNewAgent, resolveTargetMachine, useCreationTargets } from "./chat-creation-state.js";
+import type { CreationChoices, CreationPhase } from "./chat-creation-state.js";
+import { ChatRepositoryPicker } from "./chat-repository-picker.js";
+import { MachinePickerPanel } from "./machine-picker.js";
+import { ModelSelectorPanel } from "./model-selector.js";
+import { loadChatPreferences } from "./settings-state.js";
 
-type Choices = Pick<ChatWorkspaceOptions, "machines" | "repositories">;
-
-function useReadiness(machines: Choices["machines"], id: string, revision: number): ChatReadiness {
-  const [loaded, setLoaded] = useState<{ id: string; revision: number; result: ChatReadiness }>();
-  useEffect(() => {
-    if (!id) return;
-    const controller = new AbortController();
-    void machines.readiness(id, controller.signal).catch(() => ({
-      clients: [], message: "Could not check client readiness. Try refreshing.",
-    })).then(result => {
-      if (!controller.signal.aborted) setLoaded({ id, revision, result });
-    });
-    return () => controller.abort();
-  }, [machines, id, revision]);
-  if (loaded?.id === id && loaded.revision === revision) return loaded.result;
-  return { clients: [], message: id ? "Checking client readiness…" : "Choose a machine to check client readiness." };
+interface CreationProps extends CreationChoices {
+  session: ChatSession;
+  error: string;
+  canReturn: boolean;
+  onReturn: () => void;
+  onCreated: (routingNotice?: string) => void;
 }
 
-/** Choose a repository and a ready client on a specific machine before creating a session. */
-export function ChatCreation({ repositories, machines, session }: Choices & { session: ChatSession }) {
+/** Center-stage new-chat canvas modeled after modern coding-agent composers. */
+export function ChatCreation({
+  loadRepositories, machines, session, error, canReturn, onReturn, onCreated,
+}: CreationProps) {
+  const [initialPrefs] = useState(() => loadChatPreferences());
   const [machine, setMachine] = useState(machines.choices.length === 1 ? machines.choices[0]!.id : "");
+  const [autoSelect, setAutoSelect] = useState(initialPrefs.autoSelectMachine);
+  const [customInstructions, setCustomInstructions] = useState(initialPrefs.autoSelectInstructions);
+  const [routingError, setRoutingError] = useState("");
   const [revision, refresh] = useState(0);
-  const [choice, setChoice] = useState(0);
-  const [repositoryIndex, setRepositoryIndex] = useState<number>();
-  const [pending, setPending] = useState(false);
-  const details = useRef<HTMLDetailsElement>(null);
-  const { clients, message } = useReadiness(machines, machine, revision);
-  const client = clients[choice];
-  const selectedMachine = machines.choices.find(({ id }) => id === machine);
-  const selectedRepository = repositoryIndex !== undefined ? repositories[repositoryIndex] : undefined;
-  const checkoutIssue = checkoutAccessProblem(selectedMachine, selectedRepository?.sourceId);
+  const [activePanel, setActivePanel] = useState<ComposerPanel>("none");
+  const [prompt, setPrompt] = useState("");
+  const [phase, setPhase] = useState<CreationPhase>("idle");
+
+  const pending = phase !== "idle";
+  const targets = useCreationTargets(machines, loadRepositories, machine, autoSelect, revision, prompt, pending);
+  const hasMachines = machines.choices.length > 0;
+  const closeMenus = useCallback(() => setActivePanel("none"), []);
+
+  function openPanel(next: Exclude<ComposerPanel, "none">) {
+    if (next === "repo") targets.repos.ensureLoaded();
+    setActivePanel(next);
+  }
+
+  function closePanel(panel: Exclude<ComposerPanel, "none">) {
+    setActivePanel(current => current === panel ? "none" : current);
+  }
 
   async function create(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
-    const data = new FormData(event.currentTarget);
-    const index = data.get("repository");
-    const repository = index !== null && repositories[Number(index)];
-    if (!repository || !client || pending || checkoutAccessProblem(selectedMachine, repository.sourceId)) return;
-    const spec: NewAgent = {
-      client: client.client, credentialSource: client.credentialSource, machineId: machine,
-      model: String(data.get("model") ?? "").trim(), effort: String(data.get("effort") ?? ""),
-      workspace: { kind: "checkout", repository: { source: repository.sourceId, path: repository.path } },
-    };
-    if (client.client === "claude" && data.has("ask")) spec.policy = { mode: "read_only", ask: true };
-    setPending(true);
+    const { models, repos, candidates, canCreate } = targets;
+    if (!canCreate || !repos.selected || !models.selected) return;
+    setRoutingError("");
+    const initialMessage = prompt.trim();
+    const resolved = await resolveTargetMachine({
+      autoSelect, machine, selectedModel: models.selected, candidates, initialMessage,
+      repositoryPath: repos.selected.path, customInstructions, machines, setPhase, setRoutingError,
+    });
+    if (!resolved) return;
+    setPhase("creating");
+    const spec = buildNewAgent(
+      models.selected, resolved.machineId, resolved.credentialSource, repos.selected, models.effort, models.askPermission,
+    );
     const ok = await session.create(spec);
-    setPending(false);
-    if (ok && details.current) {
-      details.current.open = false;
-      details.current.querySelector("summary")?.focus();
-    }
+    if (ok && initialMessage && session.current) await session.send(session.current.address, initialMessage);
+    setPhase("idle");
+    if (!ok) return;
+    setPrompt("");
+    closeMenus();
+    onCreated(resolved.notice);
   }
 
+  const panels = buildComposerPanels({
+    targets, machines: machines.choices, machine, autoSelect, customInstructions, pending,
+    onAutoSelect: enabled => { setAutoSelect(enabled); setRoutingError(""); targets.models.clearSelection(); },
+    onCustomInstructions: setCustomInstructions,
+    onSelectMachine: next => { setAutoSelect(false); setRoutingError(""); targets.models.reset(); setMachine(next); closeMenus(); },
+    onClose: closeMenus,
+  });
+
   return (
-    <details ref={details} className="chat-card">
-      <summary>New chat</summary>
-      <form className="chat-stack" onSubmit={create}>
-        <fieldset className="setup-fields" disabled={pending}>
-          <SelectField label="Machine" value={machine} onChange={event => { setChoice(0); setMachine(event.target.value); }}>
-            {machines.choices.length !== 1 && <option value="">Choose a machine</option>}
-            {machines.choices.map(({ id, label }) => <option key={id} value={id}>{label}</option>)}
-          </SelectField>
-          <p role="status">{message}</p>
-          {checkoutIssue && <Alert tone="error" title={checkoutIssue} />}
-          <Button variant="secondary" disabled={!machine} onClick={() => { setChoice(0); refresh(revision + 1); }}>
-            Refresh machine readiness
-          </Button>
-          <SelectField label="Client and billing method" value={choice} disabled={!clients.length}
-            onChange={event => setChoice(Number(event.target.value))}>
-            {clients.map(({ label, credentialSource }, i) =>
-              <option key={i} value={i}>{label} · {billingMethod(credentialSource)}</option>)}
-          </SelectField>
-          <Repositories
-            repositories={repositories}
-            machine={selectedMachine}
-            selected={repositoryIndex}
-            select={setRepositoryIndex}
-          />
-          <AgentOptions client={client?.client ?? ""} />
-        </fieldset>
-        <Button type="submit" disabled={!repositories.length || !client || Boolean(checkoutIssue)} pending={pending} pendingLabel="Creating chat…">
-          Create chat
-        </Button>
-      </form>
-    </details>
+    <div className="chat-creation-stage">
+      <CreationHero canReturn={canReturn} onReturn={onReturn} />
+      <CreationAlerts hasMachines={hasMachines} error={routingError || error} checkoutIssue={targets.checkoutIssue} />
+      <CreationComposer
+        hasMachines={hasMachines} selectedMachine={targets.selectedMachine} autoSelect={autoSelect}
+        selectedModel={targets.models.selected} modelCount={targets.models.options.length} effort={targets.models.effort}
+        selectedRepository={targets.repos.selected} prompt={prompt} pending={pending}
+        pendingLabel={phase === "selecting" ? "Selecting machine…" : "Creating chat…"}
+        canCreate={targets.canCreate} activePanel={activePanel} askPermission={targets.models.askPermission}
+        modelContent={panels.model} repoContent={panels.repo} machineContent={panels.machine} optionsContent={panels.options}
+        onPrompt={setPrompt} onOpenPanel={openPanel} onClosePanel={closePanel} onEffort={targets.models.setEffort} onSubmit={create}
+      />
+      {hasMachines && (
+        <ReadinessRow
+          message={targets.readinessMessage}
+          disabled={(!autoSelect && !machine) || pending}
+          onRefresh={() => { targets.models.clearSelection(); refresh(revision + 1); }}
+        />
+      )}
+    </div>
   );
 }
 
-interface RepositoriesProps extends Pick<Choices, "repositories"> {
-  machine?: ChatMachine;
-  selected?: number;
-  select: (index: number) => void;
+interface ComposerPanelArgs {
+  targets: ReturnType<typeof useCreationTargets>;
+  machines: CreationChoices["machines"]["choices"];
+  machine: string;
+  autoSelect: boolean;
+  customInstructions: string;
+  pending: boolean;
+  onAutoSelect: (enabled: boolean) => void;
+  onCustomInstructions: (value: string) => void;
+  onSelectMachine: (id: string) => void;
+  onClose: () => void;
 }
 
-function Repositories({ repositories, machine, selected, select }: RepositoriesProps) {
+function buildComposerPanels({
+  targets, machines, machine, autoSelect, customInstructions, pending,
+  onAutoSelect, onCustomInstructions, onSelectMachine, onClose,
+}: ComposerPanelArgs) {
+  const model = targets.models.options.length > 0 ? (
+    <ModelSelectorPanel
+      options={targets.models.options}
+      selectedKey={targets.models.selected?.key ?? ""}
+      query={targets.models.query}
+      onQuery={targets.models.setQuery}
+      onSelect={option => { targets.models.choose(option); onClose(); }}
+      onClose={onClose}
+    />
+  ) : undefined;
+  const machinePanel = machines.length > 0 ? (
+    <MachinePickerPanel
+      machines={machines}
+      selectedId={machine}
+      autoSelect={autoSelect}
+      customInstructions={customInstructions}
+      onAutoSelect={onAutoSelect}
+      onCustomInstructions={onCustomInstructions}
+      onSelect={onSelectMachine}
+      onClose={onClose}
+    />
+  ) : undefined;
+  const repo = (
+    <ChatRepositoryPicker
+      repoState={targets.repos.state}
+      machine={targets.selectedMachine}
+      selectedKey={targets.repos.selectedKey}
+      selectedRepository={targets.repos.selected}
+      query={targets.repos.query}
+      onQuery={targets.repos.setQuery}
+      onSelect={targets.repos.setSelectedKey}
+      onReload={targets.repos.reload}
+      onClose={onClose}
+    />
+  );
+  const options = targets.models.selected?.client === "claude" ? (
+    <AgentOptionsPanel askPermission={targets.models.askPermission} disabled={pending} onChange={targets.models.setAskPermission} />
+  ) : undefined;
+  return { model, machine: machinePanel, repo, options };
+}
+
+function CreationHero({ canReturn, onReturn }: { canReturn: boolean; onReturn: () => void }) {
   return (
-    <fieldset className="setup-fields"><legend>Repository</legend>
-      {!repositories.length && <Alert title="Complete repository setup to create a chat." />}
-      {repositories.map(({ path, sourceId }, index) => {
-        const denied = Boolean(checkoutAccessProblem(machine, sourceId));
-        return (
-          <label key={index} className="repository-choice">
-            <input
-              type="radio" name="repository" value={index} required
-              checked={selected === index} onChange={() => select(index)}
-            />
-            <span>
-              <strong>{path}</strong>
-              <small>Connection {sourceId}{denied ? " · No checkout access on this machine" : ""}</small>
-            </span>
-          </label>
-        );
-      })}
-    </fieldset>
+    <>
+      {canReturn && (
+        <div className="chat-creation-back">
+          <Button variant="ghost" size="sm" onClick={onReturn}>Back to chat</Button>
+        </div>
+      )}
+      <header className="chat-creation-hero">
+        <div className="chat-creation-emblem" aria-hidden="true">
+          <IconSparkles className="h-5 w-5" />
+        </div>
+        <h2>Start a new chat</h2>
+        <p>Pick a repository and model to launch an isolated worktree session.</p>
+      </header>
+    </>
   );
 }
 
-function AgentOptions({ client }: { client: string }) {
-  const efforts = clientEfforts(client);
+function CreationAlerts({
+  hasMachines, error, checkoutIssue,
+}: {
+  hasMachines: boolean;
+  error: string;
+  checkoutIssue?: string;
+}) {
   return (
-    <details><summary>Agent options</summary>
-      <div className="chat-stack">
-        <TextField label="Model" name="model" placeholder="Client default" />
-        <SelectField key={client} label="Effort" name="effort" disabled={!efforts.length} defaultValue="">
-          <option value="">Client default</option>
-          {efforts.map(value => <option key={value}>{value}</option>)}
-        </SelectField>
-        {client === "claude" && <label className="repository-choice"><input type="checkbox" name="ask" />Ask for tool permission</label>}
-      </div>
-    </details>
+    <>
+      {!hasMachines && (
+        <Alert title="No machines are configured yet. Open Setup to add a machine before creating a chat." />
+      )}
+      {error && <Alert tone="error" title={error} />}
+      {checkoutIssue && <Alert tone="error" title={checkoutIssue} />}
+    </>
   );
 }

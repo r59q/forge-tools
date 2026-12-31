@@ -21,7 +21,9 @@ test("machine management forwards only the caller bearer to Chat", async t => {
   });
   const { url, management } = await startFixture(t, { server }, publicURL);
   for (const [method, path, body] of [
-    ["POST", machines, '{"name":"Builder"}'], ["GET", machines], ["POST", machine + "/retry"], ["DELETE", machine],
+    ["POST", machines, '{"name":"Builder"}'], ["GET", machines],
+    ["PUT", machines + "/default", '{"name":"Built-in server"}'], ["DELETE", machines + "/default"],
+    ["POST", machine + "/retry"], ["DELETE", machine],
   ]) {
     for (const token of ["", chatToken, subscriberToken, operatorToken]) {
       const headers = {
@@ -62,6 +64,7 @@ test("worker exchange, unrelated paths, queries and methods stay outside the gat
     ["POST", "/api/chat" + machines], ["GET", "/api/management" + machines],
     ["GET", prefix + machine], ["PUT", prefix + machines], ["HEAD", prefix + machines],
     ["DELETE", prefix + machines + "/invalid"], ["POST", prefix + machine + "/retry/extra"],
+    ["POST", prefix + machines + "/default/retry"], ["GET", prefix + machines + "/default"],
     ["POST", prefix + machine + "/%72etry"], ["POST", prefix + machine + "/./retry"],
     ["POST", prefix + machine + "/retry?"], ["GET", prefix + machines + "?code=fixture-code"],
   ]) {

@@ -19,7 +19,7 @@ func (p *Provider) capture(ctx context.Context, home, config string, args ...str
 	ctx, cancel := context.WithTimeout(ctx, 5*time.Second)
 	defer cancel()
 	env := append(slices.Clone(p.env), "HOME="+home, configEnv+config)
-	cmd := executor.Command{Path: p.path, Dir: home, Env: env, Args: args}
+	cmd := executor.Command{Path: p.binary(), Dir: home, Env: env, Args: args}
 	const limit = 16 << 10
 	var out []byte
 	exit, err := (executor.Local{StderrLimit: 1}).Run(ctx, cmd, func(r io.Reader) {

@@ -105,7 +105,7 @@ func (s *Store) LinkIdentity(ctx context.Context, userID string, ext ExternalIde
 }
 
 // UnlinkIdentity removes an external identity from userID while preventing
-// removal of the user's last remaining external identity.
+// removal of the user's last remaining login method.
 func (s *Store) UnlinkIdentity(ctx context.Context, userID, providerID, subject string) error {
 	if !ValidUserID(userID) || !ValidProviderID(providerID) || !validOpaqueText(subject, maxSubjectLen) {
 		return fmt.Errorf("%w: invalid unlink arguments", ErrInvalid)
@@ -131,6 +131,13 @@ func (s *Store) UnlinkIdentity(ctx context.Context, userID, providerID, subject 
 			userID,
 		).Scan(&count); err != nil {
 			return fmt.Errorf("%w: count user identities: %w", ErrStorage, err)
+		}
+		hasLocal, err := hasLocalCredentialTx(ctx, tx, userID)
+		if err != nil {
+			return err
+		}
+		if hasLocal {
+			count++
 		}
 		if count <= 1 {
 			return ErrLastIdentity

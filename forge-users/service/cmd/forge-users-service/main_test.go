@@ -268,7 +268,9 @@ func TestZeroProvidersAndPreconfiguredBootstrapCodeNotLogged(t *testing.T) {
 	defer func() { _ = resp.Body.Close() }()
 	body, _ := io.ReadAll(resp.Body)
 	if resp.StatusCode != http.StatusOK || !strings.Contains(string(body), `"providers":[]`) ||
-		!strings.Contains(string(body), `"bootstrapRequired":true`) {
+		!strings.Contains(string(body), `"bootstrapRequired":true`) ||
+		!strings.Contains(string(body), `"bootstrapCodeRequired":true`) ||
+		!strings.Contains(string(body), `"localAuthEnabled":true`) {
 		t.Fatalf("browser /auth/status: status=%d body=%s", resp.StatusCode, string(body))
 	}
 }
@@ -383,8 +385,10 @@ func TestLiveServiceEndToEndHTTPAndGRPC(t *testing.T) {
 	_ = probe.Close()
 	publicURL := "http://" + httpAddr
 
+	const bootstrapCode = "live-preconfigured-bootstrap-code"
 	env := map[string]string{
 		"FORGE_USERS_TOKEN":                testSvcToken,
+		"FORGE_USERS_BOOTSTRAP_CODE":       bootstrapCode,
 		"FORGE_USERS_OIDC_CLIENT_SECRET":   "live-oidc-secret",
 		"FORGE_USERS_GITHUB_CLIENT_SECRET": "live-gh-secret",
 	}
@@ -404,16 +408,8 @@ func TestLiveServiceEndToEndHTTPAndGRPC(t *testing.T) {
 
 	svc := startService(t, args, env)
 
-	// Extract auto-generated bootstrap code from startup log.
-	const prefix = "forge-users: first-admin bootstrap code (one-time use): "
-	logText := svc.logs.String()
-	idx := strings.Index(logText, prefix)
-	if idx < 0 {
-		t.Fatalf("expected startup bootstrap code in logs, got %q", logText)
-	}
-	bootstrapCode := strings.TrimSpace(logText[idx+len(prefix):])
-	if bootstrapCode == "" {
-		t.Fatal("empty generated bootstrap code")
+	if strings.Contains(svc.logs.String(), bootstrapCode) {
+		t.Fatalf("preconfigured bootstrap code must never be logged, got %q", svc.logs.String())
 	}
 
 	noRedirect := &http.Client{
@@ -571,5 +567,71 @@ func TestLiveServiceEndToEndHTTPAndGRPC(t *testing.T) {
 	st2, err := svc2.grpc.GetAuthStatus(grpcAuthCtx(), &pb.GetAuthStatusRequest{})
 	if err != nil || st2.GetBootstrapRequired() {
 		t.Fatalf("expected bootstrapRequired=false after restart, got %+v err=%v", st2, err)
+	}
+}
+
+func TestLiveServiceOpenLocalBootstrapAndLogin(t *testing.T) {
+	dataDir := t.TempDir()
+	svc := startService(t, []string{
+		"--data-dir", dataDir,
+		"--public-url", "http://127.0.0.1:8100",
+	}, nil)
+
+	// 1. Open bootstrap status requires no bootstrap code and supports local auth.
+	statusResp, err := http.Get(svc.httpURL + "/auth/status")
+	if err != nil {
+		t.Fatal(err)
+	}
+	statusBody, _ := io.ReadAll(statusResp.Body)
+	_ = statusResp.Body.Close()
+	if statusResp.StatusCode != http.StatusOK ||
+		!strings.Contains(string(statusBody), `"bootstrapRequired":true`) ||
+		!strings.Contains(string(statusBody), `"bootstrapCodeRequired":false`) ||
+		!strings.Contains(string(statusBody), `"localAuthEnabled":true`) {
+		t.Fatalf("unexpected open status: %d %s", statusResp.StatusCode, string(statusBody))
+	}
+
+	// 2. Create first admin via local bootstrap without any bootstrap code.
+	bootResp, err := http.Post(
+		svc.httpURL+"/auth/local/bootstrap",
+		"application/json",
+		strings.NewReader(`{"username":"admin","password":"strong-password-1","displayName":"Founder"}`),
+	)
+	if err != nil {
+		t.Fatal(err)
+	}
+	bootBody, _ := io.ReadAll(bootResp.Body)
+	_ = bootResp.Body.Close()
+	if bootResp.StatusCode != http.StatusCreated {
+		t.Fatalf("local bootstrap: %d %s", bootResp.StatusCode, string(bootBody))
+	}
+	var adminCookie *http.Cookie
+	for _, c := range bootResp.Cookies() {
+		if c.Name == "forge_users_session" {
+			adminCookie = c
+		}
+	}
+	if adminCookie == nil {
+		t.Fatal("expected session cookie from local bootstrap")
+	}
+
+	// 3. Session resolves via gRPC with admin role.
+	resolved, err := svc.grpc.ResolveSession(grpcAuthCtx(), &pb.ResolveSessionRequest{Token: adminCookie.Value})
+	if err != nil || resolved.GetUser().GetRole() != "admin" || resolved.GetUser().GetLogin() != "admin" {
+		t.Fatalf("ResolveSession = (%+v, %v)", resolved, err)
+	}
+
+	// 4. Subsequent local login succeeds with username + password.
+	loginResp, err := http.Post(
+		svc.httpURL+"/auth/local/login",
+		"application/json",
+		strings.NewReader(`{"username":"admin","password":"strong-password-1"}`),
+	)
+	if err != nil {
+		t.Fatal(err)
+	}
+	_ = loginResp.Body.Close()
+	if loginResp.StatusCode != http.StatusOK {
+		t.Fatalf("local login status = %d", loginResp.StatusCode)
 	}
 }

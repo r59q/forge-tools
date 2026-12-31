@@ -50,6 +50,11 @@ func WithCaller(ctx context.Context, caller Caller) context.Context {
 	return context.WithValue(ctx, callerKey{}, caller)
 }
 
+// IsOperator reports whether ctx carries verified operator authority.
+func IsOperator(ctx context.Context) bool {
+	return caller(ctx).Operator
+}
+
 func caller(ctx context.Context) Caller {
 	c, _ := ctx.Value(callerKey{}).(Caller)
 	return c
@@ -120,8 +125,9 @@ const (
 // Progress contains only provider-approved user instructions, such as a
 // verification URL and user code. It is never included in status listings.
 type Progress struct {
-	Phase       Phase
-	Instruction string
+	Phase        Phase
+	Instruction  string
+	AcceptsInput bool
 }
 
 // Provider implements one CLI's authentication. Check verifies a key or
@@ -132,6 +138,28 @@ type Provider interface {
 	Check(context.Context, Material) (State, error)
 	SignIn(ctx context.Context, home string, action Action) (Progress, error)
 	Launch(context.Context, Material) (Launch, error)
+}
+
+// InputProvider extends Provider for native sign-in flows that accept a
+// user-supplied completion value, such as an OAuth authorization code or
+// callback URL.
+type InputProvider interface {
+	CompleteSignIn(ctx context.Context, home, input string) (Progress, error)
+}
+
+// Model describes one model a configured client can run.
+type Model struct {
+	ID            string
+	DisplayName   string
+	Description   string
+	Efforts       []string
+	DefaultEffort string
+}
+
+// ModelProvider extends Provider to discover models dynamically from the
+// installed CLI or authenticated provider for the selected credential source.
+type ModelProvider interface {
+	Models(context.Context, Material) ([]Model, error)
 }
 
 // Client registers one enabled CLI. A nil Provider supports deployment keys
@@ -152,4 +180,5 @@ type Status struct {
 	DeploymentKey bool
 	CanSaveKey    bool
 	CanSignIn     bool
+	Models        []Model
 }

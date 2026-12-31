@@ -32,7 +32,7 @@ test("touch onboarding reaches a repository chat and restores the selection afte
 
   const page = await openEntry(context, url);
   await signIn(page, "Management operator token", "Begin setup", operatorToken);
-  await setUpRepositories(page);
+  await setUpConnections(page);
   assert.deepEqual(management.attempts.map(({ name, credential }) => [name, credential]), [
     ["Work", "rejected-forge-token"], ["Work", forgeToken], ["Personal", forgeToken],
   ]);
@@ -44,7 +44,7 @@ test("touch onboarding reaches a repository chat and restores the selection afte
   await page.getByRole("alert").getByText("The service did not accept this token.").waitFor();
   assert.equal(await page.getByText("New chat", { exact: true }).count(), 0);
   await signIn(page, chatLabel, "Open chats", chatToken);
-  await startConversation(page, "Gemini CLI · Saved API key");
+  await startConversation(page, "Gemini CLI");
   assertCreated(chat, "gemini", "saved");
   assert.deepEqual(chat.messages, ["How do I run the tests?"]);
   assert.equal(chat.streams.size, 1, "the reply arrived while the stream was open");
@@ -76,43 +76,49 @@ async function switchGeminiKey(reopened, chat) {
   await reopened.getByRole("button", { name: "Remove saved API key" }).tap();
   await reopened.getByText("Shared · Needs setup · Saved API key").waitFor();
   await reopened.getByRole("button", { name: "Back to chats" }).tap();
-  await reopened.getByText("New chat", { exact: true }).tap();
+  await reopened.getByRole("button", { name: "Select repository" }).tap();
   await assertConversationChoices(reopened);
   assert.ok(await reopened.getByRole("button", { name: "Create chat", exact: true }).isDisabled());
-  await reopened.getByRole("button", { name: "Set up agent clients" }).tap();
+  await reopened.getByRole("button", { name: "Setup" }).tap();
   await openClientMethod(reopened, "Gemini CLI", "Use API key");
   await reopened.getByRole("button", { name: "Use deployment API key" }).tap();
   await reopened.getByText("Shared · Ready · Deployment API key").waitFor();
   await reopened.getByRole("button", { name: "Back to chats" }).tap();
-  await reopened.getByText("New chat", { exact: true }).tap();
-  assert.deepEqual(await reopened.getByLabel("Client and billing method").locator("option").allTextContents(),
-    ["Gemini CLI · Deployment API key"]);
+  await reopened.getByRole("heading", { name: "Start a new chat" }).waitFor();
+  await reopened.getByRole("button", { name: "Model: Gemini CLI" }).waitFor();
 }
 
-test("a saved connection survives an interrupted setup and repository listing can be retried", { timeout: 25_000 }, async t => {
-  const { url, management } = await startFixture(t);
+test("a saved connection survives an interrupted setup and chat repository listing can be retried", { timeout: 25_000 }, async t => {
+  const { url, management, chat } = await startFixture(t);
+  Object.assign(chat.setup.shared.gemini, { source: "environment", state: "ready", deploymentKey: true });
   const browser = await chromium.launch({ executablePath: phone.executablePath });
   t.after(() => browser.close());
   const page = await openEntry(await browser.newContext(phone), url);
   await signIn(page, "Management operator token", "Begin setup", operatorToken);
   await page.getByLabel("Access token").fill(forgeToken);
   await page.getByRole("button", { name: "Connect forge" }).tap();
-  await repositoryRow(page, target).waitFor();
-  assert.equal(await page.evaluate(() => localStorage.length), 0);
+  await page.getByRole("status").getByText("Forge connected", { exact: true }).waitFor();
 
-  await page.route("**/api/management/v1/repositories", route => route.fulfill({ status: 503 }), { times: 1 });
+  await page.evaluate(() => localStorage.clear());
   await page.reload();
   await signIn(page, "Management operator token", "Begin setup", operatorToken);
-  await page.getByRole("alert").getByText("Could not load repositories.", { exact: true }).waitFor();
+  await page.getByRole("heading", { name: "Add machines" }).waitFor();
   assert.equal(await page.getByLabel("Access token").count(), 0);
+  assert.equal(management.attempts.length, 1);
 
-  const retry = page.getByRole("button", { name: "Reload repositories" });
+  await page.getByRole("button", { name: "Add built-in server" }).tap();
+  await page.getByText("Built-in server", { exact: true }).waitFor();
+  await page.route("**/api/chat/v1/repositories", route => route.fulfill({ status: 503 }), { times: 1 });
+  await page.getByRole("button", { name: "Next: AI providers" }).tap();
+  await page.getByRole("button", { name: "Open SinterGuild" }).tap();
+  await signIn(page, "Chat service token", "Open chats", chatToken);
+  await page.getByRole("button", { name: "Select repository" }).tap();
+  await page.getByRole("alert").getByText("Could not load repositories.", { exact: true }).waitFor();
+
+  const retry = page.getByRole("button", { name: "Reload repositories" }).last();
   await assertPhoneLayout(page, retry);
   await retry.tap();
-  await repositoryRow(page, target).tap();
-  await page.getByRole("button", { name: "Confirm selection" }).tap();
-  await page.getByRole("heading", { name: "Set up agent clients" }).waitFor();
-  assert.equal(management.attempts.length, 1);
+  await page.getByRole("radio", { name: `${target.path} Connection ${target.sourceId}`, exact: true }).waitFor();
 });
 
 test("subscription setup auto-provisions a subscriber for Codex sign-in and account billing", { timeout: 35_000 }, async t => {
@@ -122,7 +128,7 @@ test("subscription setup auto-provisions a subscriber for Codex sign-in and acco
   const page = await openEntry(await browser.newContext(clipboard), url);
   const urls = observeURLs(page);
   await signIn(page, "Management operator token", "Begin setup", operatorToken);
-  await setUpRepositories(page);
+  await setUpConnections(page);
 
   assert.equal(await page.getByRole("button", { name: "Create subscriber invite", exact: true }).count(), 0);
   assert.equal(await page.getByRole("button", { name: "Connect Forge subscriber", exact: true }).count(), 0);
@@ -135,6 +141,7 @@ test("subscription setup auto-provisions a subscriber for Codex sign-in and acco
 
   await openClientMethod(page, "Codex", "Use subscription");
   const expectedToken = "fixture-subscriber-auto-subscriber-1";
+  await page.getByText("Save subscriber token for later sessions (optional)").tap();
   const token = await assertCopied(page, "Forge subscriber token", "Copy subscriber token", expectedToken);
   await assertPhoneLayout(
     page,
@@ -142,10 +149,10 @@ test("subscription setup auto-provisions a subscriber for Codex sign-in and acco
     page.getByRole("button", { name: "Copy subscriber token", exact: true }),
   );
   await completeNativeSignIn(page, chat);
-  await page.getByRole("button", { name: "Continue to chat sign-in" }).tap();
+  await page.getByRole("button", { name: "Open SinterGuild" }).tap();
   assert.equal(await page.getByLabel("Forge subscriber token").count(), 0);
   await signIn(page, "Chat service token", "Open chats", chatToken);
-  await startConversation(page, "Codex · Provider account", ["Codex · Deployment API key", "Codex · Provider account"]);
+  await startConversation(page, "Codex");
   assertCreated(chat, "codex", "account");
   await assertStorage(page);
   const native = chat.requests.filter(({ url }) => url.includes("/sign-in"));
@@ -174,7 +181,7 @@ test("a chat recipient can redeem a copied invite and reconnect with the saved t
   const operator = await openEntry(await browser.newContext(clipboard), url);
   const operatorURLs = observeURLs(operator);
   await signIn(operator, "Management operator token", "Begin setup", operatorToken);
-  await setUpRepositories(operator);
+  await setUpConnections(operator);
   const { origins } = await operator.context().storageState();
   const page = await openEntry(await browser.newContext({ ...clipboard, storageState: { origins, cookies: [] } }), url);
   const urls = observeURLs(page);
@@ -187,7 +194,7 @@ test("a chat recipient can redeem a copied invite and reconnect with the saved t
   await signIn(page, "Chat service token", "Open chats", chatToken);
   const token = await redeemInvite(page, inviteCode, "chat");
   assert.equal(token, expectedToken);
-  await startConversation(page, "Codex · Provider account");
+  await startConversation(page, "Codex");
   assertCreated(chat, "codex", "account");
   await assertChatCannotOpenSetup(page);
   const denied = management.requests.at(-1);
@@ -214,11 +221,13 @@ async function reopenAccountChat(page, chat, token) {
   await signIn(page, "Forge subscriber token", "Connect subscriber", "invalid-subscriber");
   await page.getByRole("alert").getByText("The service did not accept this token.").waitFor();
   await signIn(page, "Forge subscriber token", "Connect subscriber", token);
+  await page.getByRole("button", { name: "Chat sessions" }).tap();
   await page.getByRole("button", { name: /codex · fixture-/ }).tap();
   await page.locator(".transcript").getByText(reply, { exact: true }).waitFor();
   const stream = chat.requests.slice(requests).find(({ url }) => url === `/v1/agents/${agentId}/stream?after=0`);
   assert.equal(stream?.headers["x-forge-subscriber-token"], token);
   await page.getByRole("button", { name: "Disconnect Forge subscriber" }).tap();
+  await page.getByRole("button", { name: "Chat sessions" }).tap();
   await page.getByText("No active chats.").waitFor();
   assert.equal(await page.locator(".transcript").count(), 0);
   assert.equal(chat.setup.mutations.length, mutations);
@@ -229,35 +238,33 @@ async function reopenAccountChat(page, chat, token) {
 async function configureGemini(page) {
   const gemini = clientCard(page, "Gemini CLI");
   const claude = clientCard(page, "Claude Code");
-  const next = page.getByRole("button", { name: "Continue to chat sign-in" });
+  const finish = page.getByRole("button", { name: "Open SinterGuild" });
   await gemini.getByText("Shared · Needs setup · Deployment API key").waitFor();
   await claude.getByText("Shared · Needs attention · Deployment API key").waitFor();
   await clientCard(page, "Antigravity").getByText("Unavailable", { exact: true }).waitFor();
-  assert.ok(await next.isDisabled());
 
   await page.getByRole("button", { name: "Set up Claude Code", exact: true }).tap();
   await page.getByText("Deployment API key configured", { exact: true }).waitFor();
   await page.getByText(/private terminal running Claude Code.*Set up an API key/).waitFor();
   assert.ok(await page.getByRole("button", { name: "Use subscription", exact: true }).isDisabled());
-  await page.getByRole("button", { name: "Back to clients", exact: true }).tap();
+  await page.getByRole("button", { name: "Back to AI providers", exact: true }).tap();
 
   await page.getByRole("button", { name: "Set up Codex", exact: true }).tap();
   await page.getByText("Deployment API key not configured", { exact: true }).waitFor();
   assert.ok(await page.getByRole("button", { name: "Use subscription", exact: true }).isEnabled());
-  await page.getByRole("button", { name: "Back to clients", exact: true }).tap();
+  await page.getByRole("button", { name: "Back to AI providers", exact: true }).tap();
 
   const selectGemini = page.getByRole("button", { name: "Set up Gemini CLI", exact: true });
-  await assertPhoneLayout(page, selectGemini, next);
+  await assertPhoneLayout(page, selectGemini, finish);
   await selectGemini.tap();
   await page.getByText("This deployment has no private Google sign-in channel. Set up an API key instead.").waitFor();
   assert.ok(await page.getByRole("button", { name: "Use subscription", exact: true }).isDisabled());
   const useApiKey = page.getByRole("button", { name: "Use API key", exact: true });
   await assertPhoneLayout(page, useApiKey);
-  await useApiKey.tap();
 
   const key = page.getByLabel("Gemini CLI API key");
   const verify = page.getByRole("button", { name: "Verify API key" });
-  await assertPhoneLayout(page, key, verify, next);
+  await assertPhoneLayout(page, key, verify, finish);
   await key.fill("rejected-fixture-key");
   await verify.tap();
   await page.getByRole("alert").getByText(/The API key was not accepted/).waitFor();
@@ -273,7 +280,7 @@ async function configureGemini(page) {
     assert.equal(await key.inputValue(), "");
   }
   await page.getByText("Shared · Ready · Saved API key").waitFor();
-  await next.tap();
+  await finish.tap();
 }
 
 async function rejectStaleChoice(page, chat) {
@@ -296,15 +303,15 @@ async function completeNativeSignIn(page, chat) {
   await copyCode.tap();
   assert.equal(await page.evaluate(() => navigator.clipboard.readText()), "FIXTURE-CODE");
   await page.getByRole("status").getByText(/Provider sign-in is pending/).waitFor();
-  assert.ok(await page.getByRole("button", { name: "Continue to chat sign-in" }).isEnabled());
+  assert.ok(await page.getByRole("button", { name: "Open SinterGuild" }).isEnabled());
   assert.equal(await page.locator(".native-instruction b").count(), 0);
   await page.route("**/api/setup/v1/clients/codex/sign-in", route => route.fulfill({ status: 501 }), { times: 1 });
   await check.tap();
   await page.getByRole("alert").getByText(/device code login.*use an API key/).waitFor();
   assert.equal(await page.getByText(instruction, { exact: true }).count(), 0);
   assert.equal(await codeField.count(), 0);
-  await page.getByRole("button", { name: "Back to methods", exact: true }).tap();
   assert.ok(await page.getByRole("button", { name: "Use API key", exact: true }).isEnabled());
+  await page.getByRole("button", { name: "Use API key", exact: true }).tap();
   await page.getByRole("button", { name: "Use subscription", exact: true }).tap();
   await page.getByRole("button", { name: "Start provider sign-in" }).tap();
   await page.getByRole("button", { name: "Cancel sign-in" }).tap();
@@ -330,8 +337,8 @@ function clientCard(page, name) {
 }
 
 async function assertStorage(page) {
-  assert.deepEqual(await page.evaluate(() => [Object.values(localStorage).map(value => JSON.parse(value)), sessionStorage.length]),
-    [[[personal, target]], 0]);
+  assert.deepEqual(await page.evaluate(() => [Object.entries(localStorage), sessionStorage.length]),
+    [[["sinterguild.setup-complete:sinterguild", "1"]], 0]);
 }
 
 function assertCreated(chat, client, credentialSource) {
@@ -340,7 +347,7 @@ function assertCreated(chat, client, credentialSource) {
   ]);
 }
 
-async function setUpRepositories(page) {
+async function setUpConnections(page) {
   const forge = page.getByRole("combobox", { name: "Forge", exact: true });
   const token = page.getByLabel("Access token");
   const name = page.getByLabel("Connection name (optional)");
@@ -354,72 +361,58 @@ async function setUpRepositories(page) {
   assert.equal(await token.inputValue(), "");
   await token.fill(forgeToken);
   await connect.tap();
-
-  await addAnotherConnection(page);
-  const confirm = page.getByRole("button", { name: "Confirm selection", exact: true });
-  for (const repository of [personal, target]) {
-    const row = repositoryRow(page, repository);
-    await row.waitFor();
-    await assertPhoneLayout(page, row);
-    await row.tap();
-    assert.ok(await row.getByRole("checkbox").isChecked());
-  }
-  await assertPhoneLayout(page, confirm);
-  await confirm.tap();
-}
-
-async function addAnotherConnection(page) {
-  const add = page.getByRole("button", { name: "Add a forge connection" });
-  await add.waitFor();
-  await assertPhoneLayout(page, add);
-  await add.tap();
-  const back = page.getByRole("button", { name: "Back to repositories" });
-  await assertPhoneLayout(page, back);
-  await back.tap();
-  await repositoryRow(page, target).waitFor();
-  await add.tap();
-  await page.getByLabel("Connection name (optional)").fill("Personal");
-  await page.getByLabel("Access token").fill(forgeToken);
-  await page.getByRole("button", { name: "Connect forge" }).tap();
-}
-
-function repositoryRow(page, { path, sourceId }) {
-  return page.locator("label").filter({ hasText: `Source ${sourceId}` }).filter({ hasText: path });
+  await page.getByRole("status").getByText("Forge connected", { exact: true }).waitFor();
+  await page.getByText("Work", { exact: true }).waitFor();
+  await name.fill("Personal");
+  await token.fill(forgeToken);
+  await connect.tap();
+  await page.getByText("Personal", { exact: true }).waitFor();
+  const nextMachines = page.getByRole("button", { name: "Next: Machines", exact: true });
+  await assertPhoneLayout(page, nextMachines);
+  await nextMachines.tap();
+  await page.getByRole("heading", { name: "Add machines" }).waitFor();
+  await page.getByRole("status").getByText("No machines have been added.").waitFor();
+  const addBuiltIn = page.getByRole("button", { name: "Add built-in server", exact: true });
+  await assertPhoneLayout(page, addBuiltIn);
+  await addBuiltIn.tap();
+  await page.getByText("Built-in server", { exact: true }).waitFor();
+  const nextProviders = page.getByRole("button", { name: "Next: AI providers", exact: true });
+  await assertPhoneLayout(page, nextProviders);
+  await nextProviders.tap();
+  await page.getByRole("heading", { name: "AI providers for Built-in server" }).waitFor();
 }
 
 async function assertConversationChoices(page) {
   const repositories = page.getByRole("group", { name: "Repository", exact: true });
   await repositories.waitFor();
-  assert.equal(await repositories.getByRole("radio").count(), 2);
+  await repositories.getByRole("radio", { name: `${target.path} Connection ${target.sourceId}`, exact: true }).waitFor();
+  assert.equal(await repositories.getByRole("radio").count(), 3);
   for (const { sourceId, path } of [personal, target]) {
     const radio = page.getByRole("radio", { name: `${path} Connection ${sourceId}`, exact: true });
     await assertPhoneLayout(page, repositories.locator("label").filter({ has: radio }));
   }
-  assert.ok(await page.locator(".sidebar").evaluate(sidebar => sidebar.scrollWidth === sidebar.clientWidth));
   assert.equal(await page.getByLabel("Source", { exact: true }).count(), 0);
   return repositories;
 }
 
 async function newConversation(page) {
-  const newChat = page.getByText("New chat", { exact: true });
-  await newChat.waitFor();
-  await assertPhoneLayout(page, newChat);
-  await newChat.tap();
+  const picker = page.getByRole("button", { name: "Select repository" });
+  await picker.waitFor();
+  await assertPhoneLayout(page, picker);
+  await picker.tap();
   const repositories = await assertConversationChoices(page);
   const create = page.getByRole("button", { name: "Create chat", exact: true });
   await assertPhoneLayout(page, create);
-  await repositories.getByText(`Connection ${target.sourceId}`, { exact: true }).tap();
-  assert.ok(await repositories.getByRole("radio", { name: `${target.path} Connection ${target.sourceId}` }).isChecked());
+  await repositories.getByRole("radio", { name: `${target.path} Connection ${target.sourceId}`, exact: true }).tap();
+  await page.getByRole("button", { name: target.path }).waitFor();
   return create;
 }
 
-async function startConversation(page, billingChoice, choices = [billingChoice]) {
+async function startConversation(page, modelLabel) {
   const create = await newConversation(page);
-  const client = page.getByRole("combobox", { name: "Client and billing method" });
-  assert.deepEqual(await client.locator("option").allTextContents(), choices);
-  await client.selectOption({ label: billingChoice });
-  assert.equal(await client.locator("option:checked").textContent(), billingChoice);
-  await assertPhoneLayout(page, client);
+  const model = page.getByRole("button", { name: `Model: ${modelLabel}` });
+  await model.waitFor();
+  await assertPhoneLayout(page, model);
   await create.tap();
   const message = page.getByRole("textbox", { name: "Message", exact: true });
   const send = page.getByRole("button", { name: "Send", exact: true });

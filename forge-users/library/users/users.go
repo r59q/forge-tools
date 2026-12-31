@@ -170,12 +170,22 @@ func (s *Store) EnableUser(ctx context.Context, userID string) (User, error) {
 }
 
 func createUserTx(ctx context.Context, tx *sql.Tx, role Role, ext ExternalIdentity, now int64) (User, error) {
+	return insertUserTx(ctx, tx, role, ext.DisplayName, ext.Login, ext.Email, now)
+}
+
+func insertUserTx(
+	ctx context.Context,
+	tx *sql.Tx,
+	role Role,
+	displayName, login, email string,
+	now int64,
+) (User, error) {
 	id := randomID("usr_")
 	if _, err := tx.ExecContext(
 		ctx,
 		`INSERT INTO users (id, role, status, display_name, login, email, created_at, updated_at)
 		 VALUES (?, ?, ?, ?, ?, ?, ?, ?)`,
-		id, string(role), string(StatusActive), ext.DisplayName, ext.Login, ext.Email, now, now,
+		id, string(role), string(StatusActive), displayName, login, email, now, now,
 	); err != nil {
 		return User{}, fmt.Errorf("%w: insert user: %w", ErrStorage, err)
 	}
@@ -192,9 +202,9 @@ func createUserTx(ctx context.Context, tx *sql.Tx, role Role, ext ExternalIdenti
 		ID:          id,
 		Role:        role,
 		Status:      StatusActive,
-		DisplayName: ext.DisplayName,
-		Login:       ext.Login,
-		Email:       ext.Email,
+		DisplayName: displayName,
+		Login:       login,
+		Email:       email,
 		CreatedAt:   ts,
 		UpdatedAt:   ts,
 	}, nil

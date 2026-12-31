@@ -16,7 +16,9 @@ import (
 func LocalAgents(target *url.URL, shared, delegation forgeauth.Credentials) http.Handler {
 	p := &AgentProxy{target: target, token: shared, Delegation: Delegation{Token: delegation}}
 	mux := http.NewServeMux()
-	for _, pattern := range append(agentPatterns(), setupPatterns()...) {
+	patterns := append(agentPatterns(), setupPatterns()...)
+	patterns = append(patterns, "GET /v1/host")
+	for _, pattern := range patterns {
 		mux.HandleFunc(pattern, p.local)
 	}
 	return servicekit.Secure(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
@@ -41,6 +43,10 @@ func (p *AgentProxy) local(w http.ResponseWriter, r *http.Request) {
 	}
 	if strings.HasPrefix(r.URL.Path, clientsPath) && r.URL.RawQuery != "" &&
 		(r.URL.Path != clientsPath || r.URL.RawQuery != "source=account") {
+		http.Error(w, "Invalid query", http.StatusBadRequest)
+		return
+	}
+	if isCLIPath(r.URL.Path) && r.URL.RawQuery != "" {
 		http.Error(w, "Invalid query", http.StatusBadRequest)
 		return
 	}

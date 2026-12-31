@@ -29,7 +29,7 @@ api "${url%/agents}/clients" |
       and (.source == "environment" or .source == "saved")
       and (.state == "ready" or .state == "needs_setup" or .state == "needs_attention")
       and (.deploymentKey | type == "boolean")
-      and .canSaveKey == true and .canSignIn == false)
+      and .canSaveKey == true and (.canSignIn | type == "boolean"))
     and any(.clients[]; .client == "codex" and (.deploymentKey | type == "boolean"))
     and any(.clients[]; .client == "claude" and .canSaveKey == true)
     and any(.clients[]; .client == "gemini" and .canSaveKey == true and .canSignIn == false)

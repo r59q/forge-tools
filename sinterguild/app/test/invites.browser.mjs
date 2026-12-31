@@ -1,8 +1,8 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { chromium } from "playwright";
-import { repositorySelectionKey } from "../../connection/src/repository-selection.ts";
-import { chatToken, operatorToken, startFixture, subscriberToken, target } from "./fixture.mjs";
+import { setupCompleteKey } from "../src/main.ts";
+import { chatToken, operatorToken, startFixture, subscriberToken } from "./fixture.mjs";
 import { assertEnrollment, assertPrivate, observeURLs, redeemInvite } from "./journey-enrollment.mjs";
 
 const subscriberId = "fixture-stable-id";
@@ -40,7 +40,7 @@ test("the keyboard sign-in flow recovers from rejected access and a network fail
   const pending = action(page, "Checking access…");
   await pending.waitFor();
   assert.equal(await pending.getAttribute("aria-busy"), "true");
-  assert.ok(await action(page, "Set up agent clients").isDisabled());
+  assert.ok(await action(page, "Setup").isDisabled());
   assert.equal(await token.inputValue(), "");
   release.resolve();
   await page.getByRole("alert").getByText("Could not reach the service. Try again.").waitFor();
@@ -83,6 +83,7 @@ test("operators create and privately copy an invite in client setup", { timeout:
 
 test("a fresh browser can redeem a chat invite before repository setup", { timeout: 20_000 }, async t => {
   const { url, management, chat } = await startFixture(t);
+  chat.enableDefault();
   const issued = await fetch(`${url}/api/setup${invites}`, {
     method: "POST",
     headers: { Authorization: `Bearer ${operatorToken}`, "Content-Type": "application/json" },
@@ -106,7 +107,7 @@ test("a fresh browser can redeem a chat invite before repository setup", { timeo
   await assertPrivate(page, urls, code, token);
   assert.equal(await page.evaluate(() => localStorage.length), 0);
   await action(page, "Sign out").click();
-  await action(page, "Back to repository setup").click();
+  await action(page, "Setup").click();
   await page.getByLabel("Management operator token").waitFor();
   assert.equal(management.requests.length, 0);
 });
@@ -132,7 +133,7 @@ for (const origin of ["chat", "setup"]) {
       await action(page, "Disconnect Forge subscriber").waitFor();
       await action(page, "Sign out").click();
       await openChats(page);
-      await action(page, "Set up agent clients").click();
+      await action(page, "Setup").click();
       await page.getByLabel("Management operator token").waitFor();
       await action(page, "Back").click();
     } else {
@@ -142,7 +143,7 @@ for (const origin of ["chat", "setup"]) {
       await action(page, "Start provider sign-in").waitFor();
       assert.equal(await page.getByLabel("Forge subscriber token").count(), 0);
       await selectSetupSubscriberAction(page, "Disconnect Forge subscriber");
-      await page.getByRole("heading", { name: "Step 1: Choose an agent client" }).waitFor();
+      await page.getByRole("heading", { name: "Choose an AI provider to configure" }).waitFor();
       assert.equal(await page.getByText("Account · Needs setup · Provider account").count(), 0);
       await reconnectInSetup(page);
       await page.reload();
@@ -172,6 +173,7 @@ test("subscription setup retries automatic subscriber provisioning after failure
     assert.ok(!(await error.textContent()).includes(subscriberToken));
     assert.equal(await page.getByLabel("Forge subscriber token").count(), 0);
     await action(page, "Retry subscriber setup").click();
+    await page.getByText("Save subscriber token for later sessions (optional)").click();
     await assertCopy(page, "Forge subscriber token", "Copy subscriber token", subscriberToken);
     await action(page, "Start provider sign-in").waitFor();
     assert.equal(attempts, 2);
@@ -215,9 +217,10 @@ async function reconnectInSetup(page) {
 
 async function openApp(t, replies) {
   const { url, chat } = await startFixture(t);
+  chat.enableDefault();
   const browser = await chromium.launch({ executablePath: process.env.CHROMIUM_EXECUTABLE });
   const context = await browser.newContext({ permissions: ["clipboard-read", "clipboard-write"] });
-  const storage = [repositorySelectionKey("sinterguild"), JSON.stringify([target])];
+  const storage = [setupCompleteKey("sinterguild"), "1"];
   await context.addInitScript(([key, value]) => localStorage.setItem(key, value), storage);
   const page = await context.newPage();
   page.setDefaultTimeout(5_000);
@@ -293,9 +296,10 @@ async function openChats(page) {
 }
 
 async function openSetup(page) {
-  await action(page, "Set up agent clients").click();
+  await action(page, "Setup").click();
   await page.getByLabel("Management operator token").fill(operatorToken);
-  await action(page, "Open client setup").click();
+  await action(page, "Open setup").click();
+  await action(page, "3. AI providers").click();
 }
 
 function action(page, name) {

@@ -1,7 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { chromium } from "playwright";
-import { repositorySelectionKey } from "../../connection/src/repository-selection.ts";
 import {
   bootstrapCode,
   chatGatewayToken,
@@ -58,11 +57,13 @@ test("legacy token-only fallback renders when forge-users auth is disabled", { t
 
   await page.getByLabel("Management operator token").waitFor();
   assert.equal(await page.getByRole("heading", { name: "Sign in to SinterGuild" }).count(), 0);
+  assert.equal(await page.getByRole("heading", { name: "Create administrator account" }).count(), 0);
   assert.equal(await page.getByRole("heading", { name: "Claim administrator account" }).count(), 0);
 });
 
 async function exerciseBootstrapAndForgeSetup(page) {
-  await page.getByRole("heading", { name: "Claim administrator account" }).waitFor();
+  await page.getByRole("heading", { name: "Create administrator account" }).waitFor();
+  await page.getByRole("button", { name: "1. Admin account" }).waitFor();
   const codeField = page.getByLabel("Bootstrap code");
   const bootstrapBtn = page.getByRole("button", { name: "Bootstrap with OIDC" });
   await assertPhoneLayout(page, codeField, bootstrapBtn);
@@ -76,19 +77,22 @@ async function exerciseBootstrapAndForgeSetup(page) {
 
   await codeField.fill(bootstrapCode);
   await bootstrapBtn.tap();
-  await page.getByRole("heading", { name: "Connect a forge" }).waitFor();
+  await page.getByRole("heading", { name: "Connect your forges" }).waitFor();
   assert.equal(await page.getByLabel("Management operator token").count(), 0);
   assert.ok(await page.getByText("Ada Admin").isVisible());
 
   await page.getByLabel("Access token").fill(forgeToken);
   await page.getByRole("button", { name: "Connect forge" }).tap();
-  await page.getByRole("heading", { name: "Select repositories" }).waitFor();
-  await page.getByText(target.path).tap();
-  await page.getByRole("button", { name: "Confirm selection" }).tap();
+  await page.getByRole("status").getByText("Forge connected", { exact: true }).waitFor();
+  await page.getByRole("button", { name: "Next: Machines" }).tap();
+  await page.getByRole("heading", { name: "Add machines" }).waitFor();
+  await page.getByRole("button", { name: "Add built-in server" }).tap();
+  await page.getByText("Built-in server", { exact: true }).waitFor();
+  await page.getByRole("button", { name: "Next: AI providers" }).tap();
+  await page.getByRole("heading", { name: "AI providers for Built-in server" }).waitFor();
 }
 
 async function completeUserCodexSetupAndChat(page, chat, management, users) {
-  await page.getByRole("heading", { name: "Set up agent clients" }).waitFor();
   assert.equal(await page.getByRole("button", { name: "Subscriber access" }).count(), 0);
   assert.equal(await page.getByRole("button", { name: "Change operator token" }).count(), 0);
   await assertPhoneLayout(page, page.getByRole("button", { name: "Set up Codex" }));
@@ -100,7 +104,7 @@ async function completeUserCodexSetupAndChat(page, chat, management, users) {
   await page.getByRole("button", { name: "Check sign-in" }).tap();
   await page.getByText("Account · Ready · Provider account").waitFor();
 
-  await page.getByRole("button", { name: "Back to chats" }).tap();
+  await page.getByRole("button", { name: "Open SinterGuild" }).tap();
   await page.getByRole("heading", { name: "Chat workspace" }).waitFor();
   assert.equal(await page.getByLabel("Chat service token").count(), 0);
   await startAccountChat(page, "Check tests");
@@ -115,12 +119,14 @@ async function completeUserCodexSetupAndChat(page, chat, management, users) {
 
 async function linkGithubAndVerifyReloadLogout(page, urls, users) {
   users.setPersona({ providerId: "github", subject: "gh-admin-99", displayName: "Ada Admin", login: "ada-gh", email: "ada@example.test" });
-  await page.getByRole("button", { name: "Account", exact: true }).tap();
+  await page.getByRole("button", { name: "Settings", exact: true }).tap();
+  await page.getByRole("navigation", { name: "Settings sections" }).getByRole("button", { name: "Account" }).tap();
   await page.getByRole("button", { name: "Link GitHub" }).tap();
   await page.getByRole("heading", { name: "Chat workspace" }).waitFor();
-  await page.getByRole("button", { name: "Account", exact: true }).tap();
+  await page.getByRole("button", { name: "Settings", exact: true }).tap();
+  await page.getByRole("navigation", { name: "Settings sections" }).getByRole("button", { name: "Account" }).tap();
   await page.getByText("ada-gh").waitFor();
-  await page.getByRole("button", { name: "Close" }).tap();
+  await page.getByRole("button", { name: "Back to chats" }).tap();
 
   await page.reload();
   await page.getByRole("heading", { name: "Chat workspace" }).waitFor();
@@ -141,7 +147,8 @@ async function assertClosedRegistration(page, url, users) {
 }
 
 async function adminManageInvitesAndAllowlist(adminPage, users) {
-  await adminPage.getByRole("button", { name: "Users & access" }).tap();
+  await adminPage.getByRole("button", { name: "Settings", exact: true }).tap();
+  await adminPage.getByRole("navigation", { name: "Settings sections" }).getByRole("button", { name: "Users & access" }).tap();
   await adminPage.getByRole("heading", { name: "Users & access" }).waitFor();
   await adminPage.getByText("Last active admin cannot be demoted or disabled.").waitFor();
   assert.ok(await adminPage.getByRole("button", { name: "Make member" }).isDisabled());
@@ -169,23 +176,20 @@ async function adminManageInvitesAndAllowlist(adminPage, users) {
 }
 
 async function memberRedeemInviteAndChat(memberPage, inviteCode, chat, users) {
-  await memberPage.evaluate(([key, repo]) => {
-    localStorage.setItem(key, JSON.stringify([repo]));
-  }, [repositorySelectionKey("sinterguild"), target]);
   await memberPage.getByRole("button", { name: "Have an invite code?" }).tap();
   await memberPage.getByLabel("Invite code").fill(inviteCode);
   await memberPage.getByRole("button", { name: "Sign in with GitHub" }).tap();
   await memberPage.getByRole("heading", { name: "Chat workspace" }).waitFor();
   assert.equal(await memberPage.getByRole("button", { name: "Users & access" }).count(), 0);
-  assert.equal(await memberPage.getByRole("button", { name: "Set up agent clients" }).count(), 0);
-  assert.equal(await memberPage.getByRole("button", { name: "Repositories" }).count(), 0);
+  assert.equal(await memberPage.getByRole("button", { name: "Setup" }).count(), 0);
   await assertPhoneLayout(memberPage, memberPage.getByRole("button", { name: "Sign out" }));
 
   const memberUser = [...users.users.values()].find(user => user.login === "bob");
   chat.setup.readySubscribers.add(memberUser.id);
-  await memberPage.getByText("New chat", { exact: true }).tap();
   await memberPage.getByRole("button", { name: "Refresh machine readiness" }).tap();
-  await memberPage.getByLabel("Client and billing method").selectOption({ label: "Codex · Provider account" });
+  await memberPage.getByRole("button", { name: "Model: Codex" }).waitFor();
+  await memberPage.getByRole("button", { name: "Select repository" }).tap();
+  await memberPage.getByText(target.path).waitFor();
   await memberPage.getByText(target.path).tap();
   await memberPage.getByRole("button", { name: "Create chat", exact: true }).tap();
   await memberPage.getByLabel("Message").fill("Member prompt");
@@ -226,12 +230,19 @@ async function adminManageUsersAndRevoke(adminPage, memberPage) {
 async function bootstrapAdmin(page) {
   await page.getByLabel("Bootstrap code").fill(bootstrapCode);
   await page.getByRole("button", { name: "Bootstrap with OIDC" }).tap();
-  await page.getByRole("heading", { name: "Connect a forge" }).waitFor();
+  await page.getByRole("heading", { name: "Connect your forges" }).waitFor();
+  await page.getByLabel("Access token").fill(forgeToken);
+  await page.getByRole("button", { name: "Connect forge" }).tap();
+  await page.getByRole("status").getByText("Forge connected", { exact: true }).waitFor();
+  await page.getByRole("button", { name: "Next: Machines" }).tap();
+  await page.getByRole("button", { name: "Add built-in server" }).tap();
+  await page.getByText("Built-in server", { exact: true }).waitFor();
 }
 
 async function startAccountChat(page, message) {
-  await page.getByText("New chat", { exact: true }).tap();
-  await page.getByLabel("Client and billing method").selectOption({ label: "Codex · Provider account" });
+  await page.getByRole("button", { name: "Model: Codex" }).waitFor();
+  await page.getByRole("button", { name: "Select repository" }).tap();
+  await page.getByText(target.path).waitFor();
   await page.getByText(target.path).tap();
   await page.getByRole("button", { name: "Create chat", exact: true }).tap();
   await page.getByLabel("Message").fill(message);

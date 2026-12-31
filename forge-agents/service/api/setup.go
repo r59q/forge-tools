@@ -27,10 +27,20 @@ func (s *Server) ListClients(ctx context.Context, req *pb.ListClientsRequest) (*
 		}
 		list := &pb.ListClientsResponse{}
 		for _, c := range statuses {
-			list.Clients = append(list.Clients, &pb.ClientStatus{
+			status := &pb.ClientStatus{
 				Client: c.Client, Source: string(c.Source), State: string(c.State),
 				DeploymentKey: c.DeploymentKey, CanSaveKey: c.CanSaveKey, CanSignIn: c.CanSignIn,
-			})
+			}
+			for _, m := range c.Models {
+				status.Models = append(status.Models, &pb.ClientModelInfo{
+					Id:            m.ID,
+					DisplayName:   m.DisplayName,
+					Description:   m.Description,
+					Efforts:       m.Efforts,
+					DefaultEffort: m.DefaultEffort,
+				})
+			}
+			list.Clients = append(list.Clients, status)
 		}
 		return list, ctx.Err()
 	})

@@ -1,43 +1,45 @@
 import { ChatRequestError, defaultMachine, httpChat } from "../../../forge-chat/frontend/src/index.js";
 import type { ChatMachine } from "../../../forge-chat/frontend/src/index.js";
-import type { RepositoryIdentity } from "../../connection/src/repository-picker.js";
 import { canAccessAdmin } from "./auth-state.js";
 import type { AuthSession } from "./auth-state.js";
-import { acceptChatSubscriber, chatMachines, chatReadiness, checkedCreate } from "./chat-machines.js";
+import { acceptChatSubscriber, chatMachines, chatReadiness, checkedCreate, selectChatMachine } from "./chat-machines.js";
 import { chatNavigation } from "./chat-navigation.js";
+import { listChatRepositories } from "./chat-repositories.js";
 import type { ChatWorkspaceOptions } from "./chat-workspace.js";
-import type { SetupOptions } from "./client-setup-view.js";
 import type { ClientStatus } from "./client-status.js";
 import type { InviteRedemptionOptions } from "./invite-view.js";
+import { isMachineReady, MachineAPI } from "./machine-api.js";
 import type { Machine } from "./machine-api.js";
-import type { MachineOptions } from "./machine-view.js";
 import { listConnections, managementTransport } from "./management.js";
-import { SetupAPI, setupDenied } from "./setup-api.js";
+import { SetupAPI, setupDenied, SetupError } from "./setup-api.js";
+import { initialWizardStep } from "./setup-wizard-state.js";
+import type { WizardStep } from "./setup-wizard-state.js";
+import type { SetupWizardOptions } from "./setup-wizard.js";
 import type { SignInOptions } from "./sign-in.js";
 
 /** Views opened by the workspace and the data each needs to render. */
 export type WorkspaceScreen =
   | { view: "sign-in"; options: SignInOptions }
-  | { view: "client-setup"; options: SetupOptions }
-  | { view: "machines"; options: MachineOptions }
+  | { view: "setup"; options: SetupWizardOptions }
   | { view: "create-invite"; operator: string; back: () => void }
   | ({ view: "redeem-invite" } & InviteRedemptionOptions)
   | { view: "chats"; options: ChatWorkspaceOptions }
   | { view: "refreshing" };
 
-/** Own client setup and chat navigation for the selected repositories. */
+/** Own the setup wizard, in-memory credentials, and chat workspace without dropping tokens between views. */
 export class Workspace {
   private chatToken?: string;
   private machines: ChatMachine[] = [];
   private subscriber?: string;
   private refresh?: AbortController;
+  private wizardStep: WizardStep = "forges";
+  private selectedMachine?: Machine;
 
   constructor(
     private readonly show: (screen: WorkspaceScreen) => void,
-    private readonly repositories: readonly RepositoryIdentity[],
     private readonly signedOut: () => void,
     private operator?: string,
-    private readonly repositorySetup?: () => void,
+    private readonly onSetupProgress?: () => void,
     private readonly session?: AuthSession,
   ) {}
 
@@ -47,15 +49,10 @@ export class Workspace {
       this.openSessionChats();
       return;
     }
-    const alternates = [{ label: "Set up agent clients", open: () => this.setup() }];
-    if (this.repositorySetup) alternates.push({ label: "Back to repository setup", open: this.repositorySetup });
     this.prompt({
       label: "Chat service token",
-      description: this.repositorySetup
-        ? "Connect a subscriber or open existing chats. To create a repository chat, complete repository setup first."
-        : undefined,
       action: "Open chats",
-      alternates,
+      alternates: [{ label: "Setup", open: () => this.setup() }],
       open: async (token, signal) => {
         let machines: ChatMachine[];
         try {
@@ -89,73 +86,94 @@ export class Workspace {
     });
   }
 
-  /** Open operator or admin client setup for the existing repository selection. */
-  setup(onboarding = false): void {
+  /** Open the unified three-step setup wizard, prompting once for the operator token in legacy mode if needed. */
+  setup(step?: WizardStep): void {
     if (this.session && !canAccessAdmin(this.session)) {
       this.openSessionChats();
       return;
     }
-    this.openClientSetup(onboarding);
+    if (step) {
+      this.wizardStep = step;
+      this.selectedMachine = undefined;
+    }
+    if (!this.session && !this.operator) {
+      this.operatorSignIn(step);
+      return;
+    }
+    this.showSetup();
   }
 
-  private openClientSetup(onboarding: boolean, machine?: Machine): void {
+  private showSetup(): void {
+    const canReturnToChats = Boolean(this.session || this.chatToken);
     if (this.session) {
-      if (!canAccessAdmin(this.session)) {
-        this.openSessionChats();
-        return;
-      }
-      this.show({ view: "client-setup", options: {
-        sessionUserId: this.session.user.id,
-        onboarding,
-        machine,
-        openMachines: () => this.openMachines(undefined, onboarding),
-        back: () => this.openSessionChats(),
-      } });
+      this.show({
+        view: "setup",
+        options: {
+          step: this.wizardStep,
+          selectedMachine: this.selectedMachine,
+          sessionUserId: this.session.user.id,
+          canReturnToChats,
+          onStepChange: step => { this.wizardStep = step; this.showSetup(); },
+          onSelectMachine: machine => { this.selectedMachine = machine; this.showSetup(); },
+          onFinish: () => this.finishSetup(),
+        },
+      });
       return;
     }
     const operator = this.operator;
     if (!operator) {
-      this.operatorSignIn(onboarding, machine);
+      this.operatorSignIn();
       return;
     }
-    const backToSetup = () => this.openClientSetup(onboarding, machine);
-    this.show({ view: "client-setup", options: {
-      operator, subscriber: this.subscriber, onboarding, machine,
-      openMachines: () => this.openMachines(operator, onboarding),
-      createInvite: () => this.show({ view: "create-invite", operator, back: backToSetup }),
-      connectSubscriber: () => this.subscriberSignIn(operator, "setup", backToSetup, machine?.machineId),
-      bindSubscriber: token => {
-        this.subscriber = token;
+    const backToSetup = () => this.showSetup();
+    this.show({
+      view: "setup",
+      options: {
+        step: this.wizardStep,
+        selectedMachine: this.selectedMachine,
+        operator,
+        subscriber: this.subscriber,
+        canReturnToChats,
+        onStepChange: step => { this.wizardStep = step; this.showSetup(); },
+        onSelectMachine: machine => { this.selectedMachine = machine; this.showSetup(); },
+        onForgeConnected: () => this.onSetupProgress?.(),
+        onFinish: () => this.finishSetup(),
+        createInvite: () => this.show({ view: "create-invite", operator, back: backToSetup }),
+        connectSubscriber: machineId => this.subscriberSignIn(operator, "setup", backToSetup, machineId),
+        bindSubscriber: token => { this.subscriber = token; },
+        disconnectSubscriber: () => {
+          this.subscriber = undefined;
+          backToSetup();
+        },
+        changeOperator: () => this.operatorSignIn(this.wizardStep),
       },
-      disconnectSubscriber: () => {
-        this.subscriber = undefined;
-        backToSetup();
-      },
-      changeOperator: () => this.operatorSignIn(onboarding, machine),
-      back: () => this.resumeChats(),
-    } });
+    });
   }
 
-  private openMachines(operator: string | undefined, onboarding: boolean): void {
-    if (this.session && !canAccessAdmin(this.session)) {
-      this.openSessionChats();
-      return;
-    }
-    this.show({ view: "machines", options: {
-      operator, back: () => this.setup(onboarding), openSetup: machine => this.openClientSetup(onboarding, machine),
-    } });
+  private finishSetup(): void {
+    this.selectedMachine = undefined;
+    if (!this.session) this.onSetupProgress?.();
+    this.resumeChats();
   }
 
-  private operatorSignIn(onboarding: boolean, machine?: Machine): void {
+  private operatorSignIn(requestedStep?: WizardStep): void {
     this.prompt({
       label: "Management operator token",
-      action: "Open client setup",
-      alternates: [{ label: "Back", open: () => this.operator ? this.openClientSetup(onboarding, machine) : this.resumeChats() }],
+      action: "Open setup",
+      alternates: [{ label: "Back", open: () => this.operator ? this.showSetup() : this.resumeChats() }],
       open: async (token, signal) => {
-        if (!await listConnections(managementTransport(token), signal)) return false;
+        const connections = await listConnections(managementTransport(token), signal);
+        if (!connections) return false;
         signal.throwIfAborted();
         this.operator = token;
-        this.openClientSetup(onboarding, machine);
+        const hasMachine = connections.length > 0
+          ? await new MachineAPI(token, signal).list(signal)
+            .then(items => items.some(isMachineReady))
+            .catch(error => error instanceof SetupError && error.status === 404)
+          : false;
+        this.wizardStep = requestedStep ?? initialWizardStep(connections.length > 0, hasMachine);
+        this.selectedMachine = undefined;
+        this.showSetup();
         return true;
       },
     });
@@ -179,7 +197,7 @@ export class Workspace {
       action: "Connect subscriber",
       alternates: [
         { label: "Redeem invite", open: redeem },
-        { label: origin === "setup" ? "Back to client setup" : "Back to chats", open: back },
+        { label: origin === "setup" ? "Back to setup" : "Back to chats", open: back },
       ],
       open: async (token, signal) => {
         const accepted = origin === "chat"
@@ -216,19 +234,26 @@ export class Workspace {
 
   private chats(token?: string): void {
     const subscriber = this.session ? undefined : this.subscriber;
+    const includeDefault = this.machines.some(({ id }) => id === defaultMachine);
     const machineIds = this.machines.map(({ id }) => id).filter(id => id !== defaultMachine);
     const provider = this.session
-      ? httpChat({ baseURL: "/api/chat", machineIds })
-      : httpChat({ baseURL: "/api/chat", token: () => token ?? "", subscriberToken: () => subscriber ?? "", machineIds });
+      ? httpChat({ baseURL: "/api/chat", machineIds, includeDefault })
+      : httpChat({
+        baseURL: "/api/chat", token: () => token ?? "", subscriberToken: () => subscriber ?? "", machineIds, includeDefault,
+      });
     const actions = this.session ? [] : [
-      { label: "Set up agent clients", open: () => this.setup() },
+      { label: "Setup", open: () => this.setup() },
       { label: subscriber ? "Disconnect Forge subscriber" : "Connect Forge subscriber", open: () => this.toggleSubscriber(token ?? "") },
       { label: "Sign out", open: () => { this.dispose(); this.signedOut(); } },
     ];
     this.show({ view: "chats", options: {
       provider: { ...provider, create: checkedCreate(provider, token, subscriber, this.machines) },
-      repositories: this.repositories,
-      machines: { choices: this.machines, readiness: (id, signal) => chatReadiness(token, id, signal, subscriber) },
+      loadRepositories: signal => listChatRepositories(token, signal),
+      machines: {
+        choices: this.machines,
+        readiness: (id, signal) => chatReadiness(token, id, signal, subscriber),
+        selectMachine: (input, signal) => selectChatMachine(token, subscriber, input, signal),
+      },
       actions,
     } });
   }
@@ -252,6 +277,7 @@ export class Workspace {
     this.refresh?.abort();
     this.chatToken = this.operator = this.subscriber = undefined;
     this.machines = [];
+    this.selectedMachine = undefined;
   }
 
   private prompt(options: SignInOptions): void {

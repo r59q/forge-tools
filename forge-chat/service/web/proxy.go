@@ -19,12 +19,20 @@ type AgentProxy struct {
 	Delegation Delegation
 	// Dispatch binds worker requests to machine sessions. A nil dispatcher leaves workers offline.
 	Dispatch MachineDispatch
+	// DefaultEnabled reports whether the built-in server has been added by an operator.
+	// A nil checker treats the built-in server as enabled.
+	DefaultEnabled func(ctx context.Context) (bool, error)
 	// CheckoutConnections returns the approved checkout connection IDs for a paired machine.
 	CheckoutConnections func(ctx context.Context, id string) ([]string, error)
-	target              *url.URL
-	token               forgeauth.Credentials
-	timeout             time.Duration
-	stream              time.Duration
+	// Repositories returns the JSON repository listing available for new chats, when configured.
+	Repositories func(ctx context.Context) ([]byte, error)
+	// ArchiveAgent marks an ephemeral routing agent archived when the worker cannot delete it.
+	ArchiveAgent func(ctx context.Context, machineID, agentID string)
+	target       *url.URL
+	token        forgeauth.Credentials
+	timeout      time.Duration
+	stream       time.Duration
+	hostSpecs    hostSpecsCache
 }
 
 // NewAgentProxy configures forwarding with the server-side forge-agents token.
@@ -147,6 +155,27 @@ func agentPatterns() []string {
 		"POST /v1/agents/{id}/messages", "POST /v1/agents/{id}/inputs/{request}", "POST /v1/agents/{id}/stop",
 		streamPattern,
 	}
+}
+
+func (p *AgentProxy) serveRepositories(w http.ResponseWriter, r *http.Request) {
+	if r.URL.RawQuery != "" || r.URL.ForceQuery {
+		http.Error(w, "Invalid request", http.StatusBadRequest)
+		return
+	}
+	if p.Repositories == nil {
+		w.Header().Set("Content-Type", "application/json")
+		_, _ = w.Write([]byte(`{"configured":false,"repositories":[]}`))
+		return
+	}
+	ctx, cancel := context.WithTimeout(r.Context(), p.timeout)
+	defer cancel()
+	data, err := p.Repositories(ctx)
+	if err != nil {
+		http.Error(w, "Repository listing unavailable", http.StatusBadGateway)
+		return
+	}
+	w.Header().Set("Content-Type", "application/json")
+	_, _ = w.Write(data)
 }
 
 func (p *AgentProxy) routes(mux *http.ServeMux, browserToken forgeauth.Credentials) {

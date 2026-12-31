@@ -9,7 +9,6 @@ import {
   scopeChanged,
   selectClient,
   selectMethod,
-  stepBack,
 } from "../src/setup-stepper.ts";
 
 function status(client, extra = {}) {
@@ -24,36 +23,39 @@ function status(client, extra = {}) {
   };
 }
 
-test("stepper transitions follow 1 -> 2 -> 3 and back cleanly with capability gating", () => {
+test("provider setup opens directly to the best available method and switches cleanly", () => {
   const shared = [
     status("gemini", { source: "environment", canSaveKey: true }),
     status("codex", { source: "saved", canSaveKey: true, canSignIn: true }),
+    status("agy", { source: "environment", canSaveKey: false, canSignIn: true }),
   ];
   const account = [status("codex", { source: "account", canSignIn: true })];
 
-  assert.deepEqual(initialStepperState(), { step: 1 });
-  assert.deepEqual(selectClient("agy", shared, account), { step: 1 });
+  assert.deepEqual(initialStepperState(), { view: "list" });
+  assert.deepEqual(selectClient("claude", shared, account), { view: "list" });
 
-  const step2 = selectClient("codex", shared, account);
-  assert.deepEqual(step2, { step: 2, client: "codex" });
+  const codex = selectClient("codex", shared, account, "none");
+  assert.deepEqual(codex, { view: "configure", client: "codex", method: "api_key" });
 
-  // Subscription is available without a connected subscriber (auto-provisions in step 3).
-  const step3Sub = selectMethod(step2, "subscription", shared, account, "none");
-  assert.deepEqual(step3Sub, { step: 3, client: "codex", method: "subscription" });
-  assert.deepEqual(stepBack(step3Sub), { step: 2, client: "codex" });
+  const agy = selectClient("agy", shared, account, "none");
+  assert.deepEqual(agy, { view: "configure", client: "agy", method: "subscription" });
+
+  // Subscription is available without a connected subscriber (auto-provisions on selection).
+  const codexSub = selectMethod(codex, "subscription", shared, account, "none");
+  assert.deepEqual(codexSub, { view: "configure", client: "codex", method: "subscription" });
 
   // A denied subscriber blocks subscription until reconnected or disconnected.
-  assert.deepEqual(selectMethod(step2, "subscription", shared, account, "denied"), step2);
-  assert.deepEqual(selectMethod(step2, "subscription", shared, account, "verified"), step3Sub);
+  assert.deepEqual(selectMethod(codex, "subscription", shared, account, "denied"), codex);
+  assert.deepEqual(selectMethod(codex, "subscription", shared, account, "verified"), codexSub);
+  // Selecting the active method is a no-op returning the same state object.
+  assert.equal(selectMethod(codexSub, "subscription", shared, account, "verified"), codexSub);
 
-  const step3Key = selectMethod(step2, "api_key", shared, account, "none");
-  assert.deepEqual(step3Key, { step: 3, client: "codex", method: "api_key" });
-  assert.deepEqual(resetToClientSelection(), { step: 1 });
-  assert.deepEqual(stepBack(step2), { step: 1 });
-  assert.deepEqual(stepBack({ step: 1 }), { step: 1 });
+  const codexKey = selectMethod(codexSub, "api_key", shared, account, "none");
+  assert.deepEqual(codexKey, { view: "configure", client: "codex", method: "api_key" });
+  assert.deepEqual(resetToClientSelection(), { view: "list" });
 });
 
-test("scope changes trigger stepper reset on operator, machine, or subscriber change", () => {
+test("scope changes trigger provider reset on operator, machine, or subscriber change", () => {
   const base = { operator: "op-1", machineId: "machine-a", subscriber: "sub-1" };
   assert.equal(scopeChanged(base, { ...base }), false);
   assert.equal(scopeChanged(base, { ...base, machineId: "machine-b" }), true);
@@ -62,22 +64,21 @@ test("scope changes trigger stepper reset on operator, machine, or subscriber ch
   assert.equal(scopeChanged(base, { ...base, subscriber: undefined }), true);
 });
 
-test("reconcileStepperState steps back when capabilities shrink or machine disconnects", () => {
+test("reconcileStepperState falls back when capabilities shrink or machine disconnects", () => {
   const agyBoth = status("agy", { canSaveKey: true, canSignIn: true });
   const agyAccount = status("agy", { source: "account", canSaveKey: true, canSignIn: true });
-  const step3Sub = { step: 3, client: "agy", method: "subscription" };
+  const agySub = { view: "configure", client: "agy", method: "subscription" };
 
-  assert.deepEqual(reconcileStepperState(step3Sub, [agyBoth], [agyAccount], "verified"), step3Sub);
-  // No subscriber yet -> stay in step 3 so automatic provisioning or retry can run.
-  assert.deepEqual(reconcileStepperState(step3Sub, [agyBoth], [], "none"), step3Sub);
-  // Connected subscriber denied -> fall back to step 2.
-  assert.deepEqual(reconcileStepperState(step3Sub, [agyBoth], [], "denied"), { step: 2, client: "agy" });
-  // Sign-in capability removed -> fall back to step 2.
+  assert.deepEqual(reconcileStepperState(agySub, [agyBoth], [agyAccount], "verified"), agySub);
+  // No subscriber yet -> stay on subscription so automatic provisioning or retry can run.
+  assert.deepEqual(reconcileStepperState(agySub, [agyBoth], [], "none"), agySub);
+  // Connected subscriber denied -> fall back to API key when available.
+  assert.deepEqual(reconcileStepperState(agySub, [agyBoth], [], "denied"), { view: "configure", client: "agy", method: "api_key" });
+  // All capabilities removed -> stay on provider with undefined method so unavailable notice renders.
   const agyNone = status("agy", { canSaveKey: false, canSignIn: false });
-  assert.deepEqual(reconcileStepperState(step3Sub, [agyNone], [agyNone], "verified"), { step: 2, client: "agy" });
-  // Client disappears (e.g. machine offline 503) -> fall back to step 1.
-  assert.deepEqual(reconcileStepperState(step3Sub, [], [], "none"), { step: 1 });
-  assert.deepEqual(reconcileStepperState({ step: 2, client: "agy" }, [], [], "none"), { step: 1 });
+  assert.deepEqual(reconcileStepperState(agySub, [agyNone], [agyNone], "verified"), { view: "configure", client: "agy", method: undefined });
+  // Client disappears (e.g. machine offline 503) -> fall back to list.
+  assert.deepEqual(reconcileStepperState(agySub, [], [], "none"), { view: "list" });
 });
 
 test("clientSummaries projects all four clients with concise shared and account readiness", () => {

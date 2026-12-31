@@ -137,6 +137,9 @@ func (h *Handler) CookieSecure() bool {
 
 func (h *Handler) registerRoutes(mux *http.ServeMux) {
 	mux.HandleFunc("GET /auth/status", h.handleStatus)
+	mux.HandleFunc("POST /auth/local/bootstrap", h.handleLocalBootstrap)
+	mux.HandleFunc("POST /auth/local/login", h.handleLocalLogin)
+	mux.HandleFunc("POST /auth/local/register", h.handleLocalRegister)
 	mux.HandleFunc("POST /auth/login/{provider}", h.handleLoginStart)
 	mux.HandleFunc("GET /auth/callback/{provider}", h.handleCallback)
 	mux.HandleFunc("POST /auth/logout", h.handleLogout)
@@ -306,6 +309,8 @@ func mapStoreError(err error) (int, string) {
 		return http.StatusBadRequest, "invalid_flow"
 	case errors.Is(err, users.ErrInvalidSession):
 		return http.StatusUnauthorized, "unauthenticated"
+	case errors.Is(err, users.ErrInvalidCredentials):
+		return http.StatusUnauthorized, "invalid_credentials"
 	case errors.Is(err, users.ErrInvalidBootstrapCode):
 		return http.StatusForbidden, "invalid_bootstrap_code"
 	case errors.Is(err, users.ErrBootstrapClosed):

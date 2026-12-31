@@ -11,7 +11,7 @@ import (
 	"github.com/r59q/forge-tools/forge-users/library/users"
 )
 
-func TestBootstrapGeneratedCodeLifecycle(t *testing.T) {
+func TestBootstrapOpenFirstRunLifecycle(t *testing.T) {
 	ctx := t.Context()
 	dataDir := t.TempDir()
 	clock := newTestClock(time.Date(2026, 12, 17, 13, 0, 0, 0, time.UTC))
@@ -38,14 +38,12 @@ func TestBootstrapGeneratedCodeLifecycle(t *testing.T) {
 	if err != nil || !required {
 		t.Fatalf("BootstrapRequired = (%v, %v), want (true, nil)", required, err)
 	}
-
-	code, ok := store.TakeBootstrapCode()
-	if !ok || len(code) < 32 {
-		t.Fatalf("TakeBootstrapCode() = (%q, %v), want high-entropy code", code, ok)
+	codeRequired, err := store.BootstrapCodeRequired(ctx)
+	if err != nil || codeRequired {
+		t.Fatalf("BootstrapCodeRequired = (%v, %v), want (false, nil)", codeRequired, err)
 	}
-	// Exposed at most once.
-	if second, ok := store.TakeBootstrapCode(); ok || second != "" {
-		t.Fatalf("second TakeBootstrapCode() = (%q, %v), want empty/false", second, ok)
+	if code, ok := store.TakeBootstrapCode(); ok || code != "" {
+		t.Fatalf("TakeBootstrapCode() = (%q, %v), want empty/false for open first-run", code, ok)
 	}
 
 	// Normal login before bootstrap is blocked even if allowlist has an entry.
@@ -63,16 +61,7 @@ func TestBootstrapGeneratedCodeLifecycle(t *testing.T) {
 		t.Fatalf("AuthenticateIdentity before bootstrap = %v, want ErrBootstrapRequired", err)
 	}
 
-	// Wrong bootstrap code fails and leaves bootstrap active.
-	if _, err := store.StartAuth(ctx, users.StartAuthInput{
-		ProviderID:    "oidc",
-		Intent:        users.FlowIntentBootstrap,
-		BootstrapCode: "wrong-code",
-	}); !errors.Is(err, users.ErrInvalidBootstrapCode) {
-		t.Fatalf("StartAuth with wrong bootstrap code = %v, want ErrInvalidBootstrapCode", err)
-	}
-
-	// Reopening before claim preserves the existing generated hash and does not expose it again.
+	// Reopening before claim preserves open bootstrap state.
 	if err := store.Close(); err != nil {
 		t.Fatalf("Close: %v", err)
 	}
@@ -81,15 +70,15 @@ func TestBootstrapGeneratedCodeLifecycle(t *testing.T) {
 		Providers: []users.Provider{oidc},
 		Now:       clock.Now,
 	})
-	if again, ok := store.TakeBootstrapCode(); ok || again != "" {
-		t.Fatalf("reopened TakeBootstrapCode() = (%q, %v), want empty/false", again, ok)
+	codeRequired, err = store.BootstrapCodeRequired(ctx)
+	if err != nil || codeRequired {
+		t.Fatalf("reopened BootstrapCodeRequired = (%v, %v), want (false, nil)", codeRequired, err)
 	}
 
-	// Claim via StartAuth + CompleteAuth using the original generated code.
+	// Claim via StartAuth + CompleteAuth without a bootstrap code.
 	started, err := store.StartAuth(ctx, users.StartAuthInput{
 		ProviderID:     "oidc",
 		Intent:         users.FlowIntentBootstrap,
-		BootstrapCode:  code,
 		RedirectURI:    "https://app.example/callback",
 		RedirectTarget: "/admin",
 	})
@@ -118,11 +107,11 @@ func TestBootstrapGeneratedCodeLifecycle(t *testing.T) {
 	if err != nil || required {
 		t.Fatalf("BootstrapRequired after claim = (%v, %v), want (false, nil)", required, err)
 	}
-	if _, err := store.ClaimBootstrap(ctx, code, users.ExternalIdentity{
+	if _, err := store.ClaimBootstrap(ctx, "", users.ExternalIdentity{
 		ProviderID: "oidc",
 		Subject:    "sub-attacker",
 	}); !errors.Is(err, users.ErrBootstrapClosed) {
-		t.Fatalf("reusing bootstrap code = %v, want ErrBootstrapClosed", err)
+		t.Fatalf("reclaiming bootstrap = %v, want ErrBootstrapClosed", err)
 	}
 }
 
@@ -147,9 +136,38 @@ func TestBootstrapPreconfiguredCodeDisabledAcrossRestarts(t *testing.T) {
 		t.Fatalf("Open: %v", err)
 	}
 
+	codeRequired, err := store.BootstrapCodeRequired(ctx)
+	if err != nil || !codeRequired {
+		t.Fatalf("BootstrapCodeRequired = (%v, %v), want (true, nil)", codeRequired, err)
+	}
+
 	// Pre-configured code is NOT returned by TakeBootstrapCode.
 	if code, ok := store.TakeBootstrapCode(); ok || code != "" {
 		t.Fatalf("TakeBootstrapCode() = (%q, %v), want empty/false for preconfigured code", code, ok)
+	}
+
+	// Wrong bootstrap code fails at StartAuth and leaves bootstrap active.
+	if _, err := store.StartAuth(ctx, users.StartAuthInput{
+		ProviderID:    "github",
+		Intent:        users.FlowIntentBootstrap,
+		BootstrapCode: "wrong-code",
+	}); !errors.Is(err, users.ErrInvalidBootstrapCode) {
+		t.Fatalf("StartAuth with wrong bootstrap code = %v, want ErrInvalidBootstrapCode", err)
+	}
+
+	// Missing bootstrap code at both StartAuth and CompleteAuth fails with ErrInvalidBootstrapCode.
+	missingStart, err := store.StartAuth(ctx, users.StartAuthInput{
+		ProviderID: "github",
+		Intent:     users.FlowIntentBootstrap,
+	})
+	if err != nil {
+		t.Fatalf("StartAuth(missing code): %v", err)
+	}
+	if _, err := store.CompleteAuth(ctx, users.CompleteAuthInput{
+		State: missingStart.State,
+		Code:  "gh-1",
+	}); !errors.Is(err, users.ErrInvalidBootstrapCode) {
+		t.Fatalf("CompleteAuth(missing code) = %v, want ErrInvalidBootstrapCode", err)
 	}
 
 	// Supply bootstrap code at CompleteAuth (omitted at StartAuth).
@@ -186,6 +204,10 @@ func TestBootstrapPreconfiguredCodeDisabledAcrossRestarts(t *testing.T) {
 	if err != nil || required {
 		t.Fatalf("BootstrapRequired after reopen = (%v, %v), want (false, nil)", required, err)
 	}
+	codeRequired, err = reopened.BootstrapCodeRequired(ctx)
+	if err != nil || codeRequired {
+		t.Fatalf("BootstrapCodeRequired after reopen = (%v, %v), want (false, nil)", codeRequired, err)
+	}
 	if _, err := reopened.ClaimBootstrap(ctx, preconfigured, users.ExternalIdentity{
 		ProviderID: "github",
 		Subject:    "99999",
@@ -219,17 +241,12 @@ func TestConcurrentBootstrapClaimAllowsAtMostOneWinner(t *testing.T) {
 	store := openTestStore(t, users.Config{
 		Providers: []users.Provider{oidc},
 	})
-	code, ok := store.TakeBootstrapCode()
-	if !ok {
-		t.Fatal("expected generated bootstrap code")
-	}
 
 	states := make([]string, contenders)
 	for i := range contenders {
 		started, err := store.StartAuth(ctx, users.StartAuthInput{
-			ProviderID:    "oidc",
-			Intent:        users.FlowIntentBootstrap,
-			BootstrapCode: code,
+			ProviderID: "oidc",
+			Intent:     users.FlowIntentBootstrap,
 		})
 		if err != nil {
 			t.Fatalf("StartAuth[%d]: %v", i, err)

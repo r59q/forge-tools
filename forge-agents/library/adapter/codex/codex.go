@@ -26,7 +26,7 @@ func (Adapter) Check(model, effort string, policy adapter.Policy) error {
 	if err := adapter.CheckModel(model); err != nil {
 		return err
 	}
-	if err := adapter.CheckEffort(effort, "none", "minimal", "low", "medium", "high", "xhigh"); err != nil {
+	if err := adapter.CheckEffort(effort, "none", "minimal", "low", "medium", "high", "xhigh", "max", "ultra"); err != nil {
 		return err
 	}
 	return policy.CheckUpFront()

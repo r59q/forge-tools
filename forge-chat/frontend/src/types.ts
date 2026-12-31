@@ -10,11 +10,21 @@ export interface SelectedRepository {
 /** The credential source used for billing an agent turn. */
 export type CredentialSource = "environment" | "saved" | "account";
 
+/** One model reported by a configured agent client. */
+export interface ClientModelInfo {
+  id: string;
+  displayName: string;
+  description?: string;
+  efforts?: readonly string[];
+  defaultEffort?: string;
+}
+
 /** A client and credential method available for new chats. */
 export interface ChatClientChoice {
   client: string;
   label: string;
   credentialSource: CredentialSource;
+  models?: readonly ClientModelInfo[];
 }
 
 /** A stable chat identity. An omitted machine ID selects the configured upstream. */
@@ -23,12 +33,23 @@ export interface ChatAddress {
   machineId?: string;
 }
 
+/** Hardware resources observed on a machine. */
+export interface MachineSpecs {
+  cpuCores?: number;
+  ramBytes?: number;
+  ramAvailableBytes?: number;
+  gpuAvailable?: boolean;
+  gpuName?: string;
+}
+
 /** A destination offered in New chat. The configured upstream has ID "default". */
 export interface ChatMachine {
   id: string;
   label: string;
   /** Approved forge connection IDs for paired machine checkouts. Omitted when unrestricted or unknown. */
   connectionIds?: readonly string[];
+  /** Live hardware resources reported when the machine is reachable. */
+  specs?: MachineSpecs;
 }
 
 /** Readiness for the selected machine and the host's current subscriber. */

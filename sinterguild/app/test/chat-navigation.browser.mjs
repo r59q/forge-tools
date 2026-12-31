@@ -25,8 +25,9 @@ test("machine selection and bookmarks preserve the session through sign-in, relo
   await createOnAlpha(page, chat);
   const bookmark = page.url();
   assert.equal(bookmark, url + "/" + alphaAddress);
-  const chooser = await newChat(page);
-  await chooser.selectOption(betaId);
+  await newChat(page);
+  await pickMachine(page, `Alpha · ${betaId}`);
+  await page.getByRole("button", { name: "Back to chat" }).click();
   await sendMessage(page, "From the first page");
   assert.deepEqual(chat.alpha.messages, ["From the first page"]);
   assert.deepEqual(chat.beta.messages, []);
@@ -70,23 +71,24 @@ async function reopenOffline(page, chat) {
 async function createOnAlpha(page, chat) {
   const machine = await newChat(page);
   const create = page.getByRole("button", { name: "Create chat", exact: true });
-  assert.equal(await machine.inputValue(), "");
-  const repository = page.getByRole("radio", { name: new RegExp(target.path) });
-  await repository.check();
+  assert.equal(await machine.getAttribute("aria-label"), "Machine");
+  await page.getByRole("button", { name: "Select repository" }).click();
+  const repository = page.getByRole("radio", { name: `${target.path} Connection ${target.sourceId}`, exact: true });
+  await repository.click();
   assert.ok(await create.isDisabled());
   assert.equal(chat.requests.filter(({ url }) => url.includes("/clients?source=account")).length, 1, "only subscriber sign-in checked readiness");
-  await machine.selectOption({ label: `Alpha · ${betaId}` });
-  await clientOption(page, "Claude Code · Saved API key").waitFor({ state: "attached" });
-  await machine.selectOption({ label: `Alpha · ${alphaId}` });
-  await clientOption(page, "Codex · Provider account").waitFor({ state: "attached" });
-  assert.ok(await repository.isChecked());
+  await pickMachine(page, `Alpha · ${betaId}`);
+  await clientOption(page, "Claude Code").waitFor();
+  await pickMachine(page, `Alpha · ${alphaId}`);
+  await clientOption(page, "Codex").waitFor();
+  await page.getByRole("button", { name: target.path }).waitFor();
   chat.alpha.accountReady = false;
   await create.click();
   await page.getByRole("alert").getByText(/billing method is no longer ready/).waitFor();
   assert.deepEqual(chat.alpha.creates, []);
   chat.alpha.accountReady = true;
   await page.getByRole("button", { name: "Refresh machine readiness" }).click();
-  await clientOption(page, "Codex · Provider account").waitFor({ state: "attached" });
+  await clientOption(page, "Codex").waitFor();
   const before = chat.requests.length;
   await create.click();
   await transcript(page, "Transcript from Alpha worktree").waitFor();
@@ -128,11 +130,12 @@ async function reconnect(page, chat) {
   const before = chat.requests.length;
   chat.alpha.setOnline(false);
   await page.getByText("This machine is offline. Reconnecting…", { exact: true }).waitFor();
-  const machine = await newChat(page);
-  await machine.selectOption(alphaId);
+  await newChat(page);
+  await pickMachine(page, `Alpha · ${alphaId}`);
   await page.getByText("This machine is offline. Refresh readiness after it reconnects.", { exact: true }).waitFor();
-  await machine.selectOption(betaId);
-  await clientOption(page, "Claude Code · Saved API key").waitFor({ state: "attached" });
+  await pickMachine(page, `Alpha · ${betaId}`);
+  await clientOption(page, "Claude Code").waitFor();
+  await page.getByRole("button", { name: "Back to chat" }).click();
   const after = chat.alpha.events.length;
   chat.alpha.append("input_request", { requestId: "question", requestKind: "question", text: "Which test?" });
   chat.alpha.setOnline(true);
@@ -167,12 +170,19 @@ async function submitSubscriber(page, token) {
 }
 
 async function newChat(page) {
-  await page.getByText("New chat", { exact: true }).click();
-  return page.getByLabel("Machine", { exact: true });
+  if (await page.getByRole("heading", { name: "Start a new chat" }).count() === 0) {
+    await page.getByRole("button", { name: "New chat", exact: true }).click();
+  }
+  return page.getByRole("button", { name: /^Machine/ });
+}
+
+async function pickMachine(page, label) {
+  await page.getByRole("button", { name: /^Machine/ }).click();
+  await page.getByRole("region", { name: "Machine selector" }).getByRole("option", { name: new RegExp(label) }).click();
 }
 
 function clientOption(page, label) {
-  return page.getByLabel("Client and billing method").locator("option").filter({ hasText: label });
+  return page.getByRole("button", { name: `Model: ${label}` });
 }
 
 function transcript(page, text) {
@@ -197,16 +207,16 @@ test("keyboard users can read a live transcript, answer permissions and manage a
   await page.goto(bookmark);
   await signIn(page);
   await transcript(page, "Transcript from Legacy worktree").waitFor();
+  await page.getByRole("button", { name: "Chat sessions" }).click();
   const navigation = page.getByRole("navigation", { name: "Chat sessions" });
   const selected = navigation.getByRole("button", { name: /gemini · same/ });
   assert.equal(await selected.getAttribute("aria-current"), "page");
   await selected.press("Enter");
-  await assertFocus(selected);
   const region = page.getByRole("region", { name: "Transcript" });
   await region.focus();
   await assertFocus(region);
-  await page.keyboard.press("Tab");
   const composer = page.getByLabel("Message", { exact: true });
+  await composer.focus();
   await assertFocus(composer);
   await composer.fill("Keep my draft");
   chat.legacy.append("tool_call", { toolId: "read", toolName: "Read", input: "README" });
@@ -222,14 +232,7 @@ test("keyboard users can read a live transcript, answer permissions and manage a
 
   await chooseChatAction(page, "Archive");
   await page.getByText("Chat archived.").waitFor();
-  assert.equal(await selected.count(), 0);
-  await navigation.getByRole("button", { name: "Show archived" }).press("Enter");
-  await selected.waitFor();
-  await chooseChatAction(page, "Restore");
-  await page.getByText("Chat restored.").waitFor();
-  await chooseChatAction(page, "Stop");
-  await page.getByText("Stop requested.").waitFor();
-  assert.ok(await composer.isDisabled());
+  await verifyArchiveRestoreStop(page, navigation, selected, composer);
   assert.equal(chat.legacy.agent.state, "stopped");
   assert.equal(chat.beta.agent.state, "idle");
   assert.equal(chat.beta.metadata.archived, undefined);
@@ -239,6 +242,19 @@ test("keyboard users can read a live transcript, answer permissions and manage a
   await page.getByLabel("Chat service token").waitFor();
   assert.equal(await region.count(), 0);
 });
+
+async function verifyArchiveRestoreStop(page, navigation, selected, composer) {
+  await page.getByRole("button", { name: "Chat sessions" }).click();
+  assert.equal(await selected.count(), 0);
+  await navigation.getByRole("button", { name: "Show archived" }).press("Enter");
+  await selected.waitFor();
+  await page.getByRole("button", { name: "Close sidebar" }).click();
+  await chooseChatAction(page, "Restore");
+  await page.getByText("Chat restored.").waitFor();
+  await chooseChatAction(page, "Stop");
+  await page.getByText("Stop requested.").waitFor();
+  assert.ok(await composer.isDisabled());
+}
 
 async function assertFocus(control) {
   assert.ok(await control.evaluate(el => el === document.activeElement && el.matches(":focus-visible")

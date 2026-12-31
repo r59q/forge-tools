@@ -21,6 +21,8 @@ type Command struct {
 	Env []string
 	// Stdin is written to standard input, which is then closed.
 	Stdin []byte
+	// StdinReader supplies streaming standard input when non-nil, taking precedence over Stdin.
+	StdinReader io.Reader
 }
 
 // Exit is how a process ended.

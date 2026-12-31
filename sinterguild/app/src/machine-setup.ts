@@ -1,8 +1,8 @@
-import { MachineAPI } from "./machine-api.js";
+import { isMachineReady, MachineAPI } from "./machine-api.js";
 import type { Machine, MachineEnrollment } from "./machine-api.js";
 import { SetupError, setupDenied } from "./setup-api.js";
 
-type Action = "create" | "retry" | "revoke";
+type Action = "create" | "enable_default" | "retry" | "revoke";
 
 /** Non-secret pairing progress feedback shown after an enrollment code is redeemed. */
 export interface PairingNotice {
@@ -30,6 +30,7 @@ const accessDenied = "Access denied. Check your management operator token.";
 const expired = "The enrollment code expired. Retry the pairing to get a new code.";
 const failures = {
   create: "Could not add the machine. Check the connection list before trying again.",
+  enable_default: "Could not add the built-in server. Check SinterGuild’s connection to the service and try again.",
   retry: "Could not retry the pairing. Check the machine’s current status and try again.",
   revoke: "Could not revoke the pairing. Check the machine’s current status and try again.",
 };
@@ -83,6 +84,13 @@ export class MachineSetupSession {
     }, undefined, connectionIds.length > 0);
   }
 
+  /** Explicitly enable the deployment's built-in server as an active machine. */
+  enableDefault(name: string): Promise<boolean> {
+    return this.mutate("enable_default", async () => {
+      await this.api.enableDefault(name);
+    });
+  }
+
   /** Issue a replacement code for a machine without a live connection. */
   retry(id: string): Promise<boolean> {
     const machine = this.findMachine(id);
@@ -102,11 +110,11 @@ export class MachineSetupSession {
     }, id);
   }
 
-  /** Resolve the selected machine only while its connection is confirmed. */
+  /** Resolve the selected machine only while its connection is confirmed or built-in. */
   connectedMachine(id: string): Machine | undefined {
     if (this.scope.signal.aborted || !this.state.checked || this.state.working) return;
     const machine = this.findMachine(id);
-    if (machine?.state === "connected") return machine;
+    if (machine && isMachineReady(machine)) return machine;
   }
 
   private findMachine(id: string): Machine | undefined {

@@ -5,6 +5,7 @@ import (
 	"net/http"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"syscall"
 	"time"
@@ -19,8 +20,31 @@ const DefaultSettingsPath = "/etc/forge-agents/gemini.json"
 
 // Provider verifies Gemini Developer API keys for headless turns.
 type Provider struct {
-	http     *http.Client
-	settings string
+	http        *http.Client
+	settings    string
+	path        string
+	resolvePath func() string
+	env         []string
+}
+
+// WithPathResolver overrides the binary path dynamically when the CLI is updated at runtime.
+func (p *Provider) WithPathResolver(fn func() string) *Provider {
+	if p != nil {
+		p.resolvePath = fn
+	}
+	return p
+}
+
+func (p *Provider) binary() string {
+	if p == nil {
+		return ""
+	}
+	if p.resolvePath != nil {
+		if resolved := p.resolvePath(); resolved != "" {
+			return resolved
+		}
+	}
+	return p.path
 }
 
 // NewProvider creates a key-only provider using the installed system settings.
@@ -29,6 +53,17 @@ func NewProvider(settings string) *Provider {
 		Timeout:       10 * time.Second,
 		CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse },
 	}}
+}
+
+// WithCLI binds the resolved Gemini CLI binary and neutral environment for
+// dynamic model discovery.
+func (p *Provider) WithCLI(path string, env []string) *Provider {
+	if p == nil {
+		return nil
+	}
+	p.path = path
+	p.env = slices.Clone(env)
+	return p
 }
 
 // Check verifies the selected key without generating content.

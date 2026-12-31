@@ -55,6 +55,7 @@ FORGE_AGENTS_TEST_TOKEN=$agents_token \
   sh "$(dirname "$0")/agents-integration-test.sh"
 chat_token=$(sed -n 's/^FORGE_CHAT_TOKEN=//p' "$env_file")
 FORGE_CHAT_TEST_TOKEN=$chat_token \
+  FORGE_CHAT_TEST_OPERATOR_TOKEN=$token \
   FORGE_CHAT_TEST_AGENTS_TOKEN=$agents_token \
   sh "$(dirname "$0")/chat-integration-test.sh"
 

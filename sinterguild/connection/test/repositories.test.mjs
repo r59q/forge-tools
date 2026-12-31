@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { listRepositories } from "../dist/repositories.js";
-import { readRepositorySelection, RepositorySelection } from "../dist/repository-selection.js";
+import { filterRepositories, readRepositorySelection, RepositorySelection } from "../dist/repository-selection.js";
 
 const personal = { sourceId: "Personal-1", path: "Owner/Repo" };
 const work = { sourceId: "work-2", path: personal.path };
@@ -60,4 +60,15 @@ test("loads a saved preference without requiring a live listing", () => {
   for (const value of [null, "invalid JSON", JSON.stringify(personal)]) {
     assert.deepEqual(readRepositorySelection(() => value), []);
   }
+});
+
+test("filters repositories case-insensitively across path and source ID", () => {
+  const other = { sourceId: "forgejo-3", path: "Team/Alpha-Service" };
+  const repositories = [personal, work, other];
+  assert.deepEqual(filterRepositories(repositories, ""), repositories);
+  assert.deepEqual(filterRepositories(repositories, "   "), repositories);
+  assert.deepEqual(filterRepositories(repositories, "alpha"), [other]);
+  assert.deepEqual(filterRepositories(repositories, "WORK repo"), [work]);
+  assert.deepEqual(filterRepositories(repositories, "personal-1"), [personal]);
+  assert.deepEqual(filterRepositories(repositories, "missing"), []);
 });

@@ -30,6 +30,11 @@ test("chatMachines retains paired connectionIds and checkoutAccessProblem report
   assert.equal(checkoutAccessProblem({ id: machineA, label: "Legacy" }, "conn-1"), undefined);
 });
 
+test("chatMachines returns an empty list when no machines have been enabled", async t => {
+  t.mock.method(globalThis, "fetch", async () => Response.json({ machines: [] }));
+  assert.deepEqual(await chatMachines("chat-token"), []);
+});
+
 test("checkedCreate surfaces actionable checkout errors instead of opaque 400 or 404", async t => {
   const ready = {
     clients: [{ client: "codex", source: "account", state: "ready", deploymentKey: false, canSaveKey: true, canSignIn: true }],

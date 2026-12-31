@@ -5,7 +5,7 @@ export interface ParsedSignInInstruction {
   deviceCode?: string;
 }
 
-const unsafeTokenChars = /[<>"'=]/;
+const unsafeTokenChars = /[<>"']/;
 const unsafeCodeChars = /[<>"'=/]/;
 const cueCodePattern = /^[A-Z0-9]{3,12}(?:-[A-Z0-9]{3,12}){1,3}$/;
 const shortDeviceCodePattern = /^[A-Z0-9]{4,5}-[A-Z0-9]{4,5}$/;

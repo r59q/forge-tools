@@ -3,6 +3,7 @@ package api
 import (
 	"context"
 	"errors"
+	"sync"
 	"time"
 
 	pb "github.com/r59q/forge-tools/forge-chat/service/chatpb"
@@ -18,6 +19,7 @@ type Machines struct {
 	pb.UnimplementedMachineServiceServer
 	registry                *machines.Registry
 	chat, operator, gateway forgeauth.Credentials
+	machineSpecs            func(context.Context, string) *pb.MachineSpecs
 	timeout                 time.Duration
 }
 
@@ -26,7 +28,10 @@ func NewMachines(
 	registry *machines.Registry, chat, operator forgeauth.Credentials, timeout time.Duration, opts ...Option,
 ) *Machines {
 	cfg := applyOptions(opts)
-	return &Machines{registry: registry, chat: chat, operator: operator, gateway: cfg.gateway, timeout: timeout}
+	return &Machines{
+		registry: registry, chat: chat, operator: operator, gateway: cfg.gateway,
+		machineSpecs: cfg.machineSpecs, timeout: timeout,
+	}
 }
 
 func (s *Machines) authorizeOperator(ctx context.Context) error {
@@ -91,7 +96,20 @@ func (s *Machines) CreateMachine(ctx context.Context, req *pb.CreateMachineReque
 func (s *Machines) ListMachines(ctx context.Context, _ *pb.ListMachinesRequest) (*pb.ListMachinesResponse, error) {
 	return operatorCall(ctx, s, func(ctx context.Context, r *machines.Registry) (*pb.ListMachinesResponse, error) {
 		items, err := r.List(ctx)
+		if err == nil {
+			s.attachSpecs(ctx, items)
+		}
 		return &pb.ListMachinesResponse{Machines: items}, err
+	})
+}
+
+// EnableDefaultMachine registers the deployment's built-in server as an active machine.
+func (s *Machines) EnableDefaultMachine(
+	ctx context.Context, req *pb.EnableDefaultMachineRequest,
+) (*pb.EnableDefaultMachineResponse, error) {
+	return operatorCall(ctx, s, func(ctx context.Context, r *machines.Registry) (*pb.EnableDefaultMachineResponse, error) {
+		machine, err := r.EnableDefault(ctx, req.GetName())
+		return &pb.EnableDefaultMachineResponse{Machine: machine}, err
 	})
 }
 
@@ -132,12 +150,29 @@ func (s *Machines) ListChatMachines(ctx context.Context, _ *pb.ListChatMachinesR
 		if err != nil {
 			return nil, err
 		}
-		targets := []*pb.Machine{{MachineId: machines.DefaultID, Name: "Configured Agents", State: "configured"}}
+		var targets []*pb.Machine
 		for _, item := range items {
-			if item.State == "connected" || item.State == "offline" {
+			if item.State == "configured" || item.State == "connected" || item.State == "offline" {
 				targets = append(targets, item)
 			}
 		}
+		s.attachSpecs(ctx, targets)
 		return &pb.ListChatMachinesResponse{Machines: targets}, nil
 	})
+}
+
+func (s *Machines) attachSpecs(ctx context.Context, items []*pb.Machine) {
+	if s.machineSpecs == nil || len(items) == 0 {
+		return
+	}
+	var wg sync.WaitGroup
+	for _, item := range items {
+		if item.State != "configured" && item.State != "connected" {
+			continue
+		}
+		wg.Go(func() {
+			item.Specs = s.machineSpecs(ctx, item.MachineId)
+		})
+	}
+	wg.Wait()
 }

@@ -43,10 +43,19 @@ test("status parsing handles mixed listings with agy and rejects invalid status"
     [status("codex", "unknown")],
     [status("agy", "saved", "unknown")],
     [status("codex", "saved", "ready", { canSignIn: "true" })],
+    [status("codex", "saved", "ready", { models: "not-an-array" })],
+    [status("codex", "saved", "ready", { models: [{ id: "" }] })],
     [null],
   ]) {
     assert.throws(() => clientStatuses({ clients }));
   }
+
+  const codexModels = [{ id: "gpt-6-astra", displayName: "GPT-6-Astra", efforts: ["low", "high"], defaultEffort: "high" }];
+  const withModels = status("codex", "account", "ready", { canSignIn: true, models: codexModels });
+  assert.deepEqual(clientStatuses({ clients: [withModels] }), [withModels]);
+  assert.deepEqual(readyClients([], [withModels]), [
+    { client: "codex", label: "Codex", credentialSource: "account", models: codexModels },
+  ]);
 });
 
 test("readiness labels describe the effective billing method in both scopes", () => {

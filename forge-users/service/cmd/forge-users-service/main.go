@@ -6,7 +6,6 @@ package main
 import (
 	"context"
 	"errors"
-	"fmt"
 	"io"
 	"net"
 	"net/http"
@@ -57,10 +56,6 @@ func runWith(ctx context.Context, s settings, opt runtimeOptions) error {
 		return err
 	}
 	defer func() { _ = store.Close() }()
-
-	if generatedCode, ok := store.TakeBootstrapCode(); ok && opt.logOut != nil {
-		_, _ = fmt.Fprintf(opt.logOut, "forge-users: first-admin bootstrap code (one-time use): %s\n", generatedCode)
-	}
 
 	apiSrv, rootMux, err := buildServers(ctx, store, token, s, opt.now)
 	if err != nil {

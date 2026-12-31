@@ -128,3 +128,42 @@ func TestMachineCheckoutLifecycle(t *testing.T) {
 		t.Fatal("revocation must withdraw only the intended machine")
 	}
 }
+
+func TestManagementRepositoriesProjection(t *testing.T) {
+	var body string
+	var status int
+	management := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.Method != http.MethodGet || r.URL.Path != "/v1/repositories" ||
+			r.Header.Get("Authorization") != "Bearer synthetic-operator" {
+			w.WriteHeader(http.StatusBadRequest)
+			return
+		}
+		w.WriteHeader(status)
+		_, _ = w.Write([]byte(body))
+	}))
+	defer management.Close()
+	base, _ := url.Parse(management.URL)
+	client, err := openCheckoutManagement(base, forgeauth.StaticToken("synthetic-operator"))
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	status = http.StatusOK
+	body = `{"configured":true,"repositories":[{"sourceId":"gh","path":"org/app","description":"secret-ignored"}]}`
+	got, err := client.Repositories(t.Context())
+	if err != nil || string(got) != `{"configured":true,"repositories":[{"sourceId":"gh","path":"org/app"}]}` {
+		t.Fatalf("projected repositories = %s, %v", got, err)
+	}
+
+	body = `{"configured":true}`
+	got, err = client.Repositories(t.Context())
+	if err != nil || string(got) != `{"configured":true,"repositories":[]}` {
+		t.Fatalf("empty repositories = %s, %v", got, err)
+	}
+
+	status = http.StatusServiceUnavailable
+	body = ""
+	if _, err := client.Repositories(t.Context()); !errors.Is(err, machines.ErrCheckout) {
+		t.Fatalf("unavailable repositories err = %v", err)
+	}
+}

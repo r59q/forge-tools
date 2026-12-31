@@ -41,6 +41,7 @@ const keyFeedback = {
 } as const;
 const providerWork = {
   start: "Starting provider sign-in…",
+  complete: "Completing provider sign-in…",
   cancel: "Cancelling provider sign-in…",
   "sign-out": "Signing out of provider account…",
 };
@@ -158,14 +159,14 @@ export class ClientSetupSession {
   }
 
   /** Advance the provider flow for the verified subscriber or signed-in user. */
-  async native(client: Client, action?: ProviderAction): Promise<void> {
+  async native(client: Client, action?: ProviderAction, input?: string): Promise<void> {
     const sessionAccount = Boolean(this.options.sessionUserId);
     const subscriber = sessionAccount ? undefined : this.subscriber;
     if ((!sessionAccount && !subscriber) || !this.state.subscriberVerified || this.state.working || this.scope.signal.aborted) return;
-    if (this.pending && (this.state.active?.client !== client || action && action !== "cancel")) return;
+    if (this.pending && (this.state.active?.client !== client || (action && action !== "cancel" && action !== "complete"))) return;
     this.stopPolling();
     await this.run(action ? providerWork[action] : "Checking provider sign-in…", async signal => {
-      const progress = await this.api.native(client, subscriber, action, signal).catch(error => {
+      const progress = await this.api.native(client, subscriber, action, signal, input).catch(error => {
         if (!signal?.aborted) this.nativeError(error, client);
         return undefined;
       });

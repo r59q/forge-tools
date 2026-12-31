@@ -23,6 +23,7 @@ const authRoutes = {
     [/^\/api(\/auth\/admin\/(?:invites|allowlist))$/, { allowQuery: false, allowRedirect: false }],
   ],
   POST: [
+    [/^\/api(\/auth\/local\/(?:bootstrap|login|register))$/, { allowQuery: false, allowRedirect: false }],
     [new RegExp(`^/api(/auth/login/${provider})$`), { allowQuery: false, allowRedirect: true }],
     [/^\/api(\/auth\/logout)$/, { allowQuery: false, allowRedirect: false }],
     [/^\/api(\/auth\/me\/identities\/unlink)$/, { allowQuery: false, allowRedirect: false }],

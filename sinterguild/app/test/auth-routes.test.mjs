@@ -13,6 +13,9 @@ import {
 
 const allowedRoutes = [
   ["GET", "/api/auth/status", "/auth/status"],
+  ["POST", "/api/auth/local/bootstrap", "/auth/local/bootstrap"],
+  ["POST", "/api/auth/local/login", "/auth/local/login"],
+  ["POST", "/api/auth/local/register", "/auth/local/register"],
   ["GET", "/api/auth/me/identities", "/auth/me/identities"],
   ["POST", "/api/auth/me/identities/unlink", "/auth/me/identities/unlink"],
   ["GET", "/api/auth/admin/users", "/auth/admin/users"],
@@ -55,6 +58,9 @@ const rejectedRoutes = [
   ["GET", "/auth/status"],
   ["GET", "/api/auth/logout"],
   ["POST", "/api/auth/logout?"],
+  ["GET", "/api/auth/local/login"],
+  ["POST", "/api/auth/local/login?password=secret"],
+  ["POST", "/api/auth/local/unknown"],
   ["POST", "/api/auth/admin/users/usr_1/role"],
   ["GET", "/api/auth/admin/users/usr%2F1"],
   ["GET", "/api/auth/admin/invites/inv_1"],
@@ -132,6 +138,20 @@ test("browser auth routes proxy cookies, Set-Cookie, origin metadata, and OAuth 
   await loginRedir.body?.cancel();
 
   users.setAuthMode("");
+  const localLogin = await fetch(url + "/api/auth/local/login", {
+    method: "POST",
+    headers: { ...common, Authorization: "Bearer should-not-forward", "Content-Type": "application/json" },
+    body: JSON.stringify({ username: "ada", password: "secret-password" }),
+  });
+  assert.equal(localLogin.status, 200);
+  assert.equal(localLogin.headers.get("cache-control"), "no-store");
+  assert.deepEqual(localLogin.headers.getSetCookie(), [`forge_users_session=${adminCookie}; Path=/; HttpOnly; SameSite=Lax`]);
+  await localLogin.json();
+  const localReq = users.requests.at(-1);
+  assert.equal(localReq.url, "/auth/local/login");
+  assert.equal(localReq.headers.authorization, undefined);
+  assert.equal(localReq.headers["x-forge-user-id"], undefined);
+
   const logout = await fetch(url + "/api/auth/logout", { method: "POST", headers: common });
   assert.equal(logout.status, 204);
   assert.equal(logout.headers.get("cache-control"), "no-store");

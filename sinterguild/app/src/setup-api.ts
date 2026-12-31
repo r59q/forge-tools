@@ -10,7 +10,7 @@ export type KeyAction = "verify" | "save" | "remove";
 export type SharedSource = "saved" | "environment";
 
 /** An explicit action on the connected subscriber's provider session. */
-export type ProviderAction = "start" | "cancel" | "sign-out";
+export type ProviderAction = "start" | "complete" | "cancel" | "sign-out";
 
 /** An HTTP failure from the setup service. Response details are kept out of the UI. */
 export class SetupError extends Error {
@@ -23,6 +23,7 @@ export class SetupError extends Error {
 export interface SignInProgress {
   phase: "pending" | "completed" | "cancelled" | "expired" | "denied";
   instruction?: string;
+  acceptsInput?: boolean;
 }
 
 /** Call the same-origin, write-only client setup API. */
@@ -62,15 +63,21 @@ export class SetupAPI {
 
   /** Advance the provider flow or read its current progress. */
   async native(
-    client: Client, subscriber: string | undefined, action?: ProviderAction, signal?: AbortSignal,
+    client: Client, subscriber: string | undefined, action?: ProviderAction, signal?: AbortSignal, input?: string,
   ): Promise<SignInProgress> {
     const suffix = action ? `/${action}` : "";
-    const response = await this.request(`/${client}/sign-in${suffix}`, action ? "POST" : "GET", { subscriber, signal });
-    const { phase, instruction } = await response.json() as SignInProgress;
+    const body = action === "complete" ? { input: input ?? "" } : undefined;
+    const response = await this.request(`/${client}/sign-in${suffix}`, action ? "POST" : "GET", { subscriber, body, signal });
+    const { phase, instruction, acceptsInput } = await response.json() as SignInProgress;
     if (!["pending", "completed", "cancelled", "expired", "denied"].includes(phase)) {
       throw new Error("Invalid sign-in progress");
     }
-    return phase === "pending" && typeof instruction === "string" ? { phase, instruction } : { phase };
+    if (phase !== "pending") return { phase };
+    return {
+      phase,
+      ...(typeof instruction === "string" ? { instruction } : {}),
+      ...(acceptsInput === true ? { acceptsInput: true } : {}),
+    };
   }
 
   private async request(path: string, method: string, options: RequestOptions): Promise<Response> {
@@ -93,7 +100,7 @@ export class SetupAPI {
 
 interface RequestOptions {
   subscriber?: string;
-  body?: { key: string } | { source: string };
+  body?: { key: string } | { source: string } | { input: string };
   signal?: AbortSignal;
 }
 

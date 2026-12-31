@@ -60,6 +60,9 @@ prepare_fixtures() {
     printf '%s=volume-test-placeholder-%s\n' "$name" "$name"
   done < <(grep -oE '\$\{[A-Z_]+:[?]' "$base" | sed -E 's/^..(.*):.$/\1/' | sort -u) > "$work/env"
   export SINTER_HOSTNAME_PRIMARY="$host" FORGE_MANAGEMENT_TOKEN="$operator" FORGE_CHAT_TOKEN="$chat"
+  export FORGE_USERS_TOKEN=volume-test-users-service
+  export FORGE_MANAGEMENT_GATEWAY_TOKEN=volume-test-management-gateway
+  export FORGE_CHAT_GATEWAY_TOKEN=volume-test-chat-gateway
   export FORGE_AGENTS_TOKEN=volume-test-agents FORGE_AGENTS_DELEGATION_TOKEN=volume-test-delegation
   export FORGE_BROKER_KEY FORGE_BROKER_ADMIN_TOKEN=volume-test-broker-admin
   FORGE_BROKER_KEY=$(openssl rand -base64 32)
@@ -108,7 +111,7 @@ request() {
 }
 
 assert_redacted() {
-  if grep -Eq 'codex-synthetic-saved|client-credential|synthetic-native-|synthetic-private-diagnostic|volume-test-(operator|chat|agents|delegation|subscriber-|worker-local)' "$1"; then
+  if grep -Eq 'codex-synthetic-saved|client-credential|synthetic-native-|synthetic-private-diagnostic|volume-test-(operator|chat|agents|delegation|users-service|management-gateway|chat-gateway|subscriber-|worker-local)' "$1"; then
     echo "Credential or private diagnostic appeared in a public response or log" >&2
     return 1
   fi
@@ -123,6 +126,17 @@ assert_no_device_code() {
 
 assert_json() {
   jq -e "$1" "$work/body" >/dev/null
+}
+
+enable_default_machine() {
+  local attempt
+  for ((attempt = 0; attempt < 30; attempt++)); do
+    if request PUT /api/setup/v1/machines/default 200 "$operator" "" '{"name":"Built-in server"}' 2>/dev/null; then
+      return
+    fi
+    sleep 1
+  done
+  request PUT /api/setup/v1/machines/default 200 "$operator" "" '{"name":"Built-in server"}'
 }
 
 wait_for_setup() {
@@ -200,6 +214,7 @@ compose up -d --no-deps nginx
 port=$(compose port nginx 443)
 port=${port##*:}
 url="https://$host:$port"
+enable_default_machine
 wait_for_setup
 assert_json 'any(.clients[]; .client == "codex" and .state == "needs_setup" and .canSignIn and .canSaveKey)
   and any(.clients[]; .client == "agy" and .state == "needs_setup" and .canSaveKey and (.canSignIn | not))

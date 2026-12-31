@@ -1,5 +1,6 @@
 import { createServer } from "node:http";
 import { text } from "node:stream/consumers";
+import { handleAdminAccess, handleLocalAuth, userHasLocalPassword } from "./auth-browser-local-fixture.mjs";
 import { chatFixture, send, serve, startFixture } from "./fixture.mjs";
 
 export const bootstrapCode = "fixture-bootstrap-code-secret";
@@ -13,8 +14,8 @@ const defaultProviders = [
 ];
 
 /** Start a full SinterGuild gateway with fake forge-users and fake OIDC/GitHub IdP redirects. */
-export async function startAuthBrowserFixture(t) {
-  const state = createAuthState();
+export async function startAuthBrowserFixture(t, options = {}) {
+  const state = createAuthState(options);
   const idp = createIdpServer(state);
   const idpURL = await serve(t, idp.server);
   state.idpURL = idpURL;
@@ -32,13 +33,16 @@ export async function startAuthBrowserFixture(t) {
   return { ...started, users: state, idp };
 }
 
-function createAuthState() {
+function createAuthState(options = {}) {
   return {
     appURL: "",
     idpURL: "",
-    providers: defaultProviders,
+    providers: options.providers ?? defaultProviders,
+    bootstrapCodeRequired: options.bootstrapCodeRequired ?? true,
+    localAuthEnabled: options.localAuthEnabled ?? true,
     bootstrapClaimed: false,
     users: new Map(),
+    localCredentials: new Map(),
     identities: new Map(),
     sessions: new Map(),
     invites: new Map(),
@@ -80,6 +84,14 @@ function createUsersService(state) {
     if (parsed.pathname === "/auth/status" && req.method === "GET") {
       return handleStatus(state, req, res);
     }
+    if (parsed.pathname.startsWith("/auth/local/")) {
+      return handleLocalAuth(state, req, res, parsed.pathname, body, {
+        bootstrapCode,
+        issueSession,
+        findUsableInvite,
+        nowISO,
+      });
+    }
     if (parsed.pathname.startsWith("/auth/login/") && req.method === "POST") {
       return handleLoginStart(state, req, res, parsed.pathname.slice("/auth/login/".length), body);
     }
@@ -113,6 +125,8 @@ function handleStatus(state, req, res) {
   return send(res, 200, {
     authenticated: Boolean(verified),
     bootstrapRequired: !state.bootstrapClaimed,
+    bootstrapCodeRequired: !state.bootstrapClaimed && state.bootstrapCodeRequired,
+    localAuthEnabled: state.localAuthEnabled,
     providers: state.providers,
     ...(verified ? { user: verified.user } : {}),
   });
@@ -121,9 +135,12 @@ function handleStatus(state, req, res) {
 function handleLoginStart(state, req, res, providerId, rawBody) {
   const body = rawBody ? JSON.parse(rawBody) : {};
   if (!state.providers.some(provider => provider.id === providerId)) return send(res, 404, { error: "not_found" });
-  if (body.bootstrapCode) {
+  const isBootstrap = Boolean(body.bootstrapCode) || body.intent === "bootstrap";
+  if (isBootstrap) {
     if (state.bootstrapClaimed) return send(res, 403, { error: "bootstrap_closed" });
-    if (body.bootstrapCode !== bootstrapCode) return send(res, 403, { error: "invalid_bootstrap_code" });
+    if (state.bootstrapCodeRequired && body.bootstrapCode !== bootstrapCode) {
+      return send(res, 403, { error: "invalid_bootstrap_code" });
+    }
   }
   if (body.inviteCode && !findUsableInvite(state, body.inviteCode)) {
     return send(res, 403, { error: "invalid_invite" });
@@ -137,6 +154,7 @@ function handleLoginStart(state, req, res, providerId, rawBody) {
   const flowId = `flow_${++state.seq}`;
   state.flows.set(flowId, {
     providerId,
+    bootstrap: isBootstrap,
     bootstrapCode: body.bootstrapCode,
     inviteCode: body.inviteCode,
     link: Boolean(body.link),
@@ -172,7 +190,7 @@ function completeFlow(state, flow, persona) {
     addIdentity(state, user.id, persona);
     return {};
   }
-  if (flow.bootstrapCode) {
+  if (flow.bootstrap) {
     if (state.bootstrapClaimed) return { error: "bootstrap_closed" };
     const user = createUser(state, persona, "admin");
     state.bootstrapClaimed = true;
@@ -218,12 +236,16 @@ function handleSelfService(state, req, res, path, rawBody) {
   const verified = sessionFromCookie(state, req);
   if (!verified) return send(res, 401, { error: "unauthenticated" });
   if (path === "/auth/me/identities" && req.method === "GET") {
-    return send(res, 200, { identities: userIdentities(state, verified.user.id) });
+    return send(res, 200, {
+      identities: userIdentities(state, verified.user.id),
+      hasLocalPassword: userHasLocalPassword(state, verified.user.id),
+    });
   }
   if (path === "/auth/me/identities/unlink" && req.method === "POST") {
     const { providerId, subject } = JSON.parse(rawBody || "{}");
     const list = userIdentities(state, verified.user.id);
-    if (list.length <= 1) return send(res, 409, { error: "last_identity" });
+    const totalMethods = list.length + (userHasLocalPassword(state, verified.user.id) ? 1 : 0);
+    if (totalMethods <= 1) return send(res, 409, { error: "last_identity" });
     const match = list.find(item => item.providerId === providerId && item.subject === subject);
     if (!match) return send(res, 404, { error: "not_found" });
     state.identities.delete(match.id);
@@ -239,8 +261,9 @@ function handleAdmin(state, req, res, path, rawBody) {
   const rest = path.slice("/auth/admin/".length);
   if (rest === "users" && req.method === "GET") return send(res, 200, { users: [...state.users.values()] });
   if (rest.startsWith("users/")) return handleAdminUser(state, req, res, rest.slice("users/".length), rawBody);
-  if (rest.startsWith("invites")) return handleAdminInvites(state, req, res, rest, rawBody, verified.user.id);
-  if (rest.startsWith("allowlist")) return handleAdminAllowlist(state, req, res, rest, rawBody, verified.user.id);
+  if (rest.startsWith("invites") || rest.startsWith("allowlist")) {
+    return handleAdminAccess(state, req, res, rest, rawBody, verified.user.id, nowISO);
+  }
   if (rest.startsWith("sessions/") && req.method === "DELETE") {
     const sessionId = rest.slice("sessions/".length);
     for (const session of state.sessions.values()) {
@@ -255,7 +278,12 @@ function handleAdminUser(state, req, res, rest, rawBody) {
   const [userId, action, sub] = rest.split("/");
   const user = state.users.get(userId);
   if (!user) return send(res, 404, { error: "not_found" });
-  if (action === "identities" && req.method === "GET") return send(res, 200, { identities: userIdentities(state, userId) });
+  if (action === "identities" && req.method === "GET") {
+    return send(res, 200, {
+      identities: userIdentities(state, userId),
+      hasLocalPassword: userHasLocalPassword(state, userId),
+    });
+  }
   if (action === "sessions") return handleAdminUserSessions(state, req, res, userId, sub);
   return handleAdminUserMutation(state, req, res, user, action, rawBody);
 }
@@ -299,49 +327,6 @@ function revokeActiveSessions(state, userId) {
     }
   }
   return revokedCount;
-}
-
-function handleAdminInvites(state, req, res, rest, rawBody, createdBy) {
-  if (rest === "invites" && req.method === "GET") {
-    return send(res, 200, { invites: [...state.invites.values()].map(({ token: _ignored, ...invite }) => invite) });
-  }
-  if (rest === "invites" && req.method === "POST") {
-    const body = JSON.parse(rawBody || "{}");
-    const id = `inv_${++state.seq}`;
-    const token = `invite-secret-${id}`;
-    const invite = {
-      id, role: body.role || "member", note: body.note || "", createdBy,
-      createdAt: nowISO(), expiresAt: "2027-01-01T00:00:00Z",
-    };
-    state.invites.set(id, { ...invite, token });
-    return send(res, 201, { invite, token });
-  }
-  if (rest.startsWith("invites/") && req.method === "DELETE") {
-    const invite = state.invites.get(rest.slice("invites/".length));
-    if (!invite) return send(res, 404, { error: "not_found" });
-    invite.revokedAt = nowISO();
-    return res.writeHead(204).end();
-  }
-  return send(res, 404, { error: "not_found" });
-}
-
-function handleAdminAllowlist(state, req, res, rest, rawBody, createdBy) {
-  if (rest === "allowlist" && req.method === "GET") return send(res, 200, { entries: [...state.allowlist.values()] });
-  if (rest === "allowlist" && req.method === "POST") {
-    const body = JSON.parse(rawBody || "{}");
-    const id = `alw_${++state.seq}`;
-    const entry = {
-      id, providerId: body.providerId, subject: body.subject, issuer: body.issuer || "",
-      role: body.role || "member", note: body.note || "", createdBy, createdAt: nowISO(),
-    };
-    state.allowlist.set(id, entry);
-    return send(res, 201, { entry });
-  }
-  if (rest.startsWith("allowlist/") && req.method === "DELETE") {
-    state.allowlist.delete(rest.slice("allowlist/".length));
-    return res.writeHead(204).end();
-  }
-  return send(res, 404, { error: "not_found" });
 }
 
 function createUser(state, persona, role) {

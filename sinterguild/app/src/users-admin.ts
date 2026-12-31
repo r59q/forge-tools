@@ -3,7 +3,7 @@ import {
   createInvite,
   listAllowlist,
   listInvites,
-  listUserIdentities,
+  listUserAuthMethods,
   listUserSessions,
   listUsers,
   removeAllowlistEntry,
@@ -28,6 +28,7 @@ import type { AuthUser, LinkedIdentity, UserRole } from "./auth-api.js";
 export interface UsersAdminState {
   users: AuthUser[];
   identities: Record<string, LinkedIdentity[]>;
+  localPasswords: Record<string, boolean>;
   sessions: Record<string, UserSession[]>;
   invites: UserInvite[];
   allowlist: AllowlistEntry[];
@@ -44,6 +45,7 @@ export class UsersAdminSession {
   private state: UsersAdminState = {
     users: [],
     identities: {},
+    localPasswords: {},
     sessions: {},
     invites: [],
     allowlist: [],
@@ -160,20 +162,22 @@ export class UsersAdminSession {
       listAllowlist(signal),
     ]);
     const details = await Promise.all(users.map(async user => {
-      const [userIdentities, userSessions] = await Promise.all([
-        listUserIdentities(user.id, signal).catch(() => [] as LinkedIdentity[]),
+      const [methods, userSessions] = await Promise.all([
+        listUserAuthMethods(user.id, signal).catch(() => ({ identities: [] as LinkedIdentity[], hasLocalPassword: false })),
         listUserSessions(user.id, signal).catch(() => [] as UserSession[]),
       ]);
-      return [user.id, userIdentities, userSessions] as const;
+      return [user.id, methods, userSessions] as const;
     }));
     if (signal.aborted) return;
     const identities: Record<string, LinkedIdentity[]> = {};
+    const localPasswords: Record<string, boolean> = {};
     const sessions: Record<string, UserSession[]> = {};
-    for (const [id, userIdentities, userSessions] of details) {
-      identities[id] = userIdentities;
+    for (const [id, methods, userSessions] of details) {
+      identities[id] = methods.identities;
+      localPasswords[id] = methods.hasLocalPassword;
       sessions[id] = userSessions;
     }
-    this.update({ users, identities, sessions, invites, allowlist, loading: false });
+    this.update({ users, identities, localPasswords, sessions, invites, allowlist, loading: false });
   }
 
   private async mutate(working: string, run: (signal: AbortSignal) => Promise<void>): Promise<boolean> {

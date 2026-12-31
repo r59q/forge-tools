@@ -42,7 +42,7 @@ test("redeeming an enrollment shows non-error connecting feedback, allows retry,
       return route.fulfill({ json: {} });
     });
 
-    await action(page, "Add a machine").click();
+    await action(page, "Next: Machines").click();
     await page.getByLabel("Machine name").fill("Build worker");
     await action(page, "Generate instructions").click();
     const row = page.getByRole("region", { name: "Build worker", exact: true });
@@ -92,7 +92,7 @@ test("pre-existing offline machines stay disconnected while a newly enrolled mac
       return route.fulfill({ json: {} });
     });
 
-    await action(page, "Add a machine").click();
+    await action(page, "Next: Machines").click();
     const existing = page.getByRole("region", { name: "Existing worker", exact: true });
     await existing.getByText("Disconnected", { exact: true }).waitFor();
 

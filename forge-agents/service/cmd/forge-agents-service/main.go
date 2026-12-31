@@ -19,6 +19,7 @@ import (
 	"time"
 
 	"github.com/r59q/forge-tools/forge-agents/library/agent"
+	"github.com/r59q/forge-tools/forge-agents/library/climanager"
 	"github.com/r59q/forge-tools/forge-agents/library/executor"
 	"github.com/r59q/forge-tools/forge-agents/library/workspace"
 	pb "github.com/r59q/forge-tools/forge-agents/service/agentspb"
@@ -48,6 +49,7 @@ type settings struct {
 	servicekit.Settings
 	dataDirectory       string
 	delegationFile      string
+	agyAccountLogin     bool
 	codexDeviceAuth     bool
 	claudeAssistedLogin bool
 	geminiSettings      string
@@ -70,7 +72,8 @@ type settings struct {
 type flags struct {
 	tree                                                treeFlags
 	clients, roots                                      string
-	codexDeviceAuth, claudeAssistedLogin                string
+	agyAccountLogin, codexDeviceAuth                    string
+	claudeAssistedLogin                                 string
 	paths                                               map[string]*string
 	maxAgents, maxRunning, maxEvents, turnTimeout       string
 	streamTimeout                                       string
@@ -84,6 +87,8 @@ func parse(args []string, getenv func(string) string, help io.Writer) (settings,
 		fs.StringVar(&s.delegationFile, "delegation-token-file", env("DELEGATION_TOKEN_FILE", ""), "trusted gateway bearer file")
 		fs.StringVar(&s.dataDirectory, "data-dir", env("DATA_DIR", "./agents-data"), "durable agent data directory")
 		fs.StringVar(&f.clients, "clients", env("CLIENTS", "claude,codex,gemini"), "comma-separated clients to offer")
+		fs.StringVar(&f.agyAccountLogin, "agy-account-login", env("AGY_ACCOUNT_LOGIN", "false"),
+			"enable interactive Google account sign-in for Antigravity CLI")
 		fs.StringVar(&f.claudeAssistedLogin, "claude-assisted-login", env("CLAUDE_ASSISTED_LOGIN", "false"),
 			"enable private terminal login for Claude")
 		fs.StringVar(&f.codexDeviceAuth, "codex-device-auth", env("CODEX_DEVICE_AUTH", "false"), "enable Codex device sign-in")
@@ -129,6 +134,9 @@ func (s *settings) finish(f flags) error {
 		return errors.New("invalid startup settings")
 	}
 	var err error
+	if s.agyAccountLogin, err = strconv.ParseBool(f.agyAccountLogin); err != nil {
+		return errors.New("invalid agy-account-login")
+	}
 	if s.claudeAssistedLogin, err = strconv.ParseBool(f.claudeAssistedLogin); err != nil {
 		return errors.New("invalid claude-assisted-login")
 	}
@@ -282,11 +290,18 @@ func run(ctx context.Context, s settings, ready func(grpcAddr, httpAddr net.Addr
 	}
 	workspaces.ScratchDir = filepath.Join(absolute, scratchDir)
 
+	cliMgr, err := openCLIManager(ctx, absolute, clients, s.clientEnv())
+	if err != nil {
+		return errors.New("cannot initialize CLI manager")
+	}
+	defer cliMgr.Close()
+
 	credentials, closeCredentials, err := s.credentials(ctx, absolute, clients)
 	if err != nil {
 		return err
 	}
 	defer closeCredentials()
+	cliMgr.SetOnUpdated(credentials.InvalidateModels)
 	manager, err := agent.Open(ctx, agent.Config{
 		Store:       data,
 		Clients:     clients,
@@ -305,7 +320,28 @@ func run(ctx context.Context, s settings, ready func(grpcAddr, httpAddr net.Addr
 	defer func() { _ = manager.Close() }() //nolint:contextcheck // runs after ctx ends
 
 	apiConfig.Manager = manager
+	apiConfig.CLI = cliMgr
 	return serve(ctx, s, apiConfig, ready)
+}
+
+func openCLIManager(ctx context.Context, dataDir string, clients map[string]agent.Client, env []string) (*climanager.Manager, error) {
+	bundled := make(map[string]string, len(clients))
+	for name, client := range clients {
+		bundled[name] = client.Path
+	}
+	mgr, err := climanager.Open(ctx, climanager.Config{
+		DataDir: dataDir,
+		Bundled: bundled,
+		Env:     env,
+	})
+	if err != nil {
+		return nil, err
+	}
+	for name, client := range clients {
+		client.ResolvePath = mgr.PathResolver(name)
+		clients[name] = client
+	}
+	return mgr, nil
 }
 
 func serve(ctx context.Context, s settings, cfg api.Config, ready func(grpcAddr, httpAddr net.Addr)) error {

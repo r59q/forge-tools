@@ -1,7 +1,6 @@
 # SinterGuild
 
-Connect a forge, pick repositories, and start a chat in a worktree from a
-single mobile-friendly page.
+Connect a forge and start a chat in a worktree from a single mobile-friendly page.
 
 ## Browser sign-in, bootstrap, and roles
 
@@ -10,33 +9,34 @@ When the gateway is configured with `SINTERGUILD_USERS_URL`, SinterGuild checks
 session cookies through `forge-users` instead of prompting for manual
 management, chat, or Forge subscriber tokens:
 
-1. **First-admin bootstrap:** Before any user exists, SinterGuild displays
-   **Claim administrator account**. Enter the one-time bootstrap code from the
-   `forge-users` deployment and continue with a configured OIDC or GitHub
-   provider to create the initial `admin` user. The code field clears
-   immediately on submit and bootstrap permanently closes once claimed.
-2. **Sign-in:** After bootstrap, signed-out users see configured OIDC and/or
-   GitHub sign-in buttons plus an optional **Have an invite code?** field for
-   single-use invites. Unknown accounts without an invite or allowlist match
-   are rejected with a safe closed-registration notice.
+1. **Step 1 — Create administrator account:** Before any user exists,
+   SinterGuild opens the four-step setup wizard (**1. Admin account** ->
+   **2. Forge connections** -> **3. Machines** -> **4. AI providers**). Create
+   the initial `admin` account with a local username and password (or an
+   optional OIDC/GitHub provider). First-run bootstrap is open until that admin
+   is created unless `FORGE_USERS_BOOTSTRAP_CODE` is configured, after which
+   bootstrap closes permanently.
+2. **Sign-in:** After bootstrap, signed-out users sign in with their username
+   and password (or a configured OIDC/GitHub provider), or choose **Have an
+   invite code?** to redeem a single-use invite. Unknown external accounts
+   without an invite or allowlist match are rejected with a safe
+   closed-registration notice.
 3. **Administrator (`admin`) workspace:** Admins navigate seamlessly across
-   **Repositories** (forge connections and repository selection), **Set up
-   agent clients** (API keys, paired machines, and provider account sign-in
-   such as Codex device auth backed automatically by their `user_id`),
-   **Chats**, and **Users & access** (listing users with linked providers,
-   changing roles with last-admin protection, enabling/disabling accounts,
-   revoking active sessions, creating/copying/revoking single-use invites, and
-   managing allowlist entries).
+   **Chats**, **Setup** (the four-step wizard with **1. Admin account** marked
+   done), and **Users & access** (listing users with sign-in methods, changing
+   roles with last-admin protection, enabling/disabling accounts, revoking
+   active sessions, creating/copying/revoking single-use invites, and managing
+   allowlist entries).
 4. **Member (`member`) workspace:** Members land directly in **Chats** with
-   automatic `user_id`-backed account readiness and account chats. Admin-only
-   management, client setup, machine pairing, and user administration controls
-   are hidden and blocked at the gateway.
+   automatic `user_id`-backed account readiness, on-demand repository search in
+   **New chat**, and account chats. Admin-only management, client setup, machine
+   pairing, and user administration controls are hidden and blocked at the
+   gateway.
 5. **Account & sign out:** Both roles can open **Account** in the session bar
    to inspect their user ID and linked sign-in providers, link an additional
    configured OIDC or GitHub provider, unlink secondary providers, or choose
    **Sign out** (`POST /api/auth/logout`). Session cookies persist across page
-   reloads while keeping `localStorage` limited to non-secret repository
-   selections.
+   reloads without storing repository selections in `localStorage`.
 
 When `SINTERGUILD_USERS_URL` is not set, `/api/auth/status` returns `404` and
 SinterGuild falls back to the manual bearer-token flow below.
@@ -44,24 +44,30 @@ SinterGuild falls back to the manual bearer-token flow below.
 ## Run with Docker Compose (token-only mode)
 
 Follow the [full-stack setup](../../examples/fullstack/README.md#start) and
-open `http://127.0.0.1:8098/`. Sign in with the management operator token,
-add a forge connection, and confirm the repositories. In **Set up agent
-clients**, follow the three-step setup flow: choose an agent client, choose
-**API key** or **Subscription (provider account)**, and complete setup. When
-no Forge subscriber is connected yet, choosing **Subscription (provider
-account)** creates and connects one automatically for this session so provider
-sign-in can start right away. Once a client is ready, enter the chat service
-token. Choose **New chat**, choose the machine, select a ready client and
-billing method, and pick a repository.
+open `http://127.0.0.1:8098/`. Sign in with the management operator token to
+enter the three-step setup wizard:
 
-If you leave setup after adding a connection, sign in again to pick from
-the saved connections. You can add another connection from the picker or
-reload the repository list if it is unavailable or empty.
+1. **Forge connections:** Add one or more forge accounts (GitHub, GitLab, or
+   Forgejo) and click **Next: Machines**.
+2. **Machines:** Add a machine to run agents on—either choose **Add built-in
+   server** (one-click built-in server via `PUT /api/setup/v1/machines/default`,
+   which already has checkout access to all connected forges) or pair an
+   external Docker machine. Click **Next: AI providers** (or **Open client
+   setup** on a machine).
+3. **AI providers:** Pick a ready machine (auto-selected when one machine is
+   ready), select an AI provider, choose **Use API key** or **Use
+   subscription**, and complete setup. When no Forge subscriber is connected
+   yet, choosing **Use subscription** creates and binds one automatically in
+   memory for the rest of setup and chats. Click **Open SinterGuild** to move on
+   to chat sign-in.
 
-The app saves the repository identities in local storage for this origin.
-Later visits start at chat sign-in. Reopen **Set up agent clients** from
-sign-in or chat using the management operator token. The chat token grants
-shared access. The repository selection only supplies choices for new chats.
+Enter the chat service token once to open **Chat workspace**. In-memory tokens
+stay active across **Setup** and **Chats** in the same browser tab, so
+reopening **Setup** and returning to chats requires no extra token entry.
+Start a session from the centered **Start a new chat** composer (or **New chat**
+in the sidebar): choose **Select repository**, pick a machine and ready client,
+optionally type an opening prompt, and start the chat. Light and dark modes
+follow your system preference automatically.
 
 ## Choose a machine and reopen a chat
 
@@ -125,10 +131,15 @@ subscriber proof, including when the subscriber redeemed an invite from chat.
 
 ## Add a machine
 
-1. Sign in as a management operator and open **Set up agent clients** →
-   **Add a machine**. Enter a name, select any forge connections this
-   machine can fetch from, and choose **Generate instructions**. Each
-   connection shows its ID, including connections without a name.
+1. Sign in as a management operator and open **Setup** → **2. Machines**.
+   - **Built-in server:** Choose **Add built-in server** (with an optional
+     display name) to enable the deployment's built-in agent host (`default`).
+     It starts disabled on fresh deployments and can be removed later with
+     **Remove machine**.
+   - **External machine:** Under **Pair an external machine**, enter a name,
+     select any forge connections this machine can fetch from, and choose
+     **Generate instructions**. Each connection shows its ID, including
+     connections without a name.
 2. On the machine, save the copied file as `compose.yaml` in its own
    directory. With Docker Engine, Compose v2 and Bash, run the copied
    commands there. Paste the separate enrollment code at the private
@@ -204,7 +215,7 @@ first to free that port, or choose another local port.
 | `SINTERGUILD_MANAGEMENT_URL` | `http://127.0.0.1:8083` |
 | `SINTERGUILD_CHAT_URL` | `http://127.0.0.1:8097` |
 | `SINTERGUILD_PUBLIC_URL` | HTTPS origin from the request Host, or HTTP on loopback. Set explicitly behind ingress that changes Host. |
-| `SINTERGUILD_USERS_URL` | none (disables browser session auth and `/api/auth/` forwarding) |
+| `SINTERGUILD_USERS_URL` | In `--dev` mode, defaults to `http://127.0.0.1:8100` when `examples/fullstack/.env` is present; otherwise none (legacy token mode). |
 | `SINTERGUILD_USERS_TOKEN` / `SINTERGUILD_USERS_TOKEN_FILE` | none (service bearer for `forge-users` `ResolveSession`) |
 | `SINTERGUILD_USERS_COOKIE_NAME` | `forge_users_session` |
 | `SINTERGUILD_MANAGEMENT_GATEWAY_TOKEN` / `SINTERGUILD_MANAGEMENT_GATEWAY_TOKEN_FILE` | none (dedicated gateway bearer for `forge-tools-management`) |
@@ -242,9 +253,11 @@ The same-origin gateway forwards client credential setup under
 describes each route, the operator bearer and the additional subscriber
 proof for native sign-in and account-backed chat.
 
-Machine creation, listing, retry and revocation use the operator bearer under
-`/api/setup/v1/machines`. Send `name` and optional `connectionIds` to create
-a machine. Both create and `POST /api/setup/v1/machines/{machineId}/retry`
+Machine creation, listing, built-in server activation, retry and revocation use
+the operator bearer under `/api/setup/v1/machines`. Send `PUT /api/setup/v1/machines/default`
+(optional `name`) to enable the built-in server and `DELETE /api/setup/v1/machines/default`
+to remove it. Send `name` and optional `connectionIds` to `POST /api/setup/v1/machines`
+to pair an external machine. Both create and `POST /api/setup/v1/machines/{machineId}/retry`
 return Chat's `machineId`, `enrollmentCode` and `expiresAt` with an
 `instructions` object. It contains `compose` and `commands` strings, a
 `prerequisites` string array, and the public `sinterGuildUrl`. Copy the

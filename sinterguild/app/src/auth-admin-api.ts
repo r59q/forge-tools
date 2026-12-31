@@ -8,7 +8,7 @@ import {
   parseUser,
   stringField,
 } from "./auth-api.js";
-import type { AuthUser, LinkedIdentity, UserRole } from "./auth-api.js";
+import type { AuthUser, LinkedIdentity, UserAuthMethods, UserRole } from "./auth-api.js";
 
 /** Browser session metadata returned by admin session endpoints. */
 export interface UserSession {
@@ -117,11 +117,20 @@ export async function revokeSession(sessionId: string, signal?: AbortSignal): Pr
 
 /** List external identities linked to a specific user. */
 export async function listUserIdentities(userId: string, signal?: AbortSignal): Promise<LinkedIdentity[]> {
+  const methods = await listUserAuthMethods(userId, signal);
+  return methods.identities;
+}
+
+/** List external identities and local password availability for a specific user. */
+export async function listUserAuthMethods(userId: string, signal?: AbortSignal): Promise<UserAuthMethods> {
   const id = assertEntityId(userId, "user ID");
   const response = await authFetch(`/api/auth/admin/users/${id}/identities`, { method: "GET", signal });
-  const data = await response.json() as { identities?: unknown };
+  const data = await response.json() as { identities?: unknown; hasLocalPassword?: unknown };
   if (!Array.isArray(data?.identities)) throw new Error("Invalid identity listing");
-  return data.identities.map(parseIdentity);
+  return {
+    identities: data.identities.map(parseIdentity),
+    hasLocalPassword: data.hasLocalPassword === true,
+  };
 }
 
 /** List all user invites. */

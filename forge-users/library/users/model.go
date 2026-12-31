@@ -21,12 +21,14 @@ var (
 	ErrConflict = errors.New("users: conflict")
 	// ErrIdentityConflict means an external identity is already linked or its issuer conflicts with a stored link.
 	ErrIdentityConflict = errors.New("users: external identity conflict")
-	// ErrLastIdentity means unlinking the requested identity would leave a user with no active external identity.
-	ErrLastIdentity = errors.New("users: cannot unlink last external identity")
+	// ErrLastIdentity means unlinking the requested identity would leave a user with no login method.
+	ErrLastIdentity = errors.New("users: cannot unlink last identity")
 	// ErrLastAdmin means demoting or disabling the user would leave zero active admin accounts.
 	ErrLastAdmin = errors.New("users: cannot demote or disable last active admin")
 	// ErrUserDisabled means the target user account is disabled.
 	ErrUserDisabled = errors.New("users: user disabled")
+	// ErrInvalidCredentials means a local username or password did not match an active credential.
+	ErrInvalidCredentials = errors.New("users: invalid credentials")
 	// ErrInvalidSession means a session token is missing, unknown, expired, revoked, or belongs to a disabled user.
 	ErrInvalidSession = errors.New("users: invalid session")
 	// ErrExpired means a session, invite, or auth flow has passed its expiration time.
@@ -351,4 +353,79 @@ type CompleteAuthResult struct {
 	Session        *IssuedSession
 	Created        bool
 	RedirectTarget string
+}
+
+// LocalBootstrapInput configures first-admin creation with local username and
+// password credentials. BootstrapCode is required only when configured on the store.
+type LocalBootstrapInput struct {
+	Username      string
+	Password      string
+	DisplayName   string
+	Email         string
+	BootstrapCode string
+}
+
+// Format redacts password and bootstrap code secrets when formatted with fmt.
+func (in LocalBootstrapInput) Format(f fmt.State, _ rune) {
+	_, _ = fmt.Fprintf(
+		f,
+		"LocalBootstrapInput{Username:%s Password:%s BootstrapCode:%s}",
+		in.Username, redactedSecret, redactedSecret,
+	)
+}
+
+// LogValue redacts password and bootstrap code secrets when logged with log/slog.
+func (in LocalBootstrapInput) LogValue() slog.Value {
+	return slog.GroupValue(
+		slog.String("username", in.Username),
+		slog.String("password", redactedSecret),
+		slog.String("bootstrap_code", redactedSecret),
+	)
+}
+
+// LocalLoginInput authenticates an existing user with local username and password.
+type LocalLoginInput struct {
+	Username string
+	Password string
+}
+
+// Format redacts the password secret when formatted with fmt.
+func (in LocalLoginInput) Format(f fmt.State, _ rune) {
+	_, _ = fmt.Fprintf(f, "LocalLoginInput{Username:%s Password:%s}", in.Username, redactedSecret)
+}
+
+// LogValue redacts the password secret when logged with log/slog.
+func (in LocalLoginInput) LogValue() slog.Value {
+	return slog.GroupValue(
+		slog.String("username", in.Username),
+		slog.String("password", redactedSecret),
+	)
+}
+
+// LocalRegisterInviteInput creates a new user account with local username and
+// password credentials by redeeming a single-use invite token.
+type LocalRegisterInviteInput struct {
+	InviteToken string
+	Username    string
+	Password    string
+	DisplayName string
+	Email       string
+}
+
+// Format redacts password and invite token secrets when formatted with fmt.
+func (in LocalRegisterInviteInput) Format(f fmt.State, _ rune) {
+	_, _ = fmt.Fprintf(
+		f,
+		"LocalRegisterInviteInput{Username:%s Password:%s InviteToken:%s}",
+		in.Username, redactedSecret, redactedSecret,
+	)
+}
+
+// LogValue redacts password and invite token secrets when logged with log/slog.
+func (in LocalRegisterInviteInput) LogValue() slog.Value {
+	return slog.GroupValue(
+		slog.String("username", in.Username),
+		slog.String("password", redactedSecret),
+		slog.String("invite_token", redactedSecret),
+	)
 }

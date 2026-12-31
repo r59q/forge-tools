@@ -7,8 +7,8 @@ export { billingMethod } from "./credentials.js";
 export type { HTTPOptions } from "./provider.js";
 export type {
   Agent, ChatAddress, ChatClientChoice, ChatMachine, ChatMetadata, ChatNavigation, ChatOptions, ChatProvider, ChatReadiness,
-  CredentialSource, InputAnswer,
-  IslandPosition, MetadataPatch, NewAgent,
+  ClientModelInfo, CredentialSource, InputAnswer,
+  IslandPosition, MachineSpecs, MetadataPatch, NewAgent,
   Repository, SelectedRepository, TranscriptEvent,
 } from "./types.js";
 

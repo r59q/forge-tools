@@ -23,7 +23,7 @@ export function Dialog({ trigger, title, description, children, open, onOpenChan
     <Primitive.Root open={open} onOpenChange={onOpenChange}>
       <Primitive.Trigger asChild>{trigger}</Primitive.Trigger>
       <Primitive.Portal>
-        <div data-slot="dialog-overlay" className="pointer-events-auto fixed inset-0 z-50 bg-overlay" />
+        <div data-slot="dialog-overlay" className="pointer-events-auto fixed inset-0 z-50 bg-overlay backdrop-blur-[2px]" />
         <Primitive.Content
           data-slot="dialog-content"
           onCloseAutoFocus={event => {
@@ -35,7 +35,7 @@ export function Dialog({ trigger, title, description, children, open, onOpenChan
           }}
           className="sg-ui fixed top-1/2 left-1/2 z-50 grid max-h-[calc(100dvh-2rem)] w-[calc(100%-2rem)] max-w-lg
             -translate-x-1/2 -translate-y-1/2 gap-4 overflow-auto rounded-panel border border-border
-            bg-card p-4 text-foreground shadow-lg wrap-anywhere sm:p-6"
+            bg-card p-5 text-foreground shadow-xl wrap-anywhere sm:p-6"
         >
           <header className="grid gap-1">
             <Primitive.Title className="sg-ui text-lg font-semibold">{title}</Primitive.Title>

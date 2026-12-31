@@ -265,6 +265,173 @@ func (x *ListMachinesResponse) GetMachines() []*Machine {
 	return nil
 }
 
+// EnableDefaultMachineRequest names the deployment's built-in server.
+type EnableDefaultMachineRequest struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	Name          string                 `protobuf:"bytes,1,opt,name=name,proto3" json:"name,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *EnableDefaultMachineRequest) Reset() {
+	*x = EnableDefaultMachineRequest{}
+	mi := &file_forge_chat_v1_machines_proto_msgTypes[5]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *EnableDefaultMachineRequest) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*EnableDefaultMachineRequest) ProtoMessage() {}
+
+func (x *EnableDefaultMachineRequest) ProtoReflect() protoreflect.Message {
+	mi := &file_forge_chat_v1_machines_proto_msgTypes[5]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use EnableDefaultMachineRequest.ProtoReflect.Descriptor instead.
+func (*EnableDefaultMachineRequest) Descriptor() ([]byte, []int) {
+	return file_forge_chat_v1_machines_proto_rawDescGZIP(), []int{5}
+}
+
+func (x *EnableDefaultMachineRequest) GetName() string {
+	if x != nil {
+		return x.Name
+	}
+	return ""
+}
+
+// EnableDefaultMachineResponse returns the enabled built-in machine entry.
+type EnableDefaultMachineResponse struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	Machine       *Machine               `protobuf:"bytes,1,opt,name=machine,proto3" json:"machine,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *EnableDefaultMachineResponse) Reset() {
+	*x = EnableDefaultMachineResponse{}
+	mi := &file_forge_chat_v1_machines_proto_msgTypes[6]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *EnableDefaultMachineResponse) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*EnableDefaultMachineResponse) ProtoMessage() {}
+
+func (x *EnableDefaultMachineResponse) ProtoReflect() protoreflect.Message {
+	mi := &file_forge_chat_v1_machines_proto_msgTypes[6]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use EnableDefaultMachineResponse.ProtoReflect.Descriptor instead.
+func (*EnableDefaultMachineResponse) Descriptor() ([]byte, []int) {
+	return file_forge_chat_v1_machines_proto_rawDescGZIP(), []int{6}
+}
+
+func (x *EnableDefaultMachineResponse) GetMachine() *Machine {
+	if x != nil {
+		return x.Machine
+	}
+	return nil
+}
+
+// MachineSpecs describes hardware resources observed on a machine.
+type MachineSpecs struct {
+	state             protoimpl.MessageState `protogen:"open.v1"`
+	CpuCores          int32                  `protobuf:"varint,1,opt,name=cpu_cores,json=cpuCores,proto3" json:"cpu_cores,omitempty"`
+	RamBytes          int64                  `protobuf:"varint,2,opt,name=ram_bytes,json=ramBytes,proto3" json:"ram_bytes,omitempty"`
+	RamAvailableBytes int64                  `protobuf:"varint,3,opt,name=ram_available_bytes,json=ramAvailableBytes,proto3" json:"ram_available_bytes,omitempty"`
+	GpuAvailable      bool                   `protobuf:"varint,4,opt,name=gpu_available,json=gpuAvailable,proto3" json:"gpu_available,omitempty"`
+	GpuName           string                 `protobuf:"bytes,5,opt,name=gpu_name,json=gpuName,proto3" json:"gpu_name,omitempty"`
+	unknownFields     protoimpl.UnknownFields
+	sizeCache         protoimpl.SizeCache
+}
+
+func (x *MachineSpecs) Reset() {
+	*x = MachineSpecs{}
+	mi := &file_forge_chat_v1_machines_proto_msgTypes[7]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *MachineSpecs) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*MachineSpecs) ProtoMessage() {}
+
+func (x *MachineSpecs) ProtoReflect() protoreflect.Message {
+	mi := &file_forge_chat_v1_machines_proto_msgTypes[7]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use MachineSpecs.ProtoReflect.Descriptor instead.
+func (*MachineSpecs) Descriptor() ([]byte, []int) {
+	return file_forge_chat_v1_machines_proto_rawDescGZIP(), []int{7}
+}
+
+func (x *MachineSpecs) GetCpuCores() int32 {
+	if x != nil {
+		return x.CpuCores
+	}
+	return 0
+}
+
+func (x *MachineSpecs) GetRamBytes() int64 {
+	if x != nil {
+		return x.RamBytes
+	}
+	return 0
+}
+
+func (x *MachineSpecs) GetRamAvailableBytes() int64 {
+	if x != nil {
+		return x.RamAvailableBytes
+	}
+	return 0
+}
+
+func (x *MachineSpecs) GetGpuAvailable() bool {
+	if x != nil {
+		return x.GpuAvailable
+	}
+	return false
+}
+
+func (x *MachineSpecs) GetGpuName() string {
+	if x != nil {
+		return x.GpuName
+	}
+	return ""
+}
+
 // Machine describes a stable identity. State is waiting, expired, offline,
 // connected or revoked for enrolled workers, or configured for the fixed upstream.
 type Machine struct {
@@ -275,13 +442,15 @@ type Machine struct {
 	// Connection IDs approved for fetch-only checkout access on this machine.
 	// Empty for the configured upstream or a paired machine without checkout access.
 	ConnectionIds []string `protobuf:"bytes,4,rep,name=connection_ids,json=connectionIds,proto3" json:"connection_ids,omitempty"`
+	// Hardware resources observed when the machine is reachable.
+	Specs         *MachineSpecs `protobuf:"bytes,5,opt,name=specs,proto3" json:"specs,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
 
 func (x *Machine) Reset() {
 	*x = Machine{}
-	mi := &file_forge_chat_v1_machines_proto_msgTypes[5]
+	mi := &file_forge_chat_v1_machines_proto_msgTypes[8]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -293,7 +462,7 @@ func (x *Machine) String() string {
 func (*Machine) ProtoMessage() {}
 
 func (x *Machine) ProtoReflect() protoreflect.Message {
-	mi := &file_forge_chat_v1_machines_proto_msgTypes[5]
+	mi := &file_forge_chat_v1_machines_proto_msgTypes[8]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -306,7 +475,7 @@ func (x *Machine) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use Machine.ProtoReflect.Descriptor instead.
 func (*Machine) Descriptor() ([]byte, []int) {
-	return file_forge_chat_v1_machines_proto_rawDescGZIP(), []int{5}
+	return file_forge_chat_v1_machines_proto_rawDescGZIP(), []int{8}
 }
 
 func (x *Machine) GetMachineId() string {
@@ -337,6 +506,13 @@ func (x *Machine) GetConnectionIds() []string {
 	return nil
 }
 
+func (x *Machine) GetSpecs() *MachineSpecs {
+	if x != nil {
+		return x.Specs
+	}
+	return nil
+}
+
 // RetryMachineEnrollmentRequest identifies a waiting, expired or offline machine.
 type RetryMachineEnrollmentRequest struct {
 	state         protoimpl.MessageState `protogen:"open.v1"`
@@ -347,7 +523,7 @@ type RetryMachineEnrollmentRequest struct {
 
 func (x *RetryMachineEnrollmentRequest) Reset() {
 	*x = RetryMachineEnrollmentRequest{}
-	mi := &file_forge_chat_v1_machines_proto_msgTypes[6]
+	mi := &file_forge_chat_v1_machines_proto_msgTypes[9]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -359,7 +535,7 @@ func (x *RetryMachineEnrollmentRequest) String() string {
 func (*RetryMachineEnrollmentRequest) ProtoMessage() {}
 
 func (x *RetryMachineEnrollmentRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_forge_chat_v1_machines_proto_msgTypes[6]
+	mi := &file_forge_chat_v1_machines_proto_msgTypes[9]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -372,7 +548,7 @@ func (x *RetryMachineEnrollmentRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use RetryMachineEnrollmentRequest.ProtoReflect.Descriptor instead.
 func (*RetryMachineEnrollmentRequest) Descriptor() ([]byte, []int) {
-	return file_forge_chat_v1_machines_proto_rawDescGZIP(), []int{6}
+	return file_forge_chat_v1_machines_proto_rawDescGZIP(), []int{9}
 }
 
 func (x *RetryMachineEnrollmentRequest) GetMachineId() string {
@@ -392,7 +568,7 @@ type RetryMachineEnrollmentResponse struct {
 
 func (x *RetryMachineEnrollmentResponse) Reset() {
 	*x = RetryMachineEnrollmentResponse{}
-	mi := &file_forge_chat_v1_machines_proto_msgTypes[7]
+	mi := &file_forge_chat_v1_machines_proto_msgTypes[10]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -404,7 +580,7 @@ func (x *RetryMachineEnrollmentResponse) String() string {
 func (*RetryMachineEnrollmentResponse) ProtoMessage() {}
 
 func (x *RetryMachineEnrollmentResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_forge_chat_v1_machines_proto_msgTypes[7]
+	mi := &file_forge_chat_v1_machines_proto_msgTypes[10]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -417,7 +593,7 @@ func (x *RetryMachineEnrollmentResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use RetryMachineEnrollmentResponse.ProtoReflect.Descriptor instead.
 func (*RetryMachineEnrollmentResponse) Descriptor() ([]byte, []int) {
-	return file_forge_chat_v1_machines_proto_rawDescGZIP(), []int{7}
+	return file_forge_chat_v1_machines_proto_rawDescGZIP(), []int{10}
 }
 
 func (x *RetryMachineEnrollmentResponse) GetEnrollment() *MachineEnrollment {
@@ -437,7 +613,7 @@ type RevokeMachineRequest struct {
 
 func (x *RevokeMachineRequest) Reset() {
 	*x = RevokeMachineRequest{}
-	mi := &file_forge_chat_v1_machines_proto_msgTypes[8]
+	mi := &file_forge_chat_v1_machines_proto_msgTypes[11]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -449,7 +625,7 @@ func (x *RevokeMachineRequest) String() string {
 func (*RevokeMachineRequest) ProtoMessage() {}
 
 func (x *RevokeMachineRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_forge_chat_v1_machines_proto_msgTypes[8]
+	mi := &file_forge_chat_v1_machines_proto_msgTypes[11]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -462,7 +638,7 @@ func (x *RevokeMachineRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use RevokeMachineRequest.ProtoReflect.Descriptor instead.
 func (*RevokeMachineRequest) Descriptor() ([]byte, []int) {
-	return file_forge_chat_v1_machines_proto_rawDescGZIP(), []int{8}
+	return file_forge_chat_v1_machines_proto_rawDescGZIP(), []int{11}
 }
 
 func (x *RevokeMachineRequest) GetMachineId() string {
@@ -481,7 +657,7 @@ type RevokeMachineResponse struct {
 
 func (x *RevokeMachineResponse) Reset() {
 	*x = RevokeMachineResponse{}
-	mi := &file_forge_chat_v1_machines_proto_msgTypes[9]
+	mi := &file_forge_chat_v1_machines_proto_msgTypes[12]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -493,7 +669,7 @@ func (x *RevokeMachineResponse) String() string {
 func (*RevokeMachineResponse) ProtoMessage() {}
 
 func (x *RevokeMachineResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_forge_chat_v1_machines_proto_msgTypes[9]
+	mi := &file_forge_chat_v1_machines_proto_msgTypes[12]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -506,7 +682,7 @@ func (x *RevokeMachineResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use RevokeMachineResponse.ProtoReflect.Descriptor instead.
 func (*RevokeMachineResponse) Descriptor() ([]byte, []int) {
-	return file_forge_chat_v1_machines_proto_rawDescGZIP(), []int{9}
+	return file_forge_chat_v1_machines_proto_rawDescGZIP(), []int{12}
 }
 
 // ExchangeMachineEnrollmentRequest proves possession of a one-time code.
@@ -521,7 +697,7 @@ type ExchangeMachineEnrollmentRequest struct {
 
 func (x *ExchangeMachineEnrollmentRequest) Reset() {
 	*x = ExchangeMachineEnrollmentRequest{}
-	mi := &file_forge_chat_v1_machines_proto_msgTypes[10]
+	mi := &file_forge_chat_v1_machines_proto_msgTypes[13]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -533,7 +709,7 @@ func (x *ExchangeMachineEnrollmentRequest) String() string {
 func (*ExchangeMachineEnrollmentRequest) ProtoMessage() {}
 
 func (x *ExchangeMachineEnrollmentRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_forge_chat_v1_machines_proto_msgTypes[10]
+	mi := &file_forge_chat_v1_machines_proto_msgTypes[13]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -546,7 +722,7 @@ func (x *ExchangeMachineEnrollmentRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ExchangeMachineEnrollmentRequest.ProtoReflect.Descriptor instead.
 func (*ExchangeMachineEnrollmentRequest) Descriptor() ([]byte, []int) {
-	return file_forge_chat_v1_machines_proto_rawDescGZIP(), []int{10}
+	return file_forge_chat_v1_machines_proto_rawDescGZIP(), []int{13}
 }
 
 func (x *ExchangeMachineEnrollmentRequest) GetEnrollmentCode() string {
@@ -577,7 +753,7 @@ type ExchangeMachineEnrollmentResponse struct {
 
 func (x *ExchangeMachineEnrollmentResponse) Reset() {
 	*x = ExchangeMachineEnrollmentResponse{}
-	mi := &file_forge_chat_v1_machines_proto_msgTypes[11]
+	mi := &file_forge_chat_v1_machines_proto_msgTypes[14]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -589,7 +765,7 @@ func (x *ExchangeMachineEnrollmentResponse) String() string {
 func (*ExchangeMachineEnrollmentResponse) ProtoMessage() {}
 
 func (x *ExchangeMachineEnrollmentResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_forge_chat_v1_machines_proto_msgTypes[11]
+	mi := &file_forge_chat_v1_machines_proto_msgTypes[14]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -602,7 +778,7 @@ func (x *ExchangeMachineEnrollmentResponse) ProtoReflect() protoreflect.Message 
 
 // Deprecated: Use ExchangeMachineEnrollmentResponse.ProtoReflect.Descriptor instead.
 func (*ExchangeMachineEnrollmentResponse) Descriptor() ([]byte, []int) {
-	return file_forge_chat_v1_machines_proto_rawDescGZIP(), []int{11}
+	return file_forge_chat_v1_machines_proto_rawDescGZIP(), []int{14}
 }
 
 func (x *ExchangeMachineEnrollmentResponse) GetMachineId() string {
@@ -642,7 +818,7 @@ type ListChatMachinesRequest struct {
 
 func (x *ListChatMachinesRequest) Reset() {
 	*x = ListChatMachinesRequest{}
-	mi := &file_forge_chat_v1_machines_proto_msgTypes[12]
+	mi := &file_forge_chat_v1_machines_proto_msgTypes[15]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -654,7 +830,7 @@ func (x *ListChatMachinesRequest) String() string {
 func (*ListChatMachinesRequest) ProtoMessage() {}
 
 func (x *ListChatMachinesRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_forge_chat_v1_machines_proto_msgTypes[12]
+	mi := &file_forge_chat_v1_machines_proto_msgTypes[15]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -667,7 +843,7 @@ func (x *ListChatMachinesRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ListChatMachinesRequest.ProtoReflect.Descriptor instead.
 func (*ListChatMachinesRequest) Descriptor() ([]byte, []int) {
-	return file_forge_chat_v1_machines_proto_rawDescGZIP(), []int{12}
+	return file_forge_chat_v1_machines_proto_rawDescGZIP(), []int{15}
 }
 
 // ListChatMachinesResponse includes the configured upstream and enrolled chat targets.
@@ -680,7 +856,7 @@ type ListChatMachinesResponse struct {
 
 func (x *ListChatMachinesResponse) Reset() {
 	*x = ListChatMachinesResponse{}
-	mi := &file_forge_chat_v1_machines_proto_msgTypes[13]
+	mi := &file_forge_chat_v1_machines_proto_msgTypes[16]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -692,7 +868,7 @@ func (x *ListChatMachinesResponse) String() string {
 func (*ListChatMachinesResponse) ProtoMessage() {}
 
 func (x *ListChatMachinesResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_forge_chat_v1_machines_proto_msgTypes[13]
+	mi := &file_forge_chat_v1_machines_proto_msgTypes[16]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -705,7 +881,7 @@ func (x *ListChatMachinesResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ListChatMachinesResponse.ProtoReflect.Descriptor instead.
 func (*ListChatMachinesResponse) Descriptor() ([]byte, []int) {
-	return file_forge_chat_v1_machines_proto_rawDescGZIP(), []int{13}
+	return file_forge_chat_v1_machines_proto_rawDescGZIP(), []int{16}
 }
 
 func (x *ListChatMachinesResponse) GetMachines() []*Machine {
@@ -735,13 +911,24 @@ const file_forge_chat_v1_machines_proto_rawDesc = "" +
 	"expires_at\x18\x03 \x01(\v2\x1a.google.protobuf.TimestampR\texpiresAt\"\x15\n" +
 	"\x13ListMachinesRequest\"J\n" +
 	"\x14ListMachinesResponse\x122\n" +
-	"\bmachines\x18\x01 \x03(\v2\x16.forge.chat.v1.MachineR\bmachines\"y\n" +
+	"\bmachines\x18\x01 \x03(\v2\x16.forge.chat.v1.MachineR\bmachines\"1\n" +
+	"\x1bEnableDefaultMachineRequest\x12\x12\n" +
+	"\x04name\x18\x01 \x01(\tR\x04name\"P\n" +
+	"\x1cEnableDefaultMachineResponse\x120\n" +
+	"\amachine\x18\x01 \x01(\v2\x16.forge.chat.v1.MachineR\amachine\"\xb8\x01\n" +
+	"\fMachineSpecs\x12\x1b\n" +
+	"\tcpu_cores\x18\x01 \x01(\x05R\bcpuCores\x12\x1b\n" +
+	"\tram_bytes\x18\x02 \x01(\x03R\bramBytes\x12.\n" +
+	"\x13ram_available_bytes\x18\x03 \x01(\x03R\x11ramAvailableBytes\x12#\n" +
+	"\rgpu_available\x18\x04 \x01(\bR\fgpuAvailable\x12\x19\n" +
+	"\bgpu_name\x18\x05 \x01(\tR\agpuName\"\xac\x01\n" +
 	"\aMachine\x12\x1d\n" +
 	"\n" +
 	"machine_id\x18\x01 \x01(\tR\tmachineId\x12\x12\n" +
 	"\x04name\x18\x02 \x01(\tR\x04name\x12\x14\n" +
 	"\x05state\x18\x03 \x01(\tR\x05state\x12%\n" +
-	"\x0econnection_ids\x18\x04 \x03(\tR\rconnectionIds\">\n" +
+	"\x0econnection_ids\x18\x04 \x03(\tR\rconnectionIds\x121\n" +
+	"\x05specs\x18\x05 \x01(\v2\x1b.forge.chat.v1.MachineSpecsR\x05specs\">\n" +
 	"\x1dRetryMachineEnrollmentRequest\x12\x1d\n" +
 	"\n" +
 	"machine_id\x18\x01 \x01(\tR\tmachineId\"b\n" +
@@ -765,12 +952,13 @@ const file_forge_chat_v1_machines_proto_rawDesc = "" +
 	"\x0echeckout_token\x18\x04 \x01(\tR\rcheckoutToken\"\x19\n" +
 	"\x17ListChatMachinesRequest\"N\n" +
 	"\x18ListChatMachinesResponse\x122\n" +
-	"\bmachines\x18\x01 \x03(\v2\x16.forge.chat.v1.MachineR\bmachines2\xda\x06\n" +
+	"\bmachines\x18\x01 \x03(\v2\x16.forge.chat.v1.MachineR\bmachines2\xf6\a\n" +
 	"\x0eMachineService\x12~\n" +
 	"\x10ListChatMachines\x12&.forge.chat.v1.ListChatMachinesRequest\x1a'.forge.chat.v1.ListChatMachinesResponse\"\x19\x82\xd3\xe4\x93\x02\x13\x12\x11/v1/chat-machines\x12\x7f\n" +
 	"\rCreateMachine\x12#.forge.chat.v1.CreateMachineRequest\x1a$.forge.chat.v1.CreateMachineResponse\"#\x82\xd3\xe4\x93\x02\x1d:\x01*b\n" +
 	"enrollment\"\f/v1/machines\x12m\n" +
-	"\fListMachines\x12\".forge.chat.v1.ListMachinesRequest\x1a#.forge.chat.v1.ListMachinesResponse\"\x14\x82\xd3\xe4\x93\x02\x0e\x12\f/v1/machines\x12\xaa\x01\n" +
+	"\fListMachines\x12\".forge.chat.v1.ListMachinesRequest\x1a#.forge.chat.v1.ListMachinesResponse\"\x14\x82\xd3\xe4\x93\x02\x0e\x12\f/v1/machines\x12\x99\x01\n" +
+	"\x14EnableDefaultMachine\x12*.forge.chat.v1.EnableDefaultMachineRequest\x1a+.forge.chat.v1.EnableDefaultMachineResponse\"(\x82\xd3\xe4\x93\x02\":\x01*b\amachine\x1a\x14/v1/machines/default\x12\xaa\x01\n" +
 	"\x16RetryMachineEnrollment\x12,.forge.chat.v1.RetryMachineEnrollmentRequest\x1a-.forge.chat.v1.RetryMachineEnrollmentResponse\"3\x82\xd3\xe4\x93\x02-b\n" +
 	"enrollment\"\x1f/v1/machines/{machine_id}/retry\x12}\n" +
 	"\rRevokeMachine\x12#.forge.chat.v1.RevokeMachineRequest\x1a$.forge.chat.v1.RevokeMachineResponse\"!\x82\xd3\xe4\x93\x02\x1b*\x19/v1/machines/{machine_id}\x12\xab\x01\n" +
@@ -788,47 +976,54 @@ func file_forge_chat_v1_machines_proto_rawDescGZIP() []byte {
 	return file_forge_chat_v1_machines_proto_rawDescData
 }
 
-var file_forge_chat_v1_machines_proto_msgTypes = make([]protoimpl.MessageInfo, 14)
+var file_forge_chat_v1_machines_proto_msgTypes = make([]protoimpl.MessageInfo, 17)
 var file_forge_chat_v1_machines_proto_goTypes = []any{
 	(*CreateMachineRequest)(nil),              // 0: forge.chat.v1.CreateMachineRequest
 	(*CreateMachineResponse)(nil),             // 1: forge.chat.v1.CreateMachineResponse
 	(*MachineEnrollment)(nil),                 // 2: forge.chat.v1.MachineEnrollment
 	(*ListMachinesRequest)(nil),               // 3: forge.chat.v1.ListMachinesRequest
 	(*ListMachinesResponse)(nil),              // 4: forge.chat.v1.ListMachinesResponse
-	(*Machine)(nil),                           // 5: forge.chat.v1.Machine
-	(*RetryMachineEnrollmentRequest)(nil),     // 6: forge.chat.v1.RetryMachineEnrollmentRequest
-	(*RetryMachineEnrollmentResponse)(nil),    // 7: forge.chat.v1.RetryMachineEnrollmentResponse
-	(*RevokeMachineRequest)(nil),              // 8: forge.chat.v1.RevokeMachineRequest
-	(*RevokeMachineResponse)(nil),             // 9: forge.chat.v1.RevokeMachineResponse
-	(*ExchangeMachineEnrollmentRequest)(nil),  // 10: forge.chat.v1.ExchangeMachineEnrollmentRequest
-	(*ExchangeMachineEnrollmentResponse)(nil), // 11: forge.chat.v1.ExchangeMachineEnrollmentResponse
-	(*ListChatMachinesRequest)(nil),           // 12: forge.chat.v1.ListChatMachinesRequest
-	(*ListChatMachinesResponse)(nil),          // 13: forge.chat.v1.ListChatMachinesResponse
-	(*timestamppb.Timestamp)(nil),             // 14: google.protobuf.Timestamp
+	(*EnableDefaultMachineRequest)(nil),       // 5: forge.chat.v1.EnableDefaultMachineRequest
+	(*EnableDefaultMachineResponse)(nil),      // 6: forge.chat.v1.EnableDefaultMachineResponse
+	(*MachineSpecs)(nil),                      // 7: forge.chat.v1.MachineSpecs
+	(*Machine)(nil),                           // 8: forge.chat.v1.Machine
+	(*RetryMachineEnrollmentRequest)(nil),     // 9: forge.chat.v1.RetryMachineEnrollmentRequest
+	(*RetryMachineEnrollmentResponse)(nil),    // 10: forge.chat.v1.RetryMachineEnrollmentResponse
+	(*RevokeMachineRequest)(nil),              // 11: forge.chat.v1.RevokeMachineRequest
+	(*RevokeMachineResponse)(nil),             // 12: forge.chat.v1.RevokeMachineResponse
+	(*ExchangeMachineEnrollmentRequest)(nil),  // 13: forge.chat.v1.ExchangeMachineEnrollmentRequest
+	(*ExchangeMachineEnrollmentResponse)(nil), // 14: forge.chat.v1.ExchangeMachineEnrollmentResponse
+	(*ListChatMachinesRequest)(nil),           // 15: forge.chat.v1.ListChatMachinesRequest
+	(*ListChatMachinesResponse)(nil),          // 16: forge.chat.v1.ListChatMachinesResponse
+	(*timestamppb.Timestamp)(nil),             // 17: google.protobuf.Timestamp
 }
 var file_forge_chat_v1_machines_proto_depIdxs = []int32{
 	2,  // 0: forge.chat.v1.CreateMachineResponse.enrollment:type_name -> forge.chat.v1.MachineEnrollment
-	14, // 1: forge.chat.v1.MachineEnrollment.expires_at:type_name -> google.protobuf.Timestamp
-	5,  // 2: forge.chat.v1.ListMachinesResponse.machines:type_name -> forge.chat.v1.Machine
-	2,  // 3: forge.chat.v1.RetryMachineEnrollmentResponse.enrollment:type_name -> forge.chat.v1.MachineEnrollment
-	5,  // 4: forge.chat.v1.ListChatMachinesResponse.machines:type_name -> forge.chat.v1.Machine
-	12, // 5: forge.chat.v1.MachineService.ListChatMachines:input_type -> forge.chat.v1.ListChatMachinesRequest
-	0,  // 6: forge.chat.v1.MachineService.CreateMachine:input_type -> forge.chat.v1.CreateMachineRequest
-	3,  // 7: forge.chat.v1.MachineService.ListMachines:input_type -> forge.chat.v1.ListMachinesRequest
-	6,  // 8: forge.chat.v1.MachineService.RetryMachineEnrollment:input_type -> forge.chat.v1.RetryMachineEnrollmentRequest
-	8,  // 9: forge.chat.v1.MachineService.RevokeMachine:input_type -> forge.chat.v1.RevokeMachineRequest
-	10, // 10: forge.chat.v1.MachineService.ExchangeMachineEnrollment:input_type -> forge.chat.v1.ExchangeMachineEnrollmentRequest
-	13, // 11: forge.chat.v1.MachineService.ListChatMachines:output_type -> forge.chat.v1.ListChatMachinesResponse
-	1,  // 12: forge.chat.v1.MachineService.CreateMachine:output_type -> forge.chat.v1.CreateMachineResponse
-	4,  // 13: forge.chat.v1.MachineService.ListMachines:output_type -> forge.chat.v1.ListMachinesResponse
-	7,  // 14: forge.chat.v1.MachineService.RetryMachineEnrollment:output_type -> forge.chat.v1.RetryMachineEnrollmentResponse
-	9,  // 15: forge.chat.v1.MachineService.RevokeMachine:output_type -> forge.chat.v1.RevokeMachineResponse
-	11, // 16: forge.chat.v1.MachineService.ExchangeMachineEnrollment:output_type -> forge.chat.v1.ExchangeMachineEnrollmentResponse
-	11, // [11:17] is the sub-list for method output_type
-	5,  // [5:11] is the sub-list for method input_type
-	5,  // [5:5] is the sub-list for extension type_name
-	5,  // [5:5] is the sub-list for extension extendee
-	0,  // [0:5] is the sub-list for field type_name
+	17, // 1: forge.chat.v1.MachineEnrollment.expires_at:type_name -> google.protobuf.Timestamp
+	8,  // 2: forge.chat.v1.ListMachinesResponse.machines:type_name -> forge.chat.v1.Machine
+	8,  // 3: forge.chat.v1.EnableDefaultMachineResponse.machine:type_name -> forge.chat.v1.Machine
+	7,  // 4: forge.chat.v1.Machine.specs:type_name -> forge.chat.v1.MachineSpecs
+	2,  // 5: forge.chat.v1.RetryMachineEnrollmentResponse.enrollment:type_name -> forge.chat.v1.MachineEnrollment
+	8,  // 6: forge.chat.v1.ListChatMachinesResponse.machines:type_name -> forge.chat.v1.Machine
+	15, // 7: forge.chat.v1.MachineService.ListChatMachines:input_type -> forge.chat.v1.ListChatMachinesRequest
+	0,  // 8: forge.chat.v1.MachineService.CreateMachine:input_type -> forge.chat.v1.CreateMachineRequest
+	3,  // 9: forge.chat.v1.MachineService.ListMachines:input_type -> forge.chat.v1.ListMachinesRequest
+	5,  // 10: forge.chat.v1.MachineService.EnableDefaultMachine:input_type -> forge.chat.v1.EnableDefaultMachineRequest
+	9,  // 11: forge.chat.v1.MachineService.RetryMachineEnrollment:input_type -> forge.chat.v1.RetryMachineEnrollmentRequest
+	11, // 12: forge.chat.v1.MachineService.RevokeMachine:input_type -> forge.chat.v1.RevokeMachineRequest
+	13, // 13: forge.chat.v1.MachineService.ExchangeMachineEnrollment:input_type -> forge.chat.v1.ExchangeMachineEnrollmentRequest
+	16, // 14: forge.chat.v1.MachineService.ListChatMachines:output_type -> forge.chat.v1.ListChatMachinesResponse
+	1,  // 15: forge.chat.v1.MachineService.CreateMachine:output_type -> forge.chat.v1.CreateMachineResponse
+	4,  // 16: forge.chat.v1.MachineService.ListMachines:output_type -> forge.chat.v1.ListMachinesResponse
+	6,  // 17: forge.chat.v1.MachineService.EnableDefaultMachine:output_type -> forge.chat.v1.EnableDefaultMachineResponse
+	10, // 18: forge.chat.v1.MachineService.RetryMachineEnrollment:output_type -> forge.chat.v1.RetryMachineEnrollmentResponse
+	12, // 19: forge.chat.v1.MachineService.RevokeMachine:output_type -> forge.chat.v1.RevokeMachineResponse
+	14, // 20: forge.chat.v1.MachineService.ExchangeMachineEnrollment:output_type -> forge.chat.v1.ExchangeMachineEnrollmentResponse
+	14, // [14:21] is the sub-list for method output_type
+	7,  // [7:14] is the sub-list for method input_type
+	7,  // [7:7] is the sub-list for extension type_name
+	7,  // [7:7] is the sub-list for extension extendee
+	0,  // [0:7] is the sub-list for field type_name
 }
 
 func init() { file_forge_chat_v1_machines_proto_init() }
@@ -842,7 +1037,7 @@ func file_forge_chat_v1_machines_proto_init() {
 			GoPackagePath: reflect.TypeOf(x{}).PkgPath(),
 			RawDescriptor: unsafe.Slice(unsafe.StringData(file_forge_chat_v1_machines_proto_rawDesc), len(file_forge_chat_v1_machines_proto_rawDesc)),
 			NumEnums:      0,
-			NumMessages:   14,
+			NumMessages:   17,
 			NumExtensions: 0,
 			NumServices:   1,
 		},

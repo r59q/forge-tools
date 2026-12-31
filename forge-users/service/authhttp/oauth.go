@@ -27,11 +27,18 @@ func (h *Handler) handleStatus(w http.ResponseWriter, r *http.Request) {
 		writeStoreError(w, err)
 		return
 	}
+	codeRequired, err := h.store.BootstrapCodeRequired(r.Context())
+	if err != nil {
+		writeStoreError(w, err)
+		return
+	}
 
 	resp := statusJSON{
-		Authenticated:     false,
-		BootstrapRequired: required,
-		Providers:         toProvidersJSON(h.store.Providers()),
+		Authenticated:         false,
+		BootstrapRequired:     required,
+		BootstrapCodeRequired: codeRequired,
+		LocalAuthEnabled:      true,
+		Providers:             toProvidersJSON(h.store.Providers()),
 	}
 
 	if cookie, err := r.Cookie(h.cookieName); err == nil && cookie.Value != "" {
@@ -187,11 +194,12 @@ func (h *Handler) buildStartAuthInput(
 
 func (h *Handler) resolveLoginIntent(r *http.Request, req loginStartRequest) (users.FlowIntent, string, int, string) {
 	hasBootstrap := req.BootstrapCode != ""
+	wantBootstrap := hasBootstrap || req.Intent == string(users.FlowIntentBootstrap)
 	hasInvite := req.InviteCode != ""
 	wantLink := req.Link || req.Intent == string(users.FlowIntentLink)
 
 	count := 0
-	if hasBootstrap {
+	if wantBootstrap {
 		count++
 	}
 	if hasInvite {
@@ -205,7 +213,7 @@ func (h *Handler) resolveLoginIntent(r *http.Request, req loginStartRequest) (us
 	}
 
 	switch {
-	case hasBootstrap:
+	case wantBootstrap:
 		if req.Intent != "" && req.Intent != string(users.FlowIntentBootstrap) {
 			return "", "", http.StatusBadRequest, "conflicting_intent"
 		}
@@ -285,7 +293,7 @@ func parseFormLogin(values url.Values) loginStartRequest {
 }
 
 func hasSecretQueryParam(q url.Values) bool {
-	for _, key := range []string{"bootstrapCode", "bootstrap_code", "inviteCode", "invite_code", "token"} {
+	for _, key := range []string{"bootstrapCode", "bootstrap_code", "inviteCode", "invite_code", "password", "token"} {
 		if q.Has(key) {
 			return true
 		}

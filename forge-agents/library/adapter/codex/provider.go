@@ -23,12 +23,13 @@ const (
 
 // Provider verifies keys and manages Codex's native account login.
 type Provider struct {
-	lifetime context.Context //nolint:containedctx // device flows outlive requests and end with the service.
-	stop     context.CancelFunc
-	devices  sync.WaitGroup
-	path     string
-	env      []string
-	keyCheck *http.Client
+	lifetime    context.Context //nolint:containedctx // device flows outlive requests and end with the service.
+	stop        context.CancelFunc
+	devices     sync.WaitGroup
+	path        string
+	resolvePath func() string
+	env         []string
+	keyCheck    *http.Client
 
 	mu    sync.Mutex
 	flows map[string]*deviceFlow
@@ -134,9 +135,29 @@ func accountArgs() []string {
 	return []string{configFlag, `forced_login_method="chatgpt"`, configFlag, `cli_auth_credentials_store="file"`}
 }
 
+// WithPathResolver overrides the binary path dynamically when the CLI is updated at runtime.
+func (p *Provider) WithPathResolver(fn func() string) *Provider {
+	if p != nil {
+		p.resolvePath = fn
+	}
+	return p
+}
+
+func (p *Provider) binary() string {
+	if p == nil {
+		return ""
+	}
+	if p.resolvePath != nil {
+		if resolved := p.resolvePath(); resolved != "" {
+			return resolved
+		}
+	}
+	return p.path
+}
+
 func (p *Provider) command(home string, args []string) executor.Command {
 	env := append(slices.Clone(p.env), "HOME="+home, "CODEX_HOME="+home, "LANG=C", "LC_ALL=C", "RUST_LOG=off")
-	return executor.Command{Path: p.path, Dir: home, Env: env, Args: args}
+	return executor.Command{Path: p.binary(), Dir: home, Env: env, Args: args}
 }
 
 func (p *Provider) capture(ctx context.Context, home string, args ...string) (executor.Exit, []byte, error) {

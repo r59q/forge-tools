@@ -235,17 +235,11 @@ func TestEndToEndOIDCAndGitHubBootstrapLoginRenameAndLink(t *testing.T) {
 		Now:       clock.Now,
 	})
 
-	bootstrapCode, ok := store.TakeBootstrapCode()
-	if !ok {
-		t.Fatal("expected generated bootstrap code")
-	}
-
-	// 1. Claim first-admin bootstrap through real OIDC provider.
+	// 1. Claim first-admin bootstrap through real OIDC provider (open first-run bootstrap).
 	startBoot, err := store.StartAuth(ctx, users.StartAuthInput{
-		ProviderID:    "oidc",
-		Intent:        users.FlowIntentBootstrap,
-		BootstrapCode: bootstrapCode,
-		RedirectURI:   "https://app.example.com/auth/oidc/callback",
+		ProviderID:  "oidc",
+		Intent:      users.FlowIntentBootstrap,
+		RedirectURI: "https://app.example.com/auth/oidc/callback",
 	})
 	if err != nil {
 		t.Fatalf("StartAuth(bootstrap): %v", err)
@@ -393,15 +387,10 @@ func TestEndToEndBootstrapViaGitHubAndLinkOIDC(t *testing.T) {
 		Providers: []users.Provider{oidcProvider, ghProvider},
 		Now:       clock.Now,
 	})
-	code, ok := store.TakeBootstrapCode()
-	if !ok {
-		t.Fatal("expected generated bootstrap code")
-	}
 
 	startBoot, err := store.StartAuth(ctx, users.StartAuthInput{
-		ProviderID:    "github",
-		Intent:        users.FlowIntentBootstrap,
-		BootstrapCode: code,
+		ProviderID: "github",
+		Intent:     users.FlowIntentBootstrap,
 	})
 	if err != nil {
 		t.Fatalf("StartAuth(github bootstrap): %v", err)

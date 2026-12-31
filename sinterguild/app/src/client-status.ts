@@ -1,5 +1,5 @@
 import { billingMethod } from "../../../forge-chat/frontend/src/index.js";
-import type { ChatClientChoice, CredentialSource } from "../../../forge-chat/frontend/src/index.js";
+import type { ChatClientChoice, ClientModelInfo, CredentialSource } from "../../../forge-chat/frontend/src/index.js";
 
 /** Clients recognized by the setup API. */
 export const clientLabels = { gemini: "Gemini CLI", claude: "Claude Code", codex: "Codex", agy: "Antigravity" };
@@ -15,6 +15,7 @@ export interface ClientStatus {
   deploymentKey: boolean;
   canSaveKey: boolean;
   canSignIn: boolean;
+  models?: readonly ClientModelInfo[];
 }
 
 const readinessStates = { ready: "Ready", needs_setup: "Needs setup", needs_attention: "Needs attention" };
@@ -38,13 +39,40 @@ export function clientStatuses(body: unknown): ClientStatus[] {
 }
 
 function parseStatus(value: unknown): ClientStatus {
-  const { client, source, state, deploymentKey, canSaveKey, canSignIn } = (value ?? {}) as ClientStatus;
+  const { client, source, state, deploymentKey, canSaveKey, canSignIn, models } = (value ?? {}) as ClientStatus;
   if (typeof client !== "string" || !Object.hasOwn(clientLabels, client) || !["", "environment", "saved", "account"].includes(source)
     || !["ready", "needs_attention", "needs_setup"].includes(state)
     || [deploymentKey, canSaveKey, canSignIn].some(flag => typeof flag !== "boolean")) {
     throw new Error("Invalid client status");
   }
-  return { client, source, state, deploymentKey, canSaveKey, canSignIn };
+  const parsedModels = parseModels(models);
+  return parsedModels
+    ? { client, source, state, deploymentKey, canSaveKey, canSignIn, models: parsedModels }
+    : { client, source, state, deploymentKey, canSaveKey, canSignIn };
+}
+
+function parseModels(raw: unknown): ClientModelInfo[] | undefined {
+  if (raw === undefined) return undefined;
+  if (!Array.isArray(raw)) throw new Error("Invalid client models");
+  const parsed = raw.map(parseModel);
+  return parsed.length ? parsed : undefined;
+}
+
+function parseModel(raw: unknown): ClientModelInfo {
+  const item = (raw ?? {}) as Record<string, unknown>;
+  const id = typeof item.id === "string" ? item.id.trim() : "";
+  if (!id) throw new Error("Invalid client model");
+  const displayName = typeof item.displayName === "string" && item.displayName.trim() ? item.displayName.trim() : id;
+  const model: ClientModelInfo = { id, displayName };
+  if (typeof item.description === "string" && item.description.trim()) model.description = item.description.trim();
+  if (Array.isArray(item.efforts)) {
+    const efforts = item.efforts.filter((e): e is string => typeof e === "string" && e.trim().length > 0).map(e => e.trim());
+    if (efforts.length) model.efforts = efforts;
+  }
+  if (typeof item.defaultEffort === "string" && item.defaultEffort.trim()) {
+    model.defaultEffort = item.defaultEffort.trim();
+  }
+  return model;
 }
 
 /** Return ready billing choices for the corresponding shared and subscriber scopes. */
@@ -56,7 +84,10 @@ export function readyClients(shared: ClientStatus[], account: ClientStatus[]): C
 }
 
 function choices(statuses: ClientStatus[]): ChatClientChoice[] {
-  return statuses.flatMap(({ client, source, state }) => state === "ready" && source
-    ? [{ client, label: clientLabels[client], credentialSource: source }]
-    : []);
+  return statuses.flatMap(({ client, source, state, models }) => {
+    if (state !== "ready" || !source) return [];
+    return [models?.length
+      ? { client, label: clientLabels[client], credentialSource: source, models }
+      : { client, label: clientLabels[client], credentialSource: source }];
+  });
 }

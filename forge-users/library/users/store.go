@@ -10,7 +10,6 @@ import (
 	"path/filepath"
 	"slices"
 	"strings"
-	"sync"
 	"time"
 
 	_ "modernc.org/sqlite" // registers the pure-Go SQLite driver
@@ -25,10 +24,13 @@ const (
 	DefaultInviteTTL = 24 * time.Hour
 	// DefaultFlowTTL is the default OAuth/OIDC flow state lifetime when Config.FlowTTL is zero.
 	DefaultFlowTTL = 10 * time.Minute
+	// DefaultPasswordIterations is the default PBKDF2-HMAC-SHA256 iteration count for local passwords.
+	DefaultPasswordIterations = 600_000
 
-	privateDirMode  = 0o700
-	privateFileMode = 0o600
-	busyTimeoutMS   = 5000
+	minPasswordIterations = 10_000
+	privateDirMode        = 0o700
+	privateFileMode       = 0o600
+	busyTimeoutMS         = 5000
 )
 
 // Config configures a SQLite-backed users Store.
@@ -50,24 +52,26 @@ type Config struct {
 	// FlowTTL sets the default lifetime for short-lived OAuth/OIDC flow states.
 	// Zero uses DefaultFlowTTL. Negative values are rejected.
 	FlowTTL time.Duration
+	// PasswordIterations sets the PBKDF2-HMAC-SHA256 iteration count for local
+	// passwords. Zero uses DefaultPasswordIterations. Values below 10,000 are rejected.
+	PasswordIterations int
 	// Providers registers external identity providers keyed by Provider.Info().ID.
 	Providers []Provider
 	// Now returns the current UTC time. Defaults to time.Now().UTC().
 	Now func() time.Time
 }
 
-// Store persists users, external identities, sessions, bootstrap state, invites,
-// allowlist entries, and short-lived auth flows in a private SQLite database.
+// Store persists users, local credentials, external identities, sessions,
+// bootstrap state, invites, allowlist entries, and short-lived auth flows in a
+// private SQLite database.
 type Store struct {
-	db         *sql.DB
-	sessionTTL time.Duration
-	inviteTTL  time.Duration
-	flowTTL    time.Duration
-	nowFn      func() time.Time
-	providers  map[string]registeredProvider
-
-	bootstrapMu   sync.Mutex
-	bootstrapCode string
+	db           *sql.DB
+	sessionTTL   time.Duration
+	inviteTTL    time.Duration
+	flowTTL      time.Duration
+	passwordIter int
+	nowFn        func() time.Time
+	providers    map[string]registeredProvider
 }
 
 // Open initializes the private data directory and SQLite database, applies
@@ -89,12 +93,13 @@ func Open(ctx context.Context, cfg Config) (*Store, error) {
 	}
 
 	s := &Store{
-		db:         db,
-		sessionTTL: normalized.SessionTTL,
-		inviteTTL:  normalized.InviteTTL,
-		flowTTL:    normalized.FlowTTL,
-		nowFn:      normalized.Now,
-		providers:  providers,
+		db:           db,
+		sessionTTL:   normalized.SessionTTL,
+		inviteTTL:    normalized.InviteTTL,
+		flowTTL:      normalized.FlowTTL,
+		passwordIter: normalized.PasswordIterations,
+		nowFn:        normalized.Now,
+		providers:    providers,
 	}
 
 	if err := s.migrate(ctx); err != nil {
@@ -110,13 +115,8 @@ func Open(ctx context.Context, cfg Config) (*Store, error) {
 	return s, nil
 }
 
-// Close releases the underlying SQLite database connection and clears any
-// unconsumed generated bootstrap code from memory.
+// Close releases the underlying SQLite database connection.
 func (s *Store) Close() error {
-	s.bootstrapMu.Lock()
-	s.bootstrapCode = ""
-	s.bootstrapMu.Unlock()
-
 	if s.db == nil {
 		return nil
 	}
@@ -247,6 +247,11 @@ func resolveTTLs(cfg *Config) error {
 	if cfg.FlowTTL == 0 {
 		cfg.FlowTTL = DefaultFlowTTL
 	}
+	if cfg.PasswordIterations == 0 {
+		cfg.PasswordIterations = DefaultPasswordIterations
+	} else if cfg.PasswordIterations < minPasswordIterations {
+		return fmt.Errorf("%w: password iterations must be at least %d", ErrInvalid, minPasswordIterations)
+	}
 	return nil
 }
 
@@ -282,7 +287,7 @@ func preparePrivateDBPath(dataDir, filename string) (string, error) {
 	} else if err := os.MkdirAll(absDir, privateDirMode); err != nil {
 		return "", fmt.Errorf("%w: create data dir: %w", ErrStorage, err)
 	}
-	if err := os.Chmod(absDir, privateDirMode); err != nil {
+	if err := os.Chmod(absDir, privateDirMode); err != nil { //nolint:gosec // G302: owner-only 0700 directory needs execute bit.
 		return "", fmt.Errorf("%w: chmod data dir: %w", ErrStorage, err)
 	}
 

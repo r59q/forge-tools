@@ -265,20 +265,20 @@ func setupEnv(t *testing.T, publicURL string, secureMode authhttp.CookieSecureMo
 		t.Fatal(err)
 	}
 
+	const testBootstrapCode = "test-preconfigured-bootstrap-code"
 	store, err := users.Open(context.Background(), users.Config{
-		DataDir:   t.TempDir(),
-		Providers: []users.Provider{oidcProv, ghProv},
-		Now:       clock.Now,
+		DataDir:            t.TempDir(),
+		BootstrapCode:      testBootstrapCode,
+		PasswordIterations: 10_000,
+		Providers:          []users.Provider{oidcProv, ghProv},
+		Now:                clock.Now,
 	})
 	if err != nil {
 		t.Fatal(err)
 	}
 	t.Cleanup(func() { _ = store.Close() })
 
-	code, ok := store.TakeBootstrapCode()
-	if !ok {
-		t.Fatal("expected generated bootstrap code")
-	}
+	code := testBootstrapCode
 
 	h, err := authhttp.New(authhttp.Config{
 		Store:        store,
@@ -387,9 +387,11 @@ func TestEndToEndBrowserOAuthCookiesCSRFRolesAndAdmin(t *testing.T) {
 		t.Fatalf("status: code=%d headers=%v", rec.Code, rec.Header())
 	}
 	var st struct {
-		Authenticated     bool `json:"authenticated"`
-		BootstrapRequired bool `json:"bootstrapRequired"`
-		Providers         []struct {
+		Authenticated         bool `json:"authenticated"`
+		BootstrapRequired     bool `json:"bootstrapRequired"`
+		BootstrapCodeRequired bool `json:"bootstrapCodeRequired"`
+		LocalAuthEnabled      bool `json:"localAuthEnabled"`
+		Providers             []struct {
 			ID string `json:"id"`
 		} `json:"providers"`
 		User *struct {
@@ -400,7 +402,7 @@ func TestEndToEndBrowserOAuthCookiesCSRFRolesAndAdmin(t *testing.T) {
 	if err := json.Unmarshal(rec.Body.Bytes(), &st); err != nil {
 		t.Fatal(err)
 	}
-	if st.Authenticated || !st.BootstrapRequired || len(st.Providers) != 2 || st.User != nil {
+	if st.Authenticated || !st.BootstrapRequired || !st.BootstrapCodeRequired || !st.LocalAuthEnabled || len(st.Providers) != 2 || st.User != nil {
 		t.Fatalf("unexpected initial status: %+v", st)
 	}
 

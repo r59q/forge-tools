@@ -10,14 +10,16 @@ const session = `/agents/${sharedId}`;
 
 export function machineChatFixture({ pairing = false } = {}) {
   const legacy = machine("Legacy", "gemini", { existing: !pairing });
-  const machines = new Map([["default", legacy]]);
+  const machines = new Map();
   if (!pairing) {
+    machines.set("default", legacy);
     machines.set(alphaId, machine("Alpha", "codex", { existing: false }));
     machines.set(betaId, machine("Beta", "claude"));
   }
   const pairings = pairing ? pairingFixture(machines) : undefined;
   const subscriberTokens = new Set([subscriberToken]);
   const provisions = [];
+  let getRepositories = () => [];
   const service = fixtureServer(chatToken, request, req => {
     if (req.url === subscribersPath) return enrollSubscriber;
     if (pairings && (req.url === setupMachines || req.url.startsWith(setupMachines + "/"))) return pairings.handle;
@@ -25,7 +27,10 @@ export function machineChatFixture({ pairing = false } = {}) {
       return (req, res) => request(req, res);
     }
   });
-  return { ...service, alpha: machines.get(alphaId), beta: machines.get(betaId), legacy, machines, pairings, provisions };
+  return {
+    ...service, alpha: machines.get(alphaId), beta: machines.get(betaId), legacy, machines, pairings, provisions,
+    setRepositories(loader) { getRepositories = loader; },
+  };
 
   async function enrollSubscriber(req, res) {
     if (req.method !== "POST" || req.headers.authorization !== `Bearer ${operatorToken}`) return send(res, 401, {});
@@ -40,10 +45,16 @@ export function machineChatFixture({ pairing = false } = {}) {
 
   async function request(req, res) {
     const url = new URL(req.url, "http://localhost");
+    if (url.pathname === "/v1/repositories" && req.method === "GET") {
+      return send(res, 200, { configured: true, repositories: getRepositories() });
+    }
     if (url.pathname === directory) return send(res, 200, {
       machines: listedMachines(machines).filter(({ state }) => !["waiting", "expired"].includes(state)),
     });
     const [, machineId, path] = /^\/v1\/chat-machines\/([^/]+)(\/.*)$/.exec(url.pathname) ?? ["", "default", url.pathname.slice(3)];
+    if (path === "/chat-metadata" && machineId === "default" && !machines.has("default")) {
+      return send(res, 200, { chats: [] });
+    }
     const target = machines.get(machineId);
     if (!target) return send(res, 404, {});
     await handle(target, req, res, path, url.searchParams, subscriberTokens);

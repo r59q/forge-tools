@@ -1,4 +1,4 @@
-import { Alert, Button, CopyField, SelectField, StatusBadge, TextField } from "@r59q/sinterguild-ui/source";
+import { Alert, Button, Card, CopyField, SelectField, Separator, StatusBadge, TextField } from "@r59q/sinterguild-ui/source";
 import { useState } from "react";
 import type { FormEvent } from "react";
 import type { AuthProvider, UserRole } from "./auth-api.js";
@@ -36,8 +36,8 @@ export function InvitesPanel({ invites, createdInvite, busy, session }: InvitesP
   }
 
   return (
-    <section className="client-card" aria-labelledby="invites-heading">
-      <h2 id="invites-heading">Single-use invites</h2>
+    <Card role="region" aria-labelledby="invites-heading">
+      <h2 id="invites-heading" className="text-lg font-semibold tracking-tight">Single-use invites</h2>
       <form className="setup-fields" autoComplete="off" onSubmit={event => void submit(event)}>
         <SelectField
           label="Invite role"
@@ -67,6 +67,7 @@ export function InvitesPanel({ invites, createdInvite, busy, session }: InvitesP
           <Button type="submit" disabled={busy}>Create invite</Button>
         </div>
       </form>
+      <Separator />
       {createdInvite && (
         <div className="provisioned-subscriber">
           <CopyField label="Invite code" value={createdInvite.token} copyLabel="Copy invite code" />
@@ -96,7 +97,7 @@ export function InvitesPanel({ invites, createdInvite, busy, session }: InvitesP
           </div>
         );
       })}
-    </section>
+    </Card>
   );
 }
 
@@ -110,10 +111,11 @@ interface AllowlistPanelProps {
 /** Render allowlist pre-approval creation and removal controls. */
 export function AllowlistPanel({ entries, providers, busy, session }: AllowlistPanelProps) {
   return (
-    <section className="client-card" aria-labelledby="allowlist-heading">
-      <h2 id="allowlist-heading">Allowlist</h2>
+    <Card role="region" aria-labelledby="allowlist-heading">
+      <h2 id="allowlist-heading" className="text-lg font-semibold tracking-tight">Allowlist</h2>
       <p className="setup-hint">Pre-approve an external provider subject so that user can sign in without an invite code.</p>
       <AllowlistForm providers={providers} busy={busy} session={session} />
+      <Separator />
       {!entries.length && <Alert title="No allowlist entries configured." />}
       {entries.map(entry => (
         <div key={entry.id} className="admin-item-row">
@@ -129,7 +131,7 @@ export function AllowlistPanel({ entries, providers, busy, session }: AllowlistP
           </div>
         </div>
       ))}
-    </section>
+    </Card>
   );
 }
 

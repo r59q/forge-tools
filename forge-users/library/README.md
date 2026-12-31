@@ -34,11 +34,14 @@ Packages:
 - **Hashed secrets**: session tokens, invite tokens, bootstrap codes, and
   authorization `state` values are stored only as SHA-256 digests. Sensitive
   structs redact secrets in `fmt` and `log/slog` output.
-- **First-admin bootstrap**: when zero users exist, `Open` hashes a
-  pre-configured `Config.BootstrapCode` or generates a high-entropy one-time
-  code exposed once via `TakeBootstrapCode`. Claiming bootstrap validates the
-  code in constant time and atomically creates the initial `admin`, links its
-  external identity, issues a session, and permanently disables bootstrap.
+- **First-admin bootstrap**: when zero users exist, `Open` enables first-admin
+  bootstrap (open by default, or gated by a pre-configured `Config.BootstrapCode`
+  when set). Claiming bootstrap via local credentials or an external provider
+  atomically creates the initial `admin`, issues a session, and permanently
+  disables bootstrap.
+- **Local credentials**: users may bootstrap, sign in, or redeem single-use
+  invites with local username and password credentials hashed with
+  PBKDF2-HMAC-SHA256 (per-user random salt, 600,000 iterations by default).
 - **Closed by default**: after bootstrap, unrecognized external identities are
   rejected (`ErrRegistrationClosed`) unless they redeem a valid single-use
   expiring role-scoped invite or match an admin-configured allowlist entry.
@@ -96,7 +99,10 @@ Enterprise or local `httptest.Server` testing.
 ## Public API overview
 
 - **Store lifecycle**: `Open`, `Close`, `Providers`, `PruneExpired`
-- **Bootstrap**: `TakeBootstrapCode`, `BootstrapRequired`, `ClaimBootstrap`
+- **Bootstrap**: `BootstrapRequired`, `BootstrapCodeRequired`, `ClaimBootstrap`,
+  `BootstrapLocalAdmin`
+- **Local credentials**: `AuthenticateLocal`, `RegisterLocalWithInvite`,
+  `HasLocalCredential`, `ValidUsername`, `NormalizeUsername`
 - **Auth flows & login**: `StartAuth`, `CompleteAuth`, `AuthenticateIdentity`,
   `CreateAuthFlow`, `ConsumeAuthFlow`
 - **Users & roles**: `ListUsers`, `GetUser`, `UpdateUserRole`, `DisableUser`,

@@ -1,4 +1,4 @@
-import { Alert, Button, TextField } from "@r59q/sinterguild-ui/source";
+import { Alert, Button, Card, Checkbox, Label, TextField } from "@r59q/sinterguild-ui/source";
 import { useEffect, useId, useState } from "react";
 import type { FormEvent } from "react";
 import { listCheckoutChoices } from "./machine-checkouts.js";
@@ -33,26 +33,29 @@ export function MachineForm({ operator, session, working }: FormProps) {
   }
 
   return (
-    <form className="client-card" autoComplete="off" onSubmit={submit}>
-      <TextField label="Machine name" value={name} required readOnly={busy} error={error} onChange={event => {
-        setName(event.target.value);
-        setError("");
-      }} />
-      <CheckoutChoices
-        operator={operator}
-        disabled={busy}
-        selected={selected}
-        clear={() => setSelected([])}
-        toggle={(id, checked) => {
-          setSelected(current => checked ? [...current, id] : current.filter(value => value !== id));
-        }}
-      />
-      <div className="setup-actions">
-        <Button type="submit" pending={working === "create"} pendingLabel="Generating…" aria-disabled={busy}>
-          Generate instructions
-        </Button>
-      </div>
-    </form>
+    <Card>
+      <form className="grid gap-4" autoComplete="off" onSubmit={submit}>
+        <h3 className="text-base font-semibold tracking-tight">Pair an external machine</h3>
+        <TextField label="Machine name" value={name} required readOnly={busy} error={error} onChange={event => {
+          setName(event.target.value);
+          setError("");
+        }} />
+        <CheckoutChoices
+          operator={operator}
+          disabled={busy}
+          selected={selected}
+          clear={() => setSelected([])}
+          toggle={(id, checked) => {
+            setSelected(current => checked ? [...current, id] : current.filter(value => value !== id));
+          }}
+        />
+        <div className="setup-actions">
+          <Button type="submit" pending={working === "create"} pendingLabel="Generating…" aria-disabled={busy}>
+            Generate instructions
+          </Button>
+        </div>
+      </form>
+    </Card>
   );
 }
 
@@ -89,8 +92,9 @@ function CheckoutChoices({ operator, disabled, selected, clear, toggle }: Checko
       {unconfigured && (
         <Alert tone="error" title="Machine checkout proxy is not configured on this deployment.">
           <p id={hint}>
-            Set FORGE_MANAGEMENT_MACHINE_CHECKOUT_PROXY_URL on the central deployment to grant forge connection access.
-            Pairing now gives no checkout access, so this machine cannot create repository chats.
+            Set FORGE_MANAGEMENT_MACHINE_CHECKOUT_PROXY_URL on the central deployment to grant external paired machines
+            forge connection access. Pairing now gives no checkout access on the paired machine (the built-in server is
+            unaffected).
           </p>
         </Alert>
       )}
@@ -100,15 +104,21 @@ function CheckoutChoices({ operator, disabled, selected, clear, toggle }: Checko
             Select the forge connections this machine can fetch from. Leaving all unselected pairs the machine without
             checkout access, so it cannot create repository chats.
           </p>
-          {choices.map(({ id, label }) => (
-            <label key={id} className="repository-choice">
-              <input
-                type="checkbox" className="sg-focus" value={id} checked={selected.includes(id)}
-                onChange={event => toggle(id, event.target.checked)}
-              />
-              {label}
-            </label>
-          ))}
+          {choices.map(({ id, label }) => {
+            const boxId = `${hint}-${id}`;
+            const checked = selected.includes(id);
+            return (
+              <div key={id} className="repository-choice" data-checked={checked ? "true" : undefined}>
+                <Checkbox
+                  id={boxId}
+                  checked={checked}
+                  disabled={disabled}
+                  onCheckedChange={value => toggle(id, value === true)}
+                />
+                <Label htmlFor={boxId} className="cursor-pointer font-medium">{label}</Label>
+              </div>
+            );
+          })}
         </>
       ) : null}
       {!unconfigured && !choices?.length && (

@@ -45,7 +45,7 @@ test("operators can copy enrollment instructions, retry an expired pairing and r
       worker.state = "revoked";
       return route.fulfill({ json: {} });
     });
-    await action(page, "Add a machine").click();
+    await action(page, "Next: Machines").click();
     await page.getByLabel("Machine name").fill(" Build worker ");
     await action(page, "Generate instructions").click();
     await page.getByText("Waiting for machine", { exact: true }).waitFor();
@@ -113,7 +113,7 @@ test("a status poll superseded by retry cannot show the old pairing as connected
     }
     return route.fulfill({ json: { machines: [worker, connected] } });
   });
-  await action(page, "Add a machine").click();
+  await action(page, "Next: Machines").click();
   const builder = page.getByRole("region", { name: "Builder", exact: true });
   const reviewer = page.getByRole("region", { name: "Reviewer", exact: true });
   await builder.getByText("Disconnected", { exact: true }).waitFor();
@@ -128,7 +128,7 @@ test("a status poll superseded by retry cannot show the old pairing as connected
   await page.getByText(/did not supply a Compose file/).waitFor();
   assert.equal(await page.getByLabel("SinterGuild URL").inputValue(), new URL(page.url()).origin);
   await action(reviewer, "Open client setup").click();
-  await page.getByText("Client readiness for Reviewer", { exact: true }).waitFor();
+  await page.getByRole("heading", { name: "AI providers for Reviewer" }).waitFor();
   await page.getByText(second, { exact: true }).waitFor();
   assert.equal(await page.getByLabel("Enrollment code").count(), 0);
 });
@@ -146,7 +146,7 @@ test("keyboard pairing at a narrow width clears replaced and locally expired cod
     { id: "disabled", status: "error" },
   ] } }));
   await routeKeyboardPairing(page, nameless, retry.promise);
-  await action(page, "Add a machine").click();
+  await action(page, "Next: Machines").click();
   await page.getByRole("status").getByText("No machines have been added.").waitFor();
   const choice = page.getByRole("checkbox", { name: nameless, exact: true });
   await choice.waitFor();
@@ -210,17 +210,16 @@ async function assertManualCopy(page) {
 }
 
 test("client setup scopes keys, readiness and Codex approval to the selected machine", { timeout: 25_000 }, async t => {
-  const { page, urls, diagnostics } = await openApp(t);
+  const { page, urls, diagnostics } = await openApp(t, { enableDefault: true });
   const calls = [];
   const delayed = delayedResponse();
   await setupMachineRoutes(page, calls, delayed);
+  await chooseMachine(page, "Next: Machines", first);
   await connectSubscriber(page);
-  await chooseMachine(page, "Add a machine", first);
   await page.getByText("Account · Needs setup · Provider account").waitFor();
   await action(page, "Set up Codex").click();
   await action(page, "Use API key").click();
   await updateKeys(page);
-  await action(page, "Back to methods").click();
   await action(page, "Use subscription").click();
   await action(page, "Start provider sign-in").click();
   await page.getByText(device, { exact: true }).waitFor();
@@ -258,7 +257,7 @@ test("switching machines cancels unfinished readiness checks", { timeout: 20_000
     }
     return route.fulfill({ json: { clients: [] } });
   });
-  await chooseMachine(page, "Add a machine", first);
+  await chooseMachine(page, "Next: Machines", first);
   const old = await delayed.request.promise;
   const cancelled = page.waitForEvent("requestfailed", request => request === old);
   await chooseMachine(page, "Back to machines", second);
@@ -274,8 +273,8 @@ test("cancelling provider sign-in or stepping back aborts a pending poll on the 
   const delayed = delayedResponse();
   t.after(() => delayed.release.resolve());
   await setupMachineRoutes(page, calls, delayed);
+  await chooseMachine(page, "Next: Machines", first);
   await connectSubscriber(page);
-  await chooseMachine(page, "Add a machine", first);
   await action(page, "Set up Codex").click();
   await action(page, "Use subscription").click();
   await action(page, "Start provider sign-in").click();
@@ -291,13 +290,14 @@ test("cancelling provider sign-in or stepping back aborts a pending poll on the 
 
   await action(page, "Retry provider sign-in").click();
   await page.getByText(device, { exact: true }).waitFor();
-  await action(page, "Back to methods").click();
-  await page.getByRole("heading", { name: "Step 2: Choose authentication for Codex" }).waitFor();
+  await action(page, "Back to AI providers").click();
+  await page.getByRole("heading", { name: "Choose an AI provider to configure" }).waitFor();
   assert.equal(await page.locator(".native-instruction").count(), 0);
 });
 
 test("paired client setup can recover from denied subscriber access and a disconnected machine", { timeout: 20_000 }, async t => {
-  const { page } = await openApp(t);
+  const { page } = await openApp(t, { enableDefault: true });
+  await action(page, "3. AI providers").click();
   await connectSubscriber(page);
   await routeConnectedMachines(page);
   let online = true;
@@ -308,7 +308,7 @@ test("paired client setup can recover from denied subscriber access and a discon
     return route.fulfill({ json: scopedReadiness(first, "") });
   });
 
-  await chooseMachine(page, "Add a machine", first);
+  await chooseMachine(page, "Back: Machines", first);
   const codex = page.getByRole("region", { name: "Codex", exact: true });
   await page.getByRole("alert").getByText(/Access denied/).waitFor();
   await codex.getByText("Shared · Needs setup · Saved API key").waitFor();

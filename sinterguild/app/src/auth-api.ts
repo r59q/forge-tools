@@ -43,17 +43,57 @@ export interface LinkedIdentity {
 /** Result of querying /api/auth/status on startup or refresh. */
 export type AuthStatus =
   | { mode: "disabled" }
-  | { mode: "enabled"; authenticated: boolean; bootstrapRequired: boolean; providers: AuthProvider[]; user?: AuthUser };
+  | {
+    mode: "enabled";
+    authenticated: boolean;
+    bootstrapRequired: boolean;
+    bootstrapCodeRequired: boolean;
+    localAuthEnabled: boolean;
+    providers: AuthProvider[];
+    user?: AuthUser;
+  };
 
 /** Options accepted by POST /api/auth/login/{provider}. */
 export interface LoginStartInput {
   bootstrapCode?: string;
   inviteCode?: string;
+  intent?: "login" | "bootstrap" | "invite" | "link";
   link?: boolean;
   redirectTo?: string;
 }
 
+/** Input for creating the initial administrator account with local credentials. */
+export interface LocalBootstrapInput {
+  username: string;
+  password: string;
+  displayName?: string;
+  email?: string;
+  bootstrapCode?: string;
+}
+
+/** Input for signing in with local username and password credentials. */
+export interface LocalLoginInput {
+  username: string;
+  password: string;
+}
+
+/** Input for redeeming a single-use invite with local username and password credentials. */
+export interface LocalRegisterInput {
+  inviteCode: string;
+  username: string;
+  password: string;
+  displayName?: string;
+  email?: string;
+}
+
+/** Linked external identities and local password status for a user account. */
+export interface UserAuthMethods {
+  identities: LinkedIdentity[];
+  hasLocalPassword: boolean;
+}
+
 const errorMessages: Record<string, string> = {
+  invalid_credentials: "Invalid username or password.",
   invalid_bootstrap_code: "The bootstrap code was not accepted. Check the code and try again.",
   bootstrap_closed: "First-admin bootstrap is already complete. Sign in with your account.",
   bootstrap_required: "First-admin bootstrap must be completed before signing in.",
@@ -63,7 +103,7 @@ const errorMessages: Record<string, string> = {
   unauthenticated: "Your session expired. Sign in again.",
   admin_required: "Administrator access is required for this action.",
   last_admin: "At least one active administrator account must remain.",
-  last_identity: "At least one linked sign-in provider must remain on an account.",
+  last_identity: "At least one sign-in method must remain on an account.",
   conflict: "That entry already exists or is already linked to another account.",
   provider_error: "The identity provider did not complete sign-in. Try again.",
   public_url_not_configured: "Browser sign-in is not configured on this server yet.",
@@ -112,7 +152,53 @@ export async function fetchAuthStatus(signal?: AbortSignal): Promise<AuthStatus>
   }
   const providers = data.providers.map(parseProvider);
   const user = data.user !== undefined ? parseUser(data.user) : undefined;
-  return { mode: "enabled", authenticated: data.authenticated && Boolean(user), bootstrapRequired: data.bootstrapRequired, providers, user };
+  const bootstrapCodeRequired = typeof data.bootstrapCodeRequired === "boolean" ? data.bootstrapCodeRequired : true;
+  const localAuthEnabled = typeof data.localAuthEnabled === "boolean" ? data.localAuthEnabled : false;
+  return {
+    mode: "enabled",
+    authenticated: data.authenticated && Boolean(user),
+    bootstrapRequired: data.bootstrapRequired,
+    bootstrapCodeRequired,
+    localAuthEnabled,
+    providers,
+    user,
+  };
+}
+
+/** Create the first administrator account with local username and password credentials. */
+export async function bootstrapLocalAdmin(input: LocalBootstrapInput, signal?: AbortSignal): Promise<AuthUser> {
+  const body: Record<string, unknown> = { username: input.username.trim(), password: input.password };
+  if (input.displayName?.trim()) body.displayName = input.displayName.trim();
+  if (input.email?.trim()) body.email = input.email.trim();
+  if (input.bootstrapCode?.trim()) body.bootstrapCode = input.bootstrapCode.trim();
+  const response = await authFetch("/api/auth/local/bootstrap", { method: "POST", body, signal });
+  const data = await response.json() as { user?: unknown };
+  return parseUser(data?.user);
+}
+
+/** Sign in an existing user with local username and password credentials. */
+export async function loginLocal(input: LocalLoginInput, signal?: AbortSignal): Promise<AuthUser> {
+  const response = await authFetch("/api/auth/local/login", {
+    method: "POST",
+    body: { username: input.username.trim(), password: input.password },
+    signal,
+  });
+  const data = await response.json() as { user?: unknown };
+  return parseUser(data?.user);
+}
+
+/** Redeem a single-use invite and create an account with local username and password credentials. */
+export async function registerLocalWithInvite(input: LocalRegisterInput, signal?: AbortSignal): Promise<AuthUser> {
+  const body: Record<string, unknown> = {
+    inviteCode: input.inviteCode.trim(),
+    username: input.username.trim(),
+    password: input.password,
+  };
+  if (input.displayName?.trim()) body.displayName = input.displayName.trim();
+  if (input.email?.trim()) body.email = input.email.trim();
+  const response = await authFetch("/api/auth/local/register", { method: "POST", body, signal });
+  const data = await response.json() as { user?: unknown };
+  return parseUser(data?.user);
 }
 
 /** Start an OIDC or GitHub browser login, bootstrap, invite, or account-linking flow. */
@@ -139,10 +225,19 @@ export async function logoutSession(signal?: AbortSignal): Promise<void> {
 
 /** List external sign-in providers linked to the current user. */
 export async function listMyIdentities(signal?: AbortSignal): Promise<LinkedIdentity[]> {
+  const methods = await listMyAuthMethods(signal);
+  return methods.identities;
+}
+
+/** List external sign-in providers and local password availability for the current user. */
+export async function listMyAuthMethods(signal?: AbortSignal): Promise<UserAuthMethods> {
   const response = await authFetch("/api/auth/me/identities", { method: "GET", signal });
-  const data = await response.json() as { identities?: unknown };
+  const data = await response.json() as { identities?: unknown; hasLocalPassword?: unknown };
   if (!Array.isArray(data?.identities)) throw new Error("Invalid identity listing");
-  return data.identities.map(parseIdentity);
+  return {
+    identities: data.identities.map(parseIdentity),
+    hasLocalPassword: data.hasLocalPassword === true,
+  };
 }
 
 /** Unlink a secondary external provider from the current user. */
@@ -261,6 +356,7 @@ function buildLoginStartBody(input: LoginStartInput): Record<string, unknown> {
   const body: Record<string, unknown> = {};
   if (input.bootstrapCode?.trim()) body.bootstrapCode = input.bootstrapCode.trim();
   if (input.inviteCode?.trim()) body.inviteCode = input.inviteCode.trim();
+  if (input.intent) body.intent = input.intent;
   if (input.link) body.link = true;
   if (input.redirectTo) body.redirectTo = input.redirectTo;
   return body;

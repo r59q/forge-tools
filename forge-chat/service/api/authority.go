@@ -5,6 +5,7 @@ import (
 	"net/http"
 	"time"
 
+	pb "github.com/r59q/forge-tools/forge-chat/service/chatpb"
 	"github.com/r59q/forge-tools/forge-chat/service/internal/gatewayauth"
 	"github.com/r59q/forge-tools/forge-core/forgeapi/forgeauth"
 	"github.com/r59q/forge-tools/forge-core/servicekit"
@@ -13,7 +14,8 @@ import (
 )
 
 type config struct {
-	gateway forgeauth.Credentials
+	gateway      forgeauth.Credentials
+	machineSpecs func(context.Context, string) *pb.MachineSpecs
 }
 
 // Option configures optional Metadata and Machines API behavior.
@@ -24,6 +26,14 @@ type Option func(*config)
 func WithGatewayToken(token forgeauth.Credentials) Option {
 	return func(c *config) {
 		c.gateway = token
+	}
+}
+
+// WithMachineSpecs attaches a live hardware spec probe used to enrich online
+// machines returned by ListMachines and ListChatMachines.
+func WithMachineSpecs(fn func(context.Context, string) *pb.MachineSpecs) Option {
+	return func(c *config) {
+		c.machineSpecs = fn
 	}
 }
 

@@ -1,4 +1,4 @@
-import { Button, CopyField } from "@r59q/sinterguild-ui/source";
+import { Button, Card, CopyField } from "@r59q/sinterguild-ui/source";
 import { useEffect, useRef, useState } from "react";
 import { AccessForm } from "./access-form.js";
 import { createSubscriberInvite, redeemSubscriberInvite } from "./invite-api.js";
@@ -101,11 +101,13 @@ function SecretResult({ secret, heading, hint, label, copy, action, finish }: In
   useEffect(() => title.current?.focus(), []);
 
   return (
-    <section className="access-panel">
-      <h1 ref={title} tabIndex={-1}>{heading}</h1>
-      <p>{hint}</p>
-      <CopyField label={label} value={secret} copyLabel={copy} />
-      <Button onClick={() => finish(secret)}>{action}</Button>
-    </section>
+    <div className="access-stage">
+      <Card className="access-card">
+        <h1 ref={title} tabIndex={-1} className="sg-focus text-2xl font-bold tracking-tight">{heading}</h1>
+        <p className="text-sm text-muted-foreground">{hint}</p>
+        <CopyField label={label} value={secret} copyLabel={copy} />
+        <Button onClick={() => finish(secret)}>{action}</Button>
+      </Card>
+    </div>
   );
 }

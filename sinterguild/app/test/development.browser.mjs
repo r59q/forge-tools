@@ -7,7 +7,7 @@ import { chromium } from "playwright";
 
 test("the development shell hydrates a chat bookmark with hot reload connected", { timeout: 60_000 }, async t => {
   const server = spawn(process.execPath, ["server.mjs", "--dev"], {
-    env: { ...process.env, SINTERGUILD_HOST: "127.0.0.1", SINTERGUILD_PORT: "0" },
+    env: { ...process.env, SINTERGUILD_HOST: "127.0.0.1", SINTERGUILD_PORT: "0", SINTERGUILD_USERS_URL: "" },
     stdio: ["ignore", "pipe", "inherit"],
   });
   const exited = once(server, "exit");

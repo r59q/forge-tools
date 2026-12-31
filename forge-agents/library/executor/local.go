@@ -32,7 +32,11 @@ func (l Local) Run(ctx context.Context, cmd Command, stdout func(io.Reader)) (Ex
 		// os/exec treats nil as permission to inherit the service environment.
 		c.Env = []string{}
 	}
-	c.Stdin = bytes.NewReader(cmd.Stdin)
+	if cmd.StdinReader != nil {
+		c.Stdin = cmd.StdinReader
+	} else {
+		c.Stdin = bytes.NewReader(cmd.Stdin)
+	}
 	limit := l.StderrLimit
 	if limit <= 0 {
 		limit = defaultStderr

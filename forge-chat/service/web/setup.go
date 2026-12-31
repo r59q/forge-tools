@@ -169,21 +169,25 @@ func hasControlChar(s string) bool {
 }
 
 type clientStatus struct {
-	Client        string        `json:"client"`
-	Source        string        `json:"source"`
-	State         string        `json:"state"`
-	DeploymentKey bool          `json:"deploymentKey"`
-	CanSaveKey    bool          `json:"canSaveKey"`
-	CanSignIn     bool          `json:"canSignIn"`
-	Models        []clientModel `json:"models,omitempty"`
+	Client        string         `json:"client"`
+	Source        string         `json:"source"`
+	State         string         `json:"state"`
+	DeploymentKey bool           `json:"deploymentKey"`
+	CanSaveKey    bool           `json:"canSaveKey"`
+	CanSignIn     bool           `json:"canSignIn"`
+	Models        *[]clientModel `json:"models,omitempty"`
 }
 
 func (s clientStatus) valid() bool {
+	var models []clientModel
+	if s.Models != nil {
+		models = *s.Models
+	}
 	if !supportedClient(s.Client) || !slices.Contains([]string{"", "environment", "saved", sourceAccount}, s.Source) ||
-		!slices.Contains([]string{"ready", "needs_attention", "needs_setup"}, s.State) || len(s.Models) > 200 {
+		!slices.Contains([]string{"ready", "needs_attention", "needs_setup"}, s.State) || len(models) > 200 {
 		return false
 	}
-	for _, m := range s.Models {
+	for _, m := range models {
 		if !m.valid() {
 			return false
 		}

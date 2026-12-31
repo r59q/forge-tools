@@ -480,6 +480,13 @@ func TestClientListingProjectsAndValidatesModels(t *testing.T) {
 		t.Fatalf("projected models = %s, want %s", got, wantValid)
 	}
 
+	replyBody = `{"clients":[{"client":"agy","source":"environment","state":"needs_setup","deploymentKey":false,"canSaveKey":true,"canSignIn":true,"models":[]}]}`
+	wantEmpty := replyBody
+	gotEmpty := checkNoStoreResponse(t, h, accessRequest("GET", "/v1/clients", "", operatorToken, ""), 200)
+	if gotEmpty != wantEmpty {
+		t.Fatalf("projected empty models = %s, want %s", gotEmpty, wantEmpty)
+	}
+
 	for _, invalid := range []string{
 		`{"clients":[{"client":"codex","source":"account","state":"ready","models":[{"id":"-flag"}]}]}`,
 		`{"clients":[{"client":"codex","source":"account","state":"ready","models":[{"id":"ok","efforts":["low"],"defaultEffort":"high"}]}]}`,

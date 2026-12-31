@@ -92,16 +92,18 @@ function Fixture() {
             <CollapsibleTrigger asChild>
               <Button variant="ghost" size="sm">Toggle details</Button>
             </CollapsibleTrigger>
-            <CollapsibleContent><p>Expanded detail row</p></CollapsibleContent>
+            <CollapsibleContent>
+              <p>Expanded detail row</p>
+              <Command label="Filter items">
+                <CommandInput placeholder="Search items…" />
+                <CommandList>
+                  <CommandGroup heading="Models">
+                    <CommandItem value="neon" onSelect={() => setCommandChoice("Neon")}>Gemini Neon</CommandItem>
+                  </CommandGroup>
+                </CommandList>
+              </Command>
+            </CollapsibleContent>
           </Collapsible>
-          <Command label="Filter items">
-            <CommandInput placeholder="Search items…" />
-            <CommandList>
-              <CommandGroup heading="Models">
-                <CommandItem value="neon" onSelect={() => setCommandChoice("Neon")}>Gemini Neon</CommandItem>
-              </CommandGroup>
-            </CommandList>
-          </Command>
           {commandChoice && <output>Chosen: {commandChoice}</output>}
         </CardContent>
       </Card>

@@ -13,6 +13,7 @@ before(async () => {
     root: fileURLToPath(new URL(".", import.meta.url)),
     // The preview suite optimizes a different entry point in parallel.
     cacheDir: fileURLToPath(new URL("../node_modules/.vite-controls", import.meta.url)),
+    optimizeDeps: { entries: ["index.html"] },
     server: { host: "127.0.0.1", port: 0 },
   });
   await server.listen();
@@ -40,7 +41,7 @@ async function assertFocused(locator) {
 }
 
 test("fields, actions and feedback use accessible names and states", async () => {
-  await page.goto(url);
+  await page.goto(url, { waitUntil: "networkidle" });
   const field = page.getByRole("textbox", { name: "Worker name" });
   await field.waitFor();
   await page.keyboard.press("Tab");

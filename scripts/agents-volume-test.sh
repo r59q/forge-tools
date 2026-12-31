@@ -125,6 +125,17 @@ assert_json() {
   jq -e "$1" "$work/body" >/dev/null
 }
 
+enable_default_machine() {
+  local attempt
+  for ((attempt = 0; attempt < 30; attempt++)); do
+    if request PUT /api/setup/v1/machines/default 200 "$operator" "" '{"name":"Built-in server"}' 2>/dev/null; then
+      return
+    fi
+    sleep 1
+  done
+  request PUT /api/setup/v1/machines/default 200 "$operator" "" '{"name":"Built-in server"}'
+}
+
 wait_for_setup() {
   local attempt
   for ((attempt = 0; attempt < 30; attempt++)); do
@@ -200,6 +211,7 @@ compose up -d --no-deps nginx
 port=$(compose port nginx 443)
 port=${port##*:}
 url="https://$host:$port"
+enable_default_machine
 wait_for_setup
 assert_json 'any(.clients[]; .client == "codex" and .state == "needs_setup" and .canSignIn and .canSaveKey)
   and any(.clients[]; .client == "agy" and .state == "needs_setup" and .canSaveKey and (.canSignIn | not))

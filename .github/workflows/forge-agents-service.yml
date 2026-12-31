@@ -144,7 +144,7 @@ jobs:
         run: |
           version=$(docker compose exec -T agents agy --version | tr -d '\r\n')
           echo "agy --version: $version"
-          [ "$version" = "1.5.31" ]
+          [ "$version" = "1.6.7" ]
       - name: Verify direct Agents and SinterGuild setup listings
         run: |
           set -eu
@@ -153,7 +153,8 @@ jobs:
           operator_token=$(sed -n 's/^FORGE_MANAGEMENT_TOKEN=//p' .env)
 
           FORGE_AGENTS_TEST_TOKEN=$agents_token sh ../../scripts/agents-integration-test.sh
-          FORGE_CHAT_TEST_TOKEN=$chat_token FORGE_CHAT_TEST_AGENTS_TOKEN=$agents_token \
+          FORGE_CHAT_TEST_TOKEN=$chat_token FORGE_CHAT_TEST_OPERATOR_TOKEN=$operator_token \
+            FORGE_CHAT_TEST_AGENTS_TOKEN=$agents_token \
             sh ../../scripts/chat-integration-test.sh
 
           sinterguild_url=http://127.0.0.1:8098
@@ -167,7 +168,7 @@ jobs:
 
           printf '%s\n' "$proxied_clients" |
             jq -e 'any(.clients[]; .client == "agy" and .source == "environment" and .state == "needs_setup"
-                and (.deploymentKey | not) and .canSaveKey and (.canSignIn | not))
+                and (.deploymentKey | not) and .canSaveKey and .canSignIn)
               and any(.clients[]; .client == "codex" and .canSaveKey and .canSignIn)
               and any(.clients[]; .client == "claude" and .canSaveKey and (.canSignIn | not))
               and any(.clients[]; .client == "gemini" and .canSaveKey and (.canSignIn | not))' >/dev/null

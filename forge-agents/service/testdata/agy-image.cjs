@@ -88,7 +88,7 @@ function checkVersionAndLoginFlags(home) {
     encoding: "utf8",
     timeout: 10000,
   };
-  assert.equal(execFileSync("agy", ["--version"], options).trim(), "1.5.31");
+  assert.equal(execFileSync("agy", ["--version"], options).trim(), "1.6.7");
 
   const help = spawnSync("agy", ["--help"], options);
   assert.ifError(help.error);
@@ -263,7 +263,7 @@ async function probe(home) {
     );
 
     assert.deepEqual(seen, { mcp: true, model: 2, rejected: 1 });
-    console.log("Antigravity 1.5.31 verified direct Gemini API key isolation, resume and MCP.");
+    console.log("Antigravity 1.6.7 verified direct Gemini API key isolation, resume and MCP.");
   } finally {
     server.close();
   }

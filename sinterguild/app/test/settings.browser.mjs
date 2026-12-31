@@ -166,6 +166,8 @@ async function verifyAdminSettingsNavigationAndDefaults(page) {
   const panel = page.getByRole("region", { name: "Machine selector" });
   await panel.getByRole("button", { name: "Customize pre-prompt (edited)" }).tap();
   assert.equal(await panel.getByLabel("Machine selection instructions").inputValue(), customRule);
+  await page.keyboard.press("Escape");
+  await panel.waitFor({ state: "hidden" });
 }
 
 async function createInviteFromSettings(page, users) {

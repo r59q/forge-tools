@@ -1,0 +1,478 @@
+syntax = "proto3";
+
+package forge.linker.v1;
+
+import "google/api/annotations.proto";
+import "google/protobuf/timestamp.proto";
+
+option go_package = "github.com/r59q/forge-tools/forge-linker/service/linkerpb";
+
+// LinkerService scans text for mentions of forge entities and concepts, manages
+// named target catalogs, coordinates optional source sync adapters, and serves
+// forge-context backlink and neighborhood queries over gRPC and REST.
+//
+// Every RPC requires the service bearer token in Authorization: Bearer.
+service LinkerService {
+  // LinkInline links text against caller-supplied targets without persisting them.
+  rpc LinkInline(LinkInlineRequest) returns (LinkInlineResponse) {
+    option (google.api.http) = {
+      post: "/v1/link:inline"
+      body: "*"
+    };
+  }
+
+  // Link links text against targets stored in the named catalog(s) in scope.catalogs.
+  rpc Link(LinkRequest) returns (LinkResponse) {
+    option (google.api.http) = {
+      post: "/v1/link"
+      body: "*"
+    };
+  }
+
+  // CreateCatalog creates an empty named target catalog.
+  rpc CreateCatalog(CreateCatalogRequest) returns (CreateCatalogResponse) {
+    option (google.api.http) = {
+      post: "/v1/catalogs"
+      body: "*"
+    };
+  }
+
+  // ListCatalogs returns metadata for every catalog ordered by name.
+  rpc ListCatalogs(ListCatalogsRequest) returns (ListCatalogsResponse) {
+    option (google.api.http) = {get: "/v1/catalogs"};
+  }
+
+  // GetCatalog returns metadata for a single catalog.
+  rpc GetCatalog(GetCatalogRequest) returns (GetCatalogResponse) {
+    option (google.api.http) = {get: "/v1/catalogs/{name}"};
+  }
+
+  // DeleteCatalog removes a catalog and all of its stored targets.
+  rpc DeleteCatalog(DeleteCatalogRequest) returns (DeleteCatalogResponse) {
+    option (google.api.http) = {delete: "/v1/catalogs/{name}"};
+  }
+
+  // UpsertTargets inserts or replaces manual targets in an existing catalog.
+  rpc UpsertTargets(UpsertTargetsRequest) returns (UpsertTargetsResponse) {
+    option (google.api.http) = {
+      post: "/v1/catalogs/{catalog}/targets:upsert"
+      body: "*"
+    };
+  }
+
+  // DeleteTargets removes targets from an existing catalog by node ID or canonical URI.
+  rpc DeleteTargets(DeleteTargetsRequest) returns (DeleteTargetsResponse) {
+    option (google.api.http) = {
+      post: "/v1/catalogs/{catalog}/targets:delete"
+      body: "*"
+    };
+  }
+
+  // ListTargets returns targets stored in a catalog, optionally filtered by scope fields.
+  rpc ListTargets(ListTargetsRequest) returns (ListTargetsResponse) {
+    option (google.api.http) = {get: "/v1/catalogs/{catalog}/targets"};
+  }
+
+  // TriggerSync runs configured source adapters for a catalog and returns the updated sync status.
+  rpc TriggerSync(TriggerSyncRequest) returns (TriggerSyncResponse) {
+    option (google.api.http) = {
+      post: "/v1/catalogs/{catalog}:sync"
+      body: "*"
+    };
+  }
+
+  // GetSyncStatus returns the latest sync status and per-source cursors for a catalog.
+  rpc GetSyncStatus(GetSyncStatusRequest) returns (GetSyncStatusResponse) {
+    option (google.api.http) = {get: "/v1/catalogs/{catalog}/sync"};
+  }
+
+  // GetForwardLinks returns outgoing forge-context links from a node.
+  rpc GetForwardLinks(GetForwardLinksRequest) returns (GetForwardLinksResponse) {
+    option (google.api.http) = {
+      post: "/v1/web:forwardLinks"
+      body: "*"
+    };
+  }
+
+  // GetBacklinks returns incoming forge-context links pointing to a node, including excerpts.
+  rpc GetBacklinks(GetBacklinksRequest) returns (GetBacklinksResponse) {
+    option (google.api.http) = {
+      post: "/v1/web:backlinks"
+      body: "*"
+    };
+  }
+
+  // GetDirectView returns a focus node, its immediate neighbors, and incident links.
+  rpc GetDirectView(GetDirectViewRequest) returns (GetDirectViewResponse) {
+    option (google.api.http) = {
+      post: "/v1/web:directView"
+      body: "*"
+    };
+  }
+
+  // GetExpandedView returns nodes and links reachable from a focus node within configured bounds.
+  rpc GetExpandedView(GetExpandedViewRequest) returns (GetExpandedViewResponse) {
+    option (google.api.http) = {
+      post: "/v1/web:expandedView"
+      body: "*"
+    };
+  }
+}
+
+// LineRange is an inclusive one-based line span within a file.
+message LineRange {
+  int32 start = 1;
+  int32 end = 2;
+}
+
+// NodeID uniquely identifies a forge-context node.
+// When uri is supplied on requests, it is decoded as a canonical forge:// URI;
+// otherwise structured fields are validated directly.
+message NodeID {
+  string kind = 1;
+  string repository = 2;
+  string path = 3;
+  LineRange lines = 4;
+  string concept = 5;
+  string ref = 6;
+  string uri = 7;
+}
+
+// Node pairs a NodeID with an optional display label.
+message Node {
+  NodeID id = 1;
+  string label = 2;
+}
+
+// Target describes a linkable forge entity or concept.
+message Target {
+  NodeID id = 1;
+  string title = 2;
+  repeated string aliases = 3;
+  string web_url = 4;
+  string connection = 5;
+  string forge = 6;
+  string repository = 7;
+  string checkout = 8;
+  string source = 9;
+  map<string, string> metadata = 10;
+  google.protobuf.Timestamp updated_at = 11;
+}
+
+// Scope filters eligible targets and configures tie-breaking preferences.
+message Scope {
+  repeated string catalogs = 1;
+  repeated string connections = 2;
+  repeated string repositories = 3;
+  repeated string kinds = 4;
+  string primary_repository = 5;
+  string primary_checkout = 6;
+}
+
+// Limits overrides per-request linking limits when positive.
+message Limits {
+  int32 max_input_bytes = 1;
+  int32 max_inline_targets = 2;
+  int32 max_emitted_links = 3;
+  int32 max_excerpt_bytes = 4;
+  int32 max_candidates_per_annotation = 5;
+}
+
+// Span identifies a match range using UTF-8 byte offsets, 1-based lines,
+// and 0-based UTF-16 columns with an exclusive end column.
+message Span {
+  int32 byte_start = 1;
+  int32 byte_end = 2;
+  int32 start_line = 3;
+  int32 start_column = 4;
+  int32 end_line = 5;
+  int32 end_column = 6;
+}
+
+// ResolvedTarget holds the resolved identity, canonical URI, destination, and metadata.
+message ResolvedTarget {
+  NodeID id = 1;
+  string uri = 2;
+  string destination = 3;
+  string title = 4;
+  string web_url = 5;
+  string connection = 6;
+  string forge = 7;
+  string repository = 8;
+  string checkout = 9;
+  map<string, string> metadata = 10;
+}
+
+// Annotation describes a resolved or ambiguous mention in the linked text.
+message Annotation {
+  Span span = 1;
+  string matched_text = 2;
+  string display_text = 3;
+  string status = 4;
+  bool explicit = 5;
+  bool inline_code = 6;
+  string ref_kind = 7;
+  ResolvedTarget target = 8;
+  repeated ResolvedTarget candidates = 9;
+  string excerpt = 10;
+}
+
+// UnresolvedRef reports an explicit reference that matched no scoped target.
+message UnresolvedRef {
+  Span span = 1;
+  string matched_text = 2;
+  string ref_kind = 3;
+  string raw_ref = 4;
+}
+
+// LinkOptions carries the shared linking parameters for inline and catalog requests.
+message LinkOptions {
+  string text = 1;
+  string input_mode = 2;
+  optional bool wrap_inline_code = 3;
+  Scope scope = 4;
+  string occurrence_policy = 5;
+  string output_format = 6;
+  string destination_mode = 7;
+  map<string, string> url_templates = 8;
+  string link_template = 9;
+  Node source = 10;
+  bool write_back = 11;
+  Limits limits = 12;
+  bool allow_on_demand_lookup = 13;
+}
+
+// LinkInlineRequest links text against caller-supplied targets.
+message LinkInlineRequest {
+  LinkOptions options = 1;
+  repeated Target targets = 2;
+}
+
+// LinkInlineResponse returns rendered output and annotations for inline linking.
+message LinkInlineResponse {
+  string rendered = 1;
+  repeated Annotation annotations = 2;
+  repeated UnresolvedRef unresolved_refs = 3;
+  bool truncated = 4;
+}
+
+// LinkRequest links text against targets stored in scope.catalogs.
+message LinkRequest {
+  LinkOptions options = 1;
+}
+
+// LinkResponse returns rendered output and annotations for catalog linking.
+message LinkResponse {
+  string rendered = 1;
+  repeated Annotation annotations = 2;
+  repeated UnresolvedRef unresolved_refs = 3;
+  bool truncated = 4;
+}
+
+// CatalogInfo describes a named catalog.
+message CatalogInfo {
+  string name = 1;
+  int32 targets = 2;
+  string marker = 3;
+  google.protobuf.Timestamp updated_at = 4;
+}
+
+// CreateCatalogRequest creates an empty catalog with the given name.
+message CreateCatalogRequest {
+  string name = 1;
+}
+
+// CreateCatalogResponse returns the newly created catalog metadata.
+message CreateCatalogResponse {
+  CatalogInfo catalog = 1;
+}
+
+// ListCatalogsRequest requests all catalog summaries.
+message ListCatalogsRequest {}
+
+// ListCatalogsResponse returns every catalog ordered by name.
+message ListCatalogsResponse {
+  repeated CatalogInfo catalogs = 1;
+}
+
+// GetCatalogRequest identifies a catalog by name.
+message GetCatalogRequest {
+  string name = 1;
+}
+
+// GetCatalogResponse returns metadata for the requested catalog.
+message GetCatalogResponse {
+  CatalogInfo catalog = 1;
+}
+
+// DeleteCatalogRequest identifies a catalog to delete.
+message DeleteCatalogRequest {
+  string name = 1;
+}
+
+// DeleteCatalogResponse confirms catalog deletion.
+message DeleteCatalogResponse {}
+
+// UpsertTargetsRequest upserts manual targets into a catalog.
+message UpsertTargetsRequest {
+  string catalog = 1;
+  repeated Target targets = 2;
+}
+
+// UpsertTargetsResponse returns updated catalog metadata.
+message UpsertTargetsResponse {
+  CatalogInfo catalog = 1;
+}
+
+// DeleteTargetsRequest deletes targets from a catalog by NodeID or canonical URI.
+message DeleteTargetsRequest {
+  string catalog = 1;
+  repeated NodeID ids = 2;
+}
+
+// DeleteTargetsResponse returns updated catalog metadata.
+message DeleteTargetsResponse {
+  CatalogInfo catalog = 1;
+}
+
+// ListTargetsRequest lists targets stored in one catalog with optional filters.
+message ListTargetsRequest {
+  string catalog = 1;
+  string kind = 2;
+  string connection = 3;
+  string repository = 4;
+  string source = 5;
+}
+
+// ListTargetsResponse returns matching targets ordered by canonical URI.
+message ListTargetsResponse {
+  repeated Target targets = 1;
+}
+
+// SourceSyncStatus describes the latest sync outcome for one source adapter on a catalog.
+message SourceSyncStatus {
+  string source = 1;
+  string state = 2;
+  int32 targets = 3;
+  string cursor = 4;
+  google.protobuf.Timestamp last_synced_at = 5;
+  string last_error = 6;
+}
+
+// SyncStatus describes overall sync status and per-source statuses for a catalog.
+message SyncStatus {
+  string catalog = 1;
+  string state = 2;
+  google.protobuf.Timestamp started_at = 3;
+  google.protobuf.Timestamp completed_at = 4;
+  string last_error = 5;
+  repeated SourceSyncStatus sources = 6;
+}
+
+// TriggerSyncRequest triggers synchronization for a catalog, optionally limited to named sources.
+message TriggerSyncRequest {
+  string catalog = 1;
+  repeated string sources = 2;
+}
+
+// TriggerSyncResponse returns the catalog's sync status after triggering or completing sync.
+message TriggerSyncResponse {
+  SyncStatus status = 1;
+}
+
+// GetSyncStatusRequest queries sync status for one catalog.
+message GetSyncStatusRequest {
+  string catalog = 1;
+}
+
+// GetSyncStatusResponse returns the catalog's latest sync status.
+message GetSyncStatusResponse {
+  SyncStatus status = 1;
+}
+
+// Occurrence records where a source node mentions a destination node.
+message Occurrence {
+  int32 byte_start = 1;
+  int32 byte_end = 2;
+  int32 start_line = 3;
+  int32 start_column = 4;
+  int32 end_line = 5;
+  int32 end_column = 6;
+  string excerpt = 7;
+}
+
+// Link is a directed forge-context edge with optional mention occurrence metadata.
+message Link {
+  string kind = 1;
+  NodeID from = 2;
+  NodeID to = 3;
+  Occurrence occurrence = 4;
+}
+
+// LinkRecord pairs a stored forge-context link with its resolved endpoint nodes.
+message LinkRecord {
+  Link link = 1;
+  Node from = 2;
+  Node to = 3;
+}
+
+// GetForwardLinksRequest queries outgoing links from node.
+message GetForwardLinksRequest {
+  NodeID node = 1;
+  string link_kind = 2;
+  int32 limit = 3;
+  int32 offset = 4;
+}
+
+// GetForwardLinksResponse returns outgoing link records.
+message GetForwardLinksResponse {
+  repeated LinkRecord links = 1;
+}
+
+// GetBacklinksRequest queries incoming links pointing to node.
+message GetBacklinksRequest {
+  NodeID node = 1;
+  string link_kind = 2;
+  int32 limit = 3;
+  int32 offset = 4;
+}
+
+// GetBacklinksResponse returns incoming link records with mention excerpts.
+message GetBacklinksResponse {
+  repeated LinkRecord links = 1;
+}
+
+// GetDirectViewRequest requests the focus node, immediate neighbors, and incident links.
+message GetDirectViewRequest {
+  NodeID focus = 1;
+  int32 max_nodes = 2;
+  int32 max_links = 3;
+  repeated string link_kinds = 4;
+}
+
+// GetDirectViewResponse returns the direct neighborhood view.
+message GetDirectViewResponse {
+  bool found = 1;
+  NodeID focus = 2;
+  repeated Node nodes = 3;
+  repeated Link links = 4;
+  bool truncated = 5;
+}
+
+// GetExpandedViewRequest requests nodes and links reachable from focus within bounds.
+message GetExpandedViewRequest {
+  NodeID focus = 1;
+  int32 max_depth = 2;
+  int32 max_nodes = 3;
+  int32 max_links = 4;
+  repeated string link_kinds = 5;
+}
+
+// GetExpandedViewResponse returns the bounded expanded neighborhood view.
+message GetExpandedViewResponse {
+  bool found = 1;
+  NodeID focus = 2;
+  repeated Node nodes = 3;
+  repeated Link links = 4;
+  bool truncated = 5;
+}

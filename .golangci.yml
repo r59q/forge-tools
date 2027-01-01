@@ -118,6 +118,17 @@ linters:
           deny:
             - pkg: "github.com/r59q/forge-tools/forge-"
               desc: forge-linker/library may only depend on forge-context
+        linker-service-allowed-tools:
+          list-mode: lax
+          files:
+            - "**/forge-linker/service/**"
+          allow:
+            - "github.com/r59q/forge-tools/forge-linker"
+            - "github.com/r59q/forge-tools/forge-context"
+            - "github.com/r59q/forge-tools/forge-core"
+          deny:
+            - pkg: "github.com/r59q/forge-tools/forge-"
+              desc: forge-linker/service dependencies must be explicitly allowed
         no-linker-dependency:
           files:
             - "**/forge-*/**"

@@ -13,6 +13,7 @@ modules:
   - path: forge-code/service/proto
   - path: forge-connector/library/proto
   - path: forge-issues/service/proto
+  - path: forge-linker/service/proto
   - path: forge-repositories/service/proto
   - path: forge-review/service/proto
   - path: forge-tools-management/service/proto

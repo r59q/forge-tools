@@ -92,6 +92,39 @@ linters:
           deny:
             - pkg: "github.com/r59q/forge-tools/forge-flows"
               desc: other tools must not depend on forge-flows
+        context-no-other-tools:
+          list-mode: lax
+          files:
+            - "**/forge-context/**"
+          allow:
+            - "github.com/r59q/forge-tools/forge-context"
+          deny:
+            - pkg: "github.com/r59q/forge-tools/forge-"
+              desc: forge-context must not depend on any other tool
+        contextmap-stdlib-only:
+          list-mode: strict
+          files:
+            - "**/forge-context/library/contextmap/**"
+          allow:
+            - "$gostd"
+            - "github.com/r59q/forge-tools/forge-context/library/contextmap"
+        linker-library-allowed-tools:
+          list-mode: lax
+          files:
+            - "**/forge-linker/library/**"
+          allow:
+            - "github.com/r59q/forge-tools/forge-linker"
+            - "github.com/r59q/forge-tools/forge-context"
+          deny:
+            - pkg: "github.com/r59q/forge-tools/forge-"
+              desc: forge-linker/library may only depend on forge-context
+        no-linker-dependency:
+          files:
+            - "**/forge-*/**"
+            - "!**/forge-linker/**"
+          deny:
+            - pkg: "github.com/r59q/forge-tools/forge-linker"
+              desc: other tools must not depend on forge-linker
         library-no-transport:
           files:
             - "**/forge-*/library/**"
@@ -139,6 +172,8 @@ linters:
               desc: libraries must not import services
             - pkg: "github.com/r59q/forge-tools/forge-flows/service"
               desc: libraries must not import services
+            - pkg: "github.com/r59q/forge-tools/forge-linker/service"
+              desc: libraries must not import services
         core-no-tools:
           files:
             - "**/forge-core/**"
@@ -179,6 +214,8 @@ linters:
               desc: forge-core must not depend on any tool
             - pkg: "github.com/r59q/forge-tools/forge-flows"
               desc: forge-core must not depend on any tool
+            - pkg: "github.com/r59q/forge-tools/forge-linker"
+              desc: forge-core must not depend on any tool
         connector-no-tools:
           files:
             - "**/forge-connector/**"
@@ -216,6 +253,8 @@ linters:
             - pkg: "github.com/r59q/forge-tools/forge-users"
               desc: forge-connector knows no tool domain
             - pkg: "github.com/r59q/forge-tools/forge-flows"
+              desc: forge-connector knows no tool domain
+            - pkg: "github.com/r59q/forge-tools/forge-linker"
               desc: forge-connector knows no tool domain
         actions-no-other-tools:
           files:

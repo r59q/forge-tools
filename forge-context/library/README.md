@@ -1,43 +1,78 @@
 # Context map library
 
-`forge-context` models repository locations and concepts for consumers such
-as chat and review. Import
-`github.com/r59q/forge-tools/forge-context/library/contextmap`.
+`forge-context` models repository locations, typed forge entities, concepts,
+and persistent link webs for consumers such as chat, review, and `forge-linker`.
+
+- `github.com/r59q/forge-tools/forge-context/library/contextmap`: zero-import
+  core graph, typed `NodeID`, canonical `forge://` URIs, concept discovery,
+  focused views, and chat session snapshots.
+- `github.com/r59q/forge-tools/forge-context/library/contextstore`: storage
+  interface and embedded SQLite backlink store (`modernc.org/sqlite`).
+
 See the [runnable Go example](contextmap/example_test.go) for a review linked
 to lines in a file.
 
 ## Node identity
 
-- A repository has a caller-supplied key. Use a stable key unique across
-  all repositories in the graph, including repositories on different forges.
-  The repository node also represents the root directory.
-- A folder or file is identified by its kind, repository key, and path. Paths
-  are case-sensitive and relative to the repository root, with `/` separators.
-  Use clean paths such as `docs/guide.md` with no leading or trailing slash,
-  empty segments, `.` or `..` segments, or NUL bytes.
-- A line range adds both line numbers to the file's repository and path.
-  Lines start at 1 and both ends are inclusive. Equal ends identify a single
-  line. Interpret coordinates against the revision used to build the graph.
-  The same repository, path, and endpoints have the same identity across revisions.
-- A concept has its own key, which is unique among concepts
-  in the graph. It can relate to locations in any repository. A node's optional
-  display label is independent of its identity.
+`NodeID` is a compact, comparable Go struct usable as a map key. Call
+`NodeID.Validate` to validate an ID directly.
 
-Set unused identity fields to their zero values.
+| Kind | Required fields | Notes |
+| --- | --- | --- |
+| `repository` | `Repository` | Stable caller-supplied repository key; root of its hierarchy. |
+| `folder`, `file` | `Repository`, `Path` | Clean, case-sensitive `/`-separated relative path (no leading `/`, `.`, `..`, or control chars). |
+| `line-range` | `Repository`, `Path`, `Lines` | One-based inclusive `Start <= End`. |
+| `concept` | `Concept` | Location-independent key unique among concepts. |
+| `branch`, `tag` | `Repository`, `Ref` | Branch or tag name. |
+| `issue`, `change` | `Repository`, `Ref` | Positive integer issue or PR/MR number. |
+| `commit` | `Repository`, `Ref` | 4–64 character lowercase hex commit SHA. |
+| `symbol` | `Repository`, `Path`, `Ref` | Optional `Lines`; symbol defined in `Path`. |
+| `pipeline` | `Repository`, `Ref` | Non-empty pipeline ID without whitespace. |
+| `evidence` | `Repository`, `Ref` | `<commit>/<name>` evidence entry ID. |
 
-## Direct relationships
+Set unused identity fields to their zero values. A node's optional `Label` is
+independent of its identity.
 
-Links are directed from `From` to `To`. `LinkContains` points from a
-repository or folder to an immediate child folder or file, or from a file to
-a range in that file. `LinkChanges` points from a node representing a change
-to an affected node. `LinkSupportedBy` points from a concept to its evidence.
-`LinkGroups` points from a parent concept to a child concept. Callers can
-define additional non-empty link kinds for relationships such as references.
+## Canonical `forge://` URIs
 
-`NewGraph` accepts explicit nodes and links, including partial maps. It
-validates IDs, checks that every link endpoint exists, and checks that each
-containment link follows the location hierarchy. `Nodes` and `Links` return
-copies in input order. Use `Node` to resolve either endpoint by ID.
+`NodeID.URI` encodes any valid `NodeID` deterministically into a canonical
+`forge://<kind>/...` URI, and `ParseURI` decodes and validates it back to the
+exact `NodeID`:
+
+- `forge://concept/<concept>`
+- `forge://repository/<repo>`
+- `forge://folder/<repo>/<path>` and `forge://file/<repo>/<path>`
+- `forge://line-range/<repo>/<path>#L<start>` (or `#L<start>-L<end>`)
+- `forge://branch/<repo>/<ref>`, `forge://tag/<repo>/<ref>`,
+  `forge://issue/<repo>/<number>`, `forge://change/<repo>/<number>`,
+  `forge://commit/<repo>/<sha>`, `forge://pipeline/<repo>/<id>`
+- `forge://symbol/<repo>/<path>[?lines=<start>[-<end>]]#<symbol>`
+- `forge://evidence/<repo>/<commit>/<name>`
+
+Repository keys and refs containing `/` or Markdown-significant parentheses are
+percent-encoded so every canonical URI round-trips cleanly and stays safe inside
+Markdown links.
+
+## Direct relationships and occurrences
+
+Links are directed from `From` to `To`:
+
+- `LinkContains` points from an immediate container to its child (repository →
+  root folders/files and repo-scoped entities; folder → child folders/files;
+  file → line ranges and symbols).
+- `LinkChanges` points from a change node to an affected node.
+- `LinkSupportedBy` points from a concept to its evidence.
+- `LinkGroups` points from a parent concept to a child concept.
+- `LinkReferences` (`"references"`) points from a source node to a mentioned
+  node and may carry an optional `Occurrence` (UTF-8 byte offsets, 1-based line
+  numbers, 0-based UTF-16 columns, and a bounded excerpt up to
+  `MaxExcerptBytes`).
+
+Callers can define additional non-empty link kinds. `NewGraph` accepts explicit
+nodes and links, including partial maps. It validates IDs, checks that every
+link endpoint exists, and checks containment and occurrence rules. `Nodes` and
+`Links` return copies in input order. Use `Node` to resolve either endpoint by
+ID.
 
 ## Discovering concepts from Markdown titles
 
@@ -119,6 +154,24 @@ unobserved nodes. Only observations recorded in this chat appear as activities.
 The [focused chat example](contextmap/session_view_example_test.go) follows
 a file the agent read through the discovered Refunds concept to a guide in a
 second repository.
+
+## Persistent backlink store (`contextstore`)
+
+Import `github.com/r59q/forge-tools/forge-context/library/contextstore` for
+persistent storage backed by embedded SQLite (`modernc.org/sqlite`):
+
+- `OpenSQLite(ctx, filePath)` opens a standalone database file (`0600` mode,
+  WAL) or `:memory:`.
+- `NewSQLite(ctx, db)` initializes `context_nodes` and `context_links` tables
+  on a caller-owned shared `*sql.DB` without taking ownership of `Close`.
+- `ReplaceOutgoingLinks` atomically replaces outgoing links for a source node
+  (optionally scoped to one `LinkKind`, such as `LinkReferences`) while
+  upserting nodes in the same transaction.
+- `ForwardLinks` and `Backlinks` return resolved endpoints with mention
+  occurrences and excerpts.
+- `DirectView` and `ExpandedView` traverse incident links in either direction
+  with configurable `MaxDepth`, `MaxNodes`, `MaxLinks`, and `LinkKinds` bounds,
+  setting `Truncated` when any bound stops discovery.
 
 ## Build and test
 

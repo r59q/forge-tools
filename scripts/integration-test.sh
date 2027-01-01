@@ -104,7 +104,7 @@ printf '%s\n' "$proxied_clients" |
       and (.source == "environment" or .source == "saved")
       and (.state == "ready" or .state == "needs_setup" or .state == "needs_attention")
       and (.deploymentKey | type == "boolean")
-      and .canSaveKey and (.canSignIn | not))
+      and .canSaveKey and (.canSignIn | type == "boolean"))
     and any(.clients[]; .client == "codex" and .canSaveKey)
     and any(.clients[]; .client == "claude" and .canSaveKey)
     and any(.clients[]; .client == "gemini" and .canSaveKey and (.canSignIn | not))' >/dev/null ||

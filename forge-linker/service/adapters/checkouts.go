@@ -188,6 +188,12 @@ func walkSafeCheckoutFiles(
 			}
 			return nil
 		}
+		if name == ".git" {
+			if entry.IsDir() {
+				return filepath.SkipDir
+			}
+			return nil
+		}
 		if entry.IsDir() && isSkippedDir(name) {
 			return filepath.SkipDir
 		}

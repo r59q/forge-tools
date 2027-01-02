@@ -399,7 +399,8 @@ func TestCheckoutSymbolsConceptsAndEvidenceAdapters(t *testing.T) {
 	writeFixtureFile(t, chkDir, "docs/a.md", "# Billing\n\nBilling domain overview.\n")
 	writeFixtureFile(t, chkDir, "docs/b.md", "# Billing\n\nBilling retry policy.\n")
 	writeFixtureFile(t, chkDir, "node_modules/ignored.js", "function Ignored() {}\n")
-	writeFixtureFile(t, chkDir, ".git/HEAD", "ref: refs/heads/main\n")
+	writeFixtureFile(t, chkDir, ".git", "gitdir: /data/repos/acme/worktrees/chk-1\n")
+	writeFixtureFile(t, chkDir, "sub/.git/HEAD", "ref: refs/heads/main\n")
 	_ = os.Symlink(outsideFile, filepath.Join(chkDir, "escape-link.go"))
 
 	// Write a real forge-evidence entry via folder.Store.

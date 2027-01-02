@@ -105,9 +105,26 @@ export async function assertPhoneLayout(page, ...controls) {
     document.documentElement.scrollWidth,
   ]), [320, 320]);
   for (const control of controls) {
-    const box = await control.boundingBox();
-    assert.ok(box && box.height >= 44 && box.x >= 0 && box.x + box.width <= 320);
+    const box = await settledBoundingBox(page, control);
+    assert.ok(
+      fitsPhoneControl(box),
+      `Control box out of 320px phone bounds or <44px tall: ${JSON.stringify(box)}`,
+    );
   }
+}
+
+function fitsPhoneControl(box) {
+  return Boolean(box && box.height >= 44 && box.x >= 0 && box.x + box.width <= 320);
+}
+
+async function settledBoundingBox(page, control) {
+  const deadline = Date.now() + 1_000;
+  let box = await control.boundingBox();
+  while (Date.now() < deadline && !fitsPhoneControl(box)) {
+    await page.waitForTimeout(25);
+    box = await control.boundingBox();
+  }
+  return box;
 }
 
 export async function openClientMethod(page, clientName, methodAction) {

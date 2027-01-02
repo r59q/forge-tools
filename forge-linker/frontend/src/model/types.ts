@@ -6,7 +6,7 @@ export type NodeKind =
   | "commit"
   | "folder"
   | "file"
-  | "line_range"
+  | "line-range"
   | "symbol"
   | "issue"
   | "change"
@@ -28,7 +28,7 @@ export const ALL_NODE_KINDS: readonly NodeKind[] = [
   "branch",
   "tag",
   "folder",
-  "line_range",
+  "line-range",
 ];
 
 /** Inclusive one-based line span within a file. */

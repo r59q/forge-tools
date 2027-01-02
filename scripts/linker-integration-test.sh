@@ -140,7 +140,7 @@ printf '%s\n' "$cat_res" | jq -e --arg sha "$FORGE_LINKER_TEST_REVISION" --arg f
   ((.unresolvedRefs // []) | length) == 0 and
   any(.annotations[]?; .status == "resolved" and .target.id.kind == "repository") and
   any(.annotations[]?; .status == "resolved" and .target.id.kind == "commit" and .target.id.ref == $sha) and
-  any(.annotations[]?; .status == "resolved" and .target.id.kind == "line_range" and .target.id.path == $fp) and
+  any(.annotations[]?; .status == "resolved" and .target.id.kind == "line-range" and .target.id.path == $fp) and
   any(.annotations[]?; .status == "resolved" and .target.uri == $curi)
 ' >/dev/null || fail "catalog link assertions: $cat_res"
 if [ -n "$repo_web_url" ]; then

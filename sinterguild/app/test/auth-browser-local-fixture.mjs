@@ -108,7 +108,7 @@ function handleAdminInvites(state, req, res, rest, rawBody, createdBy, nowISO) {
     const token = `invite-secret-${id}`;
     const invite = {
       id, role: body.role || "member", note: body.note || "", createdBy,
-      createdAt: nowISO(), expiresAt: "2027-01-01T00:00:00Z",
+      createdAt: nowISO(), expiresAt: new Date(Date.now() + 24 * 60 * 60 * 1000).toISOString(),
     };
     state.invites.set(id, { ...invite, token });
     return send(res, 201, { invite, token });

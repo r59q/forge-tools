@@ -163,7 +163,7 @@ function handleLoginStart(state, req, res, providerId, rawBody) {
   });
   res.setHeader("Set-Cookie", [`forge_users_session_flow=${flowId}; Path=/auth/callback; HttpOnly; SameSite=Lax`]);
   const authUrl = `${state.idpURL}/authorize?provider=${encodeURIComponent(providerId)}&state=${encodeURIComponent(flowId)}`;
-  return send(res, 200, { authUrl, expiresAt: "2027-01-01T00:00:00Z" });
+  return send(res, 200, { authUrl, expiresAt: futureISO() });
 }
 
 function handleCallback(state, req, res, providerId, params) {
@@ -352,7 +352,7 @@ function addIdentity(state, userId, persona) {
 function issueSession(state, userId) {
   const id = `ses_${++state.seq}`;
   const token = `session-secret-${id}`;
-  state.sessions.set(token, { id, userId, createdAt: nowISO(), expiresAt: "2027-01-01T00:00:00Z" });
+  state.sessions.set(token, { id, userId, createdAt: nowISO(), expiresAt: futureISO() });
   return token;
 }
 
@@ -400,5 +400,9 @@ function readCookie(req, name) {
 }
 
 function nowISO() {
-  return "2026-12-18T12:00:00Z";
+  return new Date().toISOString();
+}
+
+function futureISO() {
+  return new Date(Date.now() + 24 * 60 * 60 * 1000).toISOString();
 }

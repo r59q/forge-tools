@@ -20,6 +20,9 @@ func (idx explicitIndex) resolveWikilinkTarget(raw string) []ScoredCandidate {
 	if filePath, lines, ok := parsePathWithLines(raw); ok {
 		return idx.resolveFileLines(filePath, lines)
 	}
+	if pipeID, ok := parseStandalonePipelineRef(raw); ok {
+		return wrapScored(idx.byPipeline[pipeID], 100)
+	}
 	if repoPath, sigil, num, ok := parseStandaloneIssueRef(raw); ok {
 		return idx.resolveIssueOrChange(repoPath, sigil, num)
 	}
@@ -130,6 +133,48 @@ func (idx explicitIndex) resolveCommit(sha string) []ScoredCandidate {
 		return exact
 	}
 	return prefix
+}
+
+func parseStandalonePipelineRef(raw string) (string, bool) {
+	id, end, ok := matchPipelineRefAt(raw, 0, len(raw))
+	return id, ok && end == len(raw)
+}
+
+func matchPipelineRefAt(text string, pos, segEnd int) (string, int, bool) {
+	rest := text[pos:segEnd]
+	prefixLen := 0
+	switch {
+	case len(rest) >= 8 && strings.EqualFold(rest[:8], "pipeline"):
+		prefixLen = 8
+	case len(rest) >= 3 && strings.EqualFold(rest[:3], "run"):
+		prefixLen = 3
+	default:
+		return "", pos, false
+	}
+	cur := pos + prefixLen
+	if cur >= segEnd {
+		return "", pos, false
+	}
+	switch text[cur] {
+	case ' ':
+		cur++
+		if cur >= segEnd || text[cur] != '#' {
+			return "", pos, false
+		}
+		cur++
+	case ':', '#':
+		cur++
+	default:
+		return "", pos, false
+	}
+	numStart := cur
+	for cur < segEnd && text[cur] >= '0' && text[cur] <= '9' {
+		cur++
+	}
+	if cur == numStart || text[numStart] == '0' || !validWordEnd(text, cur, segEnd) {
+		return "", pos, false
+	}
+	return text[numStart:cur], cur, true
 }
 
 func parseStandaloneIssueRef(raw string) (string, byte, string, bool) {

@@ -43,6 +43,7 @@ type settings struct {
 	syncInterval    time.Duration
 	syncConcurrency int
 	maxCatalogs     int
+	adapters        adapterSettings
 }
 
 func parse(args []string, getenv func(string) string, help io.Writer) (settings, error) {
@@ -62,6 +63,7 @@ func parse(args []string, getenv func(string) string, help io.Writer) (settings,
 			"maximum concurrent catalog sync operations")
 		fs.StringVar(&maxCatalogs, "max-catalogs", env("MAX_CATALOGS", strconv.Itoa(api.DefaultMaxCatalogs)),
 			"maximum number of named catalogs")
+		s.adapters.register(fs, env)
 	}
 
 	shared, err := servicekit.Parse(args, getenv, help, servicekit.Options{
@@ -91,6 +93,9 @@ func parse(args []string, getenv func(string) string, help io.Writer) (settings,
 	if s.dataDir == "" {
 		return settings{}, errors.New("invalid data-dir")
 	}
+	if err := s.adapters.validate(); err != nil {
+		return settings{}, err
+	}
 	return s, nil
 }
 
@@ -108,47 +113,77 @@ func prepareDataDir(dir string) error {
 	return nil
 }
 
+type storageHandles struct {
+	catalogs *sqlite.Store
+	contexts *contextstore.SQLiteStore
+}
+
+func (h storageHandles) close() error {
+	var firstErr error
+	if h.catalogs != nil {
+		if err := h.catalogs.Close(); err != nil {
+			firstErr = errors.New("cannot close catalog storage")
+		}
+	}
+	if h.contexts != nil {
+		if err := h.contexts.Close(); err != nil && firstErr == nil {
+			firstErr = errors.New("cannot close context storage")
+		}
+	}
+	return firstErr
+}
+
+func openStores(ctx context.Context, dataDir string) (storageHandles, error) {
+	if err := prepareDataDir(dataDir); err != nil {
+		return storageHandles{}, err
+	}
+	catalogStore, err := sqlite.Open(ctx, filepath.Join(dataDir, catalogDBName))
+	if err != nil {
+		return storageHandles{}, errors.New("cannot open catalog storage")
+	}
+	ctxStore, err := contextstore.OpenSQLite(ctx, filepath.Join(dataDir, contextDBName))
+	if err != nil {
+		_ = catalogStore.Close()
+		return storageHandles{}, errors.New("cannot open context storage")
+	}
+	return storageHandles{catalogs: catalogStore, contexts: ctxStore}, nil
+}
+
 func run(ctx context.Context, s settings, ready func(grpcAddr, httpAddr net.Addr)) (err error) {
 	token, err := servicekit.BearerToken(ctx, "service", s.TokenFile, s.TokenEnv)
 	if err != nil {
 		return err
 	}
-	if err := prepareDataDir(s.dataDir); err != nil {
+	stores, err := openStores(ctx, s.dataDir)
+	if err != nil {
 		return err
 	}
-
-	catalogStore, err := sqlite.Open(ctx, filepath.Join(s.dataDir, catalogDBName))
-	if err != nil {
-		return errors.New("cannot open catalog storage")
-	}
 	defer func() {
-		if closeErr := catalogStore.Close(); err == nil && closeErr != nil {
-			err = errors.New("cannot close catalog storage")
+		if closeErr := stores.close(); err == nil && closeErr != nil {
+			err = closeErr
 		}
 	}()
 
-	ctxStore, err := contextstore.OpenSQLite(ctx, filepath.Join(s.dataDir, contextDBName))
-	if err != nil {
-		return errors.New("cannot open context storage")
-	}
-	defer func() {
-		if closeErr := ctxStore.Close(); err == nil && closeErr != nil {
-			err = errors.New("cannot close context storage")
-		}
-	}()
-
-	engine := linker.NewEngine(linker.EngineOptions{
-		Store:        catalogStore,
-		ContextStore: ctxStore,
-	})
+	engine := linker.NewEngine(linker.EngineOptions{Store: stores.catalogs, ContextStore: stores.contexts})
 	if s.defaultCatalog != "" {
 		if createErr := engine.CreateCatalog(ctx, s.defaultCatalog); createErr != nil && !errors.Is(createErr, linker.ErrExists) {
 			return errors.New("cannot initialize default catalog")
 		}
 	}
 
+	wired, err := s.adapters.wire(ctx, engine, stores.contexts)
+	if err != nil {
+		return err
+	}
+	defer func() {
+		if closeErr := wired.close(context.WithoutCancel(ctx)); err == nil && closeErr != nil {
+			err = errors.New("cannot close source adapters")
+		}
+	}()
+
 	coord, err := syncer.New(syncer.Config{
 		Engine:          engine,
+		Adapters:        wired.sourceAdapters,
 		MaxConcurrent:   s.syncConcurrency,
 		SyncTimeout:     s.syncTimeout,
 		RefreshInterval: s.syncInterval,
@@ -159,11 +194,16 @@ func run(ctx context.Context, s settings, ready func(grpcAddr, httpAddr net.Addr
 	coord.Start(ctx)
 	defer coord.Stop()
 
+	if poller := wired.startReactor(ctx, coord, engine, s.adapters.reactorPollInterval); poller != nil {
+		defer poller.Stop()
+	}
+
 	srv, err := api.New(api.Config{
 		Engine:       engine,
-		Store:        catalogStore,
-		ContextStore: ctxStore,
+		Store:        stores.catalogs,
+		ContextStore: stores.contexts,
 		Coordinator:  coord,
+		OnDemand:     wired.onDemand,
 		Token:        token,
 		Timeout:      s.Timeout,
 		SyncTimeout:  s.syncTimeout,
@@ -172,7 +212,6 @@ func run(ctx context.Context, s settings, ready func(grpcAddr, httpAddr net.Addr
 	if err != nil {
 		return errors.New("cannot initialize API")
 	}
-
 	handler, err := srv.REST(ctx)
 	if err != nil {
 		return errors.New("cannot initialize REST API")

@@ -48,6 +48,16 @@ var (
 	errTooManyCatalogs = errors.New("api: catalog limit reached")
 )
 
+// OnDemandResolver resolves explicit references absent from the catalog on
+// demand within bounded concurrency, timeout, and cache policies.
+type OnDemandResolver interface {
+	ResolveUnresolved(
+		ctx context.Context,
+		scope linker.Scope,
+		unresolved []linker.UnresolvedRef,
+	) ([]linker.Target, error)
+}
+
 // Config holds dependencies and limits for Server.
 type Config struct {
 	// Engine executes inline and catalog linking plus catalog mutations. Required.
@@ -58,6 +68,8 @@ type Config struct {
 	ContextStore contextstore.Store
 	// Coordinator runs manual and periodic source syncs. Optional; defaults to a standalone coordinator.
 	Coordinator *syncer.Coordinator
+	// OnDemand resolves unresolved explicit refs when allow_on_demand_lookup is set. Optional.
+	OnDemand OnDemandResolver
 	// Token authenticates every gRPC and REST request. Required.
 	Token forgeauth.Credentials
 	// Timeout bounds unary RPCs other than TriggerSync. Required.

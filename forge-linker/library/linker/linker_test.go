@@ -585,4 +585,26 @@ func TestForgejoPRDedupeWordBoundariesDuplicateSymbolsAndUnresolvedCommits(t *te
 	if _, err := eng.LinkInline(ctx, linker.Request{Text: string([]byte{0xff, 0xfe})}, targets); !errors.Is(err, linker.ErrInvalid) {
 		t.Fatalf("expected ErrInvalid on invalid UTF-8, got %v", err)
 	}
+
+	// Explicit pipeline refs resolve pipelines and report missing runs in UnresolvedRefs.
+	pipeTarget := linker.Target{
+		ID:         contextmap.NodeID{Kind: contextmap.KindPipeline, Repository: "fj/org/repo", Ref: "555"},
+		Title:      "CI build",
+		WebURL:     "https://codeberg.org/org/repo/actions/runs/555",
+		Repository: "org/repo",
+	}
+	pipeRes, err := eng.LinkInline(ctx, linker.Request{
+		Text:            "Check pipeline #555, `pipeline:555`, and run #777.",
+		DestinationMode: linker.DestinationWebURL,
+	}, []linker.Target{pipeTarget})
+	if err != nil {
+		t.Fatalf("pipeline LinkInline: %v", err)
+	}
+	if !strings.Contains(pipeRes.Rendered, "[pipeline #555](https://codeberg.org/org/repo/actions/runs/555)") ||
+		!strings.Contains(pipeRes.Rendered, "[`pipeline:555`](https://codeberg.org/org/repo/actions/runs/555)") {
+		t.Fatalf("unexpected pipeline rendered output: %s", pipeRes.Rendered)
+	}
+	if len(pipeRes.UnresolvedRefs) != 1 || pipeRes.UnresolvedRefs[0].RefKind != "pipeline" || pipeRes.UnresolvedRefs[0].RawRef != "777" {
+		t.Fatalf("unexpected pipeline unresolved refs: %+v", pipeRes.UnresolvedRefs)
+	}
 }

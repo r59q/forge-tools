@@ -118,6 +118,7 @@ linters:
           deny:
             - pkg: "github.com/r59q/forge-tools/forge-"
               desc: forge-linker/library may only depend on forge-context
+        # forge-linker/service is an aggregator over optional forge tools and libraries.
         linker-service-allowed-tools:
           list-mode: lax
           files:
@@ -126,6 +127,15 @@ linters:
             - "github.com/r59q/forge-tools/forge-linker"
             - "github.com/r59q/forge-tools/forge-context"
             - "github.com/r59q/forge-tools/forge-core"
+            - "github.com/r59q/forge-tools/forge-repositories"
+            - "github.com/r59q/forge-tools/forge-issues"
+            - "github.com/r59q/forge-tools/forge-checkouts"
+            - "github.com/r59q/forge-tools/forge-symbols"
+            - "github.com/r59q/forge-tools/forge-evidence"
+            - "github.com/r59q/forge-tools/forge-reactor"
+            - "github.com/r59q/forge-tools/forge-changes"
+            - "github.com/r59q/forge-tools/forge-code"
+            - "github.com/r59q/forge-tools/forge-actions"
           deny:
             - pkg: "github.com/r59q/forge-tools/forge-"
               desc: forge-linker/service dependencies must be explicitly allowed

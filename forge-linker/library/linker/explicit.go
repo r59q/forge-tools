@@ -36,27 +36,29 @@ func (ExplicitMatcher) Match(ctx context.Context, input MatchInput) ([]MatchProp
 }
 
 type explicitIndex struct {
-	targets   []Target
-	byURI     map[string][]Target
-	byNumber  map[string][]Target
-	byFile    map[string][]Target
-	byRange   map[string][]Target
-	commits   []Target
-	byConcept map[string][]Target
-	byNameLow map[string][]Target
-	byNameEx  map[string][]Target
+	targets    []Target
+	byURI      map[string][]Target
+	byNumber   map[string][]Target
+	byPipeline map[string][]Target
+	byFile     map[string][]Target
+	byRange    map[string][]Target
+	commits    []Target
+	byConcept  map[string][]Target
+	byNameLow  map[string][]Target
+	byNameEx   map[string][]Target
 }
 
 func buildExplicitIndex(targets []Target) explicitIndex {
 	idx := explicitIndex{
-		targets:   targets,
-		byURI:     make(map[string][]Target, len(targets)),
-		byNumber:  make(map[string][]Target),
-		byFile:    make(map[string][]Target),
-		byRange:   make(map[string][]Target),
-		byConcept: make(map[string][]Target),
-		byNameLow: make(map[string][]Target),
-		byNameEx:  make(map[string][]Target),
+		targets:    targets,
+		byURI:      make(map[string][]Target, len(targets)),
+		byNumber:   make(map[string][]Target),
+		byPipeline: make(map[string][]Target),
+		byFile:     make(map[string][]Target),
+		byRange:    make(map[string][]Target),
+		byConcept:  make(map[string][]Target),
+		byNameLow:  make(map[string][]Target),
+		byNameEx:   make(map[string][]Target),
 	}
 	for _, target := range targets {
 		if uri, err := target.ID.URI(); err == nil {
@@ -72,6 +74,8 @@ func indexTargetByKind(idx *explicitIndex, target Target) {
 	switch target.ID.Kind {
 	case contextmap.KindIssue, contextmap.KindChange:
 		idx.byNumber[target.ID.Ref] = append(idx.byNumber[target.ID.Ref], target)
+	case contextmap.KindPipeline:
+		idx.byPipeline[target.ID.Ref] = append(idx.byPipeline[target.ID.Ref], target)
 	case contextmap.KindFile:
 		idx.byFile[target.ID.Path] = append(idx.byFile[target.ID.Path], target)
 	case contextmap.KindLineRange:
@@ -132,6 +136,18 @@ func (idx explicitIndex) matchWikilink(text string, seg TextSegment) MatchPropos
 
 func (idx explicitIndex) matchInlineCodeExplicit(text string, seg TextSegment) (MatchProposal, bool) {
 	token := text[seg.InnerStart:seg.InnerEnd]
+	if pipeID, ok := parseStandalonePipelineRef(token); ok {
+		return MatchProposal{
+			ByteStart:   seg.ByteStart,
+			ByteEnd:     seg.ByteEnd,
+			DisplayText: token,
+			Explicit:    true,
+			InlineCode:  true,
+			RefKind:     "pipeline",
+			RawRef:      pipeID,
+			Candidates:  wrapScored(idx.byPipeline[pipeID], 100),
+		}, true
+	}
 	if repoPath, sigil, num, ok := parseStandaloneIssueRef(token); ok {
 		return MatchProposal{
 			ByteStart:   seg.ByteStart,
@@ -197,6 +213,9 @@ func (idx explicitIndex) scanProseRefAt(text string, pos, segStart, segEnd int) 
 	if !isTokenStartByte(ch) || !validWordStart(text, pos, segStart) {
 		return MatchProposal{}, pos, false
 	}
+	if prop, end, ok := idx.scanPipelineRef(text, pos, segEnd); ok {
+		return prop, end, true
+	}
 	if prop, end, ok := idx.scanCrossRepoRef(text, pos, segEnd); ok {
 		return prop, end, true
 	}
@@ -207,6 +226,22 @@ func (idx explicitIndex) scanProseRefAt(text string, pos, segStart, segEnd int) 
 		return prop, end, true
 	}
 	return MatchProposal{}, pos, false
+}
+
+func (idx explicitIndex) scanPipelineRef(text string, pos, segEnd int) (MatchProposal, int, bool) {
+	pipeID, end, ok := matchPipelineRefAt(text, pos, segEnd)
+	if !ok {
+		return MatchProposal{}, pos, false
+	}
+	return MatchProposal{
+		ByteStart:   pos,
+		ByteEnd:     end,
+		DisplayText: text[pos:end],
+		Explicit:    true,
+		RefKind:     "pipeline",
+		RawRef:      pipeID,
+		Candidates:  wrapScored(idx.byPipeline[pipeID], 100),
+	}, end, true
 }
 
 func (idx explicitIndex) scanLocalIssueRef(text string, pos, segEnd int) (MatchProposal, int, bool) {

@@ -2,8 +2,8 @@
 
 `forge-linker-service` exposes `forge-linker/library` and `forge-context`'s
 persistent backlink store over authenticated gRPC and REST endpoints. It runs
-standalone without upstream forge services configured, using inline mode and
-manual catalogs.
+standalone without upstream forge services configured, and optionally syncs
+catalogs from forge services, mounted checkouts, and `forge-reactor` events.
 
 ## Configuration
 
@@ -22,6 +22,33 @@ environment variables.
 | `--sync-interval` | `FORGE_LINKER_SYNC_INTERVAL` | `0s` | Optional periodic background sync interval (`0s` disables) |
 | `--sync-concurrency` | `FORGE_LINKER_SYNC_CONCURRENCY` | `2` | Maximum concurrent catalog sync runs |
 | `--max-catalogs` | `FORGE_LINKER_MAX_CATALOGS` | `64` | Maximum named catalogs |
+
+### Optional source adapters
+
+Every upstream adapter is disabled unless its `*-addr` flag or environment
+variable is set. Each gRPC upstream accepts `--<name>-addr`,
+`--<name>-insecure`, `--<name>-token-file`, and `--<name>-token-env` (defaulting
+to `FORGE_LINKER_<NAME>_TOKEN`):
+
+- `repositories` (`FORGE_LINKER_REPOSITORIES_*`): repositories, branches, and tags.
+- `issues` (`FORGE_LINKER_ISSUES_*`): issues (and on-demand `#N` lookup).
+- `changes` (`FORGE_LINKER_CHANGES_*`): pull/merge requests (GitHub/Forgejo `#N`
+  deduplication and GitLab `!N` resolution, plus on-demand lookup).
+- `checkouts` (`FORGE_LINKER_CHECKOUTS_*`, `--checkouts-data-dir`,
+  `--checkouts-reported-data-dir`, `--symbol-parses`): reads mounted checkouts
+  read-only to index files/folders, Tree-sitter symbols (`forge-symbols`),
+  Markdown heading concepts (`forge-context`), and `.evidence/` entries
+  (`forge-evidence`), plus short commit SHA lookup via local `git rev-parse`.
+- `code` (`FORGE_LINKER_CODE_*`): bounded on-demand full commit SHA lookup via
+  `GetCommit` (never bulk-walks commit history).
+- `actions` (`FORGE_LINKER_ACTIONS_*`): caches page 1 of recent pipeline runs
+  and resolves older runs on demand via `GetPipeline` (never walks CI history).
+- `reactor` (`FORGE_LINKER_REACTOR_*`, `--reactor-poll-interval` default `5s`):
+  event-driven incremental catalog refresh on forge activity.
+
+When `allow_on_demand_lookup: true` is set in `LinkOptions`, unresolved explicit
+refs (`#N`, `!N`, commit SHAs, `pipeline #N` / `run #N`) fall back to configured
+upstreams within concurrency, timeout, and positive/negative TTL cache bounds.
 
 ## API
 

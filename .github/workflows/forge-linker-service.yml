@@ -9,6 +9,23 @@ on:
       - forge-context/library/**
       - forge-core/forgeapi/**
       - forge-core/servicekit/**
+      - forge-connector/library/**
+      - forge-repositories/library/**
+      - forge-repositories/service/**
+      - forge-issues/library/**
+      - forge-issues/service/**
+      - forge-checkouts/library/**
+      - forge-checkouts/service/**
+      - forge-changes/library/**
+      - forge-changes/service/**
+      - forge-code/library/**
+      - forge-code/service/**
+      - forge-actions/library/**
+      - forge-actions/service/**
+      - forge-reactor/library/**
+      - forge-reactor/service/**
+      - forge-symbols/library/**
+      - forge-evidence/library/**
       - .golangci.yml
       - .dockerignore
       - .github/workflows/forge-linker-service.yml
@@ -22,6 +39,23 @@ on:
       - forge-context/library/**
       - forge-core/forgeapi/**
       - forge-core/servicekit/**
+      - forge-connector/library/**
+      - forge-repositories/library/**
+      - forge-repositories/service/**
+      - forge-issues/library/**
+      - forge-issues/service/**
+      - forge-checkouts/library/**
+      - forge-checkouts/service/**
+      - forge-changes/library/**
+      - forge-changes/service/**
+      - forge-code/library/**
+      - forge-code/service/**
+      - forge-actions/library/**
+      - forge-actions/service/**
+      - forge-reactor/library/**
+      - forge-reactor/service/**
+      - forge-symbols/library/**
+      - forge-evidence/library/**
       - .golangci.yml
       - .dockerignore
       - .github/workflows/forge-linker-service.yml

@@ -14,7 +14,9 @@ import (
 	"github.com/r59q/forge-tools/forge-core/forgeapi/forgeauth"
 	"github.com/r59q/forge-tools/forge-linker/library/linker"
 	"github.com/r59q/forge-tools/forge-linker/service/syncer"
+	"google.golang.org/grpc/codes"
 	"google.golang.org/grpc/metadata"
+	"google.golang.org/grpc/status"
 )
 
 const (
@@ -157,6 +159,14 @@ func clampPositive(value, fallback int) int {
 		return fallback
 	}
 	return value
+}
+
+// isUnavailableRepoFeature reports gRPC errors indicating a repository lacks an
+// optional feature (such as disabled issues or Forgejo without Actions) so one
+// repository does not fail an entire catalog sync.
+func isUnavailableRepoFeature(err error) bool {
+	code := status.Code(err)
+	return code == codes.NotFound || code == codes.Unimplemented || code == codes.PermissionDenied
 }
 
 func syncPerRepo(

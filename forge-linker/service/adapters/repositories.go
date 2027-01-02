@@ -161,6 +161,9 @@ func (a *RepositoriesAdapter) syncBranches(
 		Source: conn,
 	})
 	if err != nil {
+		if isUnavailableRepoFeature(err) {
+			return nil, nil
+		}
 		return nil, fmt.Errorf("list branches for %s: %w", repoPath, err)
 	}
 	branches := resp.GetBranches()
@@ -199,6 +202,9 @@ func (a *RepositoriesAdapter) syncTags(
 		Source: conn,
 	})
 	if err != nil {
+		if isUnavailableRepoFeature(err) {
+			return nil, nil
+		}
 		return nil, fmt.Errorf("list tags for %s: %w", repoPath, err)
 	}
 	tags := resp.GetTags()

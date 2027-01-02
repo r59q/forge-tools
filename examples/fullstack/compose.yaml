@@ -146,6 +146,48 @@ services:
       - "127.0.0.1:8095:8080"
       - "127.0.0.1:9105:9090"
 
+  # Auto-links forge mentions and maintains a persistent forge-context backlink
+  # web. Reads checkouts read-only at /data and syncs optional forge sources.
+  linker:
+    build:
+      context: ../..
+      dockerfile: forge-linker/service/Dockerfile
+    restart: unless-stopped
+    environment:
+      FORGE_LINKER_TOKEN: ${FORGE_LINKER_TOKEN:?set in .env}
+      FORGE_LINKER_DATA_DIR: /linker-data
+      FORGE_LINKER_DEFAULT_CATALOG: default
+      FORGE_LINKER_REPOSITORIES_ADDR: repositories:9090
+      FORGE_LINKER_REPOSITORIES_INSECURE: "true"
+      FORGE_LINKER_REPOSITORIES_TOKEN: ${FORGE_REPOSITORIES_TOKEN:?set in .env}
+      FORGE_LINKER_ISSUES_ADDR: issues:9090
+      FORGE_LINKER_ISSUES_INSECURE: "true"
+      FORGE_LINKER_ISSUES_TOKEN: ${FORGE_ISSUES_TOKEN:?set in .env}
+      FORGE_LINKER_CHECKOUTS_ADDR: checkouts:9090
+      FORGE_LINKER_CHECKOUTS_INSECURE: "true"
+      FORGE_LINKER_CHECKOUTS_TOKEN: ${FORGE_CHECKOUTS_TOKEN:?set in .env}
+      FORGE_LINKER_CHECKOUTS_DATA_DIR: /data
+      FORGE_LINKER_ACTIONS_ADDR: actions:9090
+      FORGE_LINKER_ACTIONS_INSECURE: "true"
+      FORGE_LINKER_ACTIONS_TOKEN: ${FORGE_ACTIONS_TOKEN:?set in .env}
+      FORGE_LINKER_REACTOR_ADDR: reactor:9090
+      FORGE_LINKER_REACTOR_INSECURE: "true"
+      FORGE_LINKER_REACTOR_TOKEN: ${FORGE_REACTOR_TOKEN:?set in .env}
+      FORGE_LINKER_SYMBOL_PARSES: "2"
+      # Optional forge-changes and forge-code services; leave unset when not deployed.
+      FORGE_LINKER_CHANGES_ADDR: ${FORGE_LINKER_CHANGES_ADDR:-}
+      FORGE_LINKER_CHANGES_INSECURE: ${FORGE_LINKER_CHANGES_INSECURE:-true}
+      FORGE_LINKER_CHANGES_TOKEN: ${FORGE_LINKER_CHANGES_TOKEN:-}
+      FORGE_LINKER_CODE_ADDR: ${FORGE_LINKER_CODE_ADDR:-}
+      FORGE_LINKER_CODE_INSECURE: ${FORGE_LINKER_CODE_INSECURE:-true}
+      FORGE_LINKER_CODE_TOKEN: ${FORGE_LINKER_CODE_TOKEN:-}
+    volumes:
+      - linker-data:/linker-data
+      - checkouts-data:/data:ro
+    ports:
+      - "127.0.0.1:8101:8080"
+      - "127.0.0.1:9111:9090"
+
   # Runs headless Antigravity, Claude Code, Codex and Gemini CLI agents in
   # scratch directories or checkouts worktrees. Worktrees link to their
   # repository by absolute path, so the checkouts volume is mounted read-write
@@ -396,6 +438,7 @@ volumes:
   rabbitmq-data:
   reactor-data:
   search-data:
+  linker-data:
   agents-data:
   chat-data:
   users-data:

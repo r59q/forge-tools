@@ -131,9 +131,9 @@ export interface LinkOptions {
   inputMode?: "markdown" | "plain";
   wrapInlineCode?: boolean;
   scope?: LinkScope;
-  occurrencePolicy?: "first" | "all";
-  outputFormat?: "markdown" | "html" | "annotations_only";
-  destinationMode?: "forge_uri" | "web_url" | "template";
+  occurrencePolicy?: "explicit_all_implicit_first" | "first" | "all";
+  outputFormat?: "markdown" | "wikilink" | "html" | "template" | "annotations_only";
+  destinationMode?: "canonical" | "web_url" | "template";
   urlTemplates?: Record<string, string>;
   linkTemplate?: string;
   source?: Node;

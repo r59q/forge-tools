@@ -10,6 +10,7 @@ Runs the whole stack with Docker Compose: the
 [pipeprint service](../../forge-pipeprint/service/), the
 [symbols service](../../forge-symbols/service/), the
 [search service](../../forge-search/service/), the
+[linker service](../../forge-linker/service/), the
 [agents service](../../forge-agents/service/), the [chat service](../../forge-chat/service/), the
 [users service](../../forge-users/service/), the
 [environments service](../../forge-environments/service/), the
@@ -73,6 +74,7 @@ updating this example. It never changes existing values.
 | `FORGE_PIPEPRINT_TOKEN`              | Authenticates pipeprint REST/gRPC callers.                       |
 | `FORGE_SYMBOLS_TOKEN`                | Authenticates symbols REST/gRPC callers.                         |
 | `FORGE_SEARCH_TOKEN`                 | Authenticates search REST/gRPC callers.                          |
+| `FORGE_LINKER_TOKEN`                 | Authenticates linker REST/gRPC callers.                          |
 | `FORGE_AGENTS_TOKEN`                 | Authenticates agents REST/gRPC callers.                          |
 | `FORGE_AGENTS_DELEGATION_TOKEN`      | Lets Forge Chat assert verified operator and subscriber access to Agents. |
 | `FORGE_CHAT_TOKEN`                   | Grants shared chat access. Account chats also require the subscriber credential. |
@@ -128,7 +130,7 @@ To skip the manual steps, set `GITHUB_TOKEN` or `FORGEJO_TOKEN` before
 
 ## Notes
 
-- Management, checkouts, actions, explorer, pipeprint, symbols, search, agents, users, environments, the reactor and RabbitMQ are reachable from the host, on `127.0.0.1`. The other
+- Management, checkouts, actions, explorer, pipeprint, symbols, search, linker, agents, users, environments, the reactor and RabbitMQ are reachable from the host, on `127.0.0.1`. The other
   services talk over the Compose network in plaintext; use TLS endpoints
   for remote access.
 - All operators see what the connected accounts can see. Management grants
@@ -171,7 +173,7 @@ in `.env`; see the [upgrade instructions](../../forge-checkouts/service/README.m
 
 ## Clean up
 
-`down -v` deletes the broker tokens, `users-data`, `environments-data` and all checkout files,
+`down -v` deletes the broker tokens, `linker-data`, `users-data`, `environments-data` and all checkout files,
 including retained checkouts and uncommitted work. Remove checkouts and any live
 rented environments through their APIs first so cleanup protections apply and
 vendor rentals are released:
@@ -270,6 +272,32 @@ curl -fsS -H "Authorization: Bearer $FORGE_SEARCH_TOKEN" \
   http://127.0.0.1:8095/v1/issues:index -d "{\"repository\": $TARGET}"
 curl -fsS -H "Authorization: Bearer $FORGE_SEARCH_TOKEN" \
   http://127.0.0.1:8095/v1/issues:searchIndexed -d "{\"repository\": $TARGET, \"query\": {\"text\": \"crash\", \"state\": \"open\"}}"
+```
+
+## Auto-linking and link web
+
+The linker API listens on `127.0.0.1:8101` (REST) and `127.0.0.1:9111` (gRPC),
+authenticated with `FORGE_LINKER_TOKEN`. It creates a `default` catalog at
+startup, stores its catalog and `forge-context` SQLite databases in the private
+`linker-data` volume (mounted at `/linker-data`), and connects to `repositories`,
+`issues`, `checkouts` (mounted read-only at `/data` for files, Tree-sitter
+symbols, Markdown concepts, evidence, and local short commit SHA resolution),
+`actions` (single-page recent runs + on-demand lookup), and `reactor` for
+event-driven refreshes.
+
+To also link pull/merge requests via `forge-changes` or remote full commit SHAs
+via `forge-code`, set `FORGE_LINKER_CHANGES_ADDR` / `FORGE_LINKER_CHANGES_TOKEN`
+and `FORGE_LINKER_CODE_ADDR` / `FORGE_LINKER_CODE_TOKEN` in `.env` and recreate
+`linker`. Both are optional and skipped cleanly when unset. See its
+[API reference](../../forge-linker/service/README.md#api).
+
+```sh
+AUTH="Authorization: Bearer $FORGE_LINKER_TOKEN"
+curl -fsS -H "$AUTH" -X POST http://127.0.0.1:8101/v1/catalogs/default:sync -d '{}'
+curl -fsS -H "$AUTH" -X POST http://127.0.0.1:8101/v1/link \
+  -d '{"options":{"text":"See owner/repo and README.md:1","scope":{"catalogs":["default"]},"destinationMode":"web_url","allowOnDemandLookup":true}}'
+curl -fsS -H "$AUTH" -X POST http://127.0.0.1:8101/v1/web:backlinks \
+  -d '{"node":{"uri":"forge://repository/conn%2Fowner%2Frepo"}}'
 ```
 
 ## Agents

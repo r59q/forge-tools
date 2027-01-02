@@ -21,6 +21,7 @@ useful on its own.
 | [forge-environments](forge-environments/)         | Rented compute, remote workloads, temporary demos and native forge environments. |
 | [forge-flows](forge-flows/)                       | Reusable workflow blueprints, visual editor and event-driven orchestration across forge tools. |
 | [forge-context](forge-context/library/)           | Repository locations, discovered concepts and activity in a chat session. |
+| [forge-linker](forge-linker/)                     | Forge-wide auto-linking, backlinks and Obsidian-style link web.        |
 | [forge-evidence](forge-evidence/)                 | Test results, screenshots and logs that back claims, kept in the repo. |
 | [forge-review](forge-review/)                     | Fixed review snapshots, assignments and native or standalone feedback. |
 | [forge-changes](forge-changes/)                   | Proposed code changes, discussion and merging across forges.           |

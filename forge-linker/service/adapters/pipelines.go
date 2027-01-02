@@ -61,6 +61,9 @@ func (a *PipelinesAdapter) Sync(ctx context.Context, catalog, _ string) (syncer.
 				Page:       1,
 			})
 			if err != nil {
+				if isUnavailableRepoFeature(err) {
+					return nil, nil
+				}
 				return nil, fmt.Errorf("list recent pipelines for %s: %w", repo.Repository, err)
 			}
 			items := resp.GetPipelines()

@@ -93,6 +93,9 @@ func (a *IssuesAdapter) listRepoIssues(
 		State:      "all",
 	})
 	if err != nil {
+		if repoPath != "" && isUnavailableRepoFeature(err) {
+			return nil, nil
+		}
 		return nil, fmt.Errorf("list issues: %w", err)
 	}
 	issues := resp.GetIssues()

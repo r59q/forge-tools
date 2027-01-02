@@ -653,7 +653,7 @@ func TestOnDemandConcurrencyTimeoutAndGracefulDegradation(t *testing.T) {
 		t.Fatalf("retry after timeout = (%+v, %v), want Recovered", got, err)
 	}
 
-	// 3. Unconfigured upstreams degrade gracefully without errors.
+	// Unconfigured upstreams degrade gracefully without errors.
 	emptyResolver := adapters.NewOnDemandResolver(adapters.OnDemandConfig{})
 	got, err = emptyResolver.ResolveUnresolved(ctx, linker.Scope{}, []linker.UnresolvedRef{
 		{RefKind: "commit", RawRef: "1234567890abcdef1234567890abcdef12345678"},
@@ -662,6 +662,36 @@ func TestOnDemandConcurrencyTimeoutAndGracefulDegradation(t *testing.T) {
 	})
 	if err != nil || len(got) != 0 {
 		t.Fatalf("empty resolver = (%+v, %v), want empty nil", got, err)
+	}
+}
+
+type unimplementedActionsServer struct {
+	actionspb.UnimplementedActionsServiceServer
+}
+
+func (unimplementedActionsServer) ListPipelines(
+	ctx context.Context,
+	_ *actionspb.ListPipelinesRequest,
+) (*actionspb.ListPipelinesResponse, error) {
+	if err := requireAuth(ctx); err != nil {
+		return nil, err
+	}
+	return nil, status.Error(codes.NotFound, "actions disabled on repo")
+}
+
+func TestPipelinesSkipsUnavailableRepoActions(t *testing.T) {
+	ctx := context.Background()
+	conn := startFakeGRPC(t, func(s *grpc.Server) {
+		actionspb.RegisterActionsServiceServer(s, unimplementedActionsServer{})
+	})
+	adapter := adapters.NewPipelines(adapters.PipelinesConfig{
+		Client: actionspb.NewActionsServiceClient(conn),
+		Token:  forgeauth.StaticToken(testUpstreamToken),
+		Repos:  adapters.StaticRepoLister{{Connection: "fj", Forge: "forgejo", Repository: "org/no-actions"}},
+	})
+	res, err := adapter.Sync(ctx, "main", "")
+	if err != nil || len(res.Targets) != 0 {
+		t.Fatalf("Sync on repo without actions = (%+v, %v), want empty nil", res, err)
 	}
 }
 

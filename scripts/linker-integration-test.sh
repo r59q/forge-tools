@@ -72,7 +72,7 @@ printf '%s\n' "$targets" | jq -e --arg s "$FORGE_LINKER_TEST_SOURCE" --arg r "$F
   'any(.targets[]?; .id.kind == "repository" and .connection == $s and .repository == $r)' >/dev/null ||
   fail "synced targets missing repository $FORGE_LINKER_TEST_REPOSITORY"
 file_path=$(printf '%s\n' "$targets" | jq -r --arg s "$FORGE_LINKER_TEST_SOURCE" --arg r "$FORGE_LINKER_TEST_REPOSITORY" \
-  '[.targets[]? | select(.id.kind == "file" and .connection == $s and .repository == $r and ((.id.path | contains("/")) or (.id.path | contains("."))))][0].id.path // empty')
+  '[.targets[]? | select(.id.kind == "file" and .connection == $s and .repository == $r and (.id.path | test("^[A-Za-z0-9]")) and ((.id.path | contains("/")) or (.id.path | contains("."))))][0].id.path // empty')
 [ -n "$file_path" ] || fail "synced targets missing checkout files for $FORGE_LINKER_TEST_REPOSITORY"
 repo_uri=$(printf '%s\n' "$targets" | jq -r --arg s "$FORGE_LINKER_TEST_SOURCE" --arg r "$FORGE_LINKER_TEST_REPOSITORY" \
   '[.targets[]? | select(.id.kind == "repository" and .connection == $s and .repository == $r)][0].id.uri')

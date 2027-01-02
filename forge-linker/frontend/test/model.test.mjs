@@ -12,6 +12,7 @@ import {
   LinkerClient,
   MAX_GRAPH_ZOOM,
   MIN_GRAPH_ZOOM,
+  nodeKind,
   panViewport,
   previousFocusKey,
   projectAnnotations,
@@ -22,6 +23,7 @@ import {
   toggleKindFilter,
   zoomViewport,
 } from "../dist/src/index.js";
+import { kindLabel } from "../dist/src/view/dom.js";
 
 test("projectAnnotations handles UTF-16 surrogate pairs, byte-offset fallback, and overlapping spans", () => {
   // Multi-byte emoji "🚀" takes 2 UTF-16 code units and 4 UTF-8 bytes.
@@ -217,4 +219,12 @@ test("LinkerClient calls REST routes with auth header and maps HTTP errors", asy
     () => client.getCatalog("missing"),
     err => err instanceof LinkerAPIError && err.status === 404 && err.message === "catalog not found",
   );
+});
+
+test("nodeKind and kindLabel recognize canonical hyphenated line-range kind", () => {
+  assert.equal(
+    nodeKind({ kind: "line-range", repository: "r", path: "README.md", lines: { start: 1, end: 1 } }),
+    "line-range",
+  );
+  assert.equal(kindLabel("line-range"), "Lines");
 });

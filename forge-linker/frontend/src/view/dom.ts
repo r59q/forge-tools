@@ -42,7 +42,7 @@ export function kindLabel(kind: NodeKind | string | undefined): string {
   switch (kind) {
     case "change":
       return "PR / MR";
-    case "line_range":
+    case "line-range":
       return "Lines";
     case "repository":
       return "Repo";
